@@ -21,7 +21,7 @@ jobs:
             libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev libdisplay-info-dev \
             pkg-config xwayland x11-apps
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.99
         with:
           components: clippy, rustfmt
 

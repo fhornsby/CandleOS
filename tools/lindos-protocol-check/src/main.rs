@@ -832,6 +832,11 @@ fn main() {
     finish(checks);
 }
 
+/// Decode a Wayland `array` argument of native-endian `u32`s (state lists).
+fn decode_u32_array(bytes: &[u8]) -> Vec<u32> {
+    bytes.as_chunks::<4>().0.iter().map(|c| u32::from_ne_bytes(*c)).collect()
+}
+
 fn finish(checks: Checks) -> ! {
     println!("\n{} passed, {} failed, {} warnings", checks.passed, checks.failed, checks.warnings);
     std::process::exit(if checks.failed == 0 { 0 } else { 1 });
@@ -982,20 +987,14 @@ impl Dispatch<XdgToplevel, ()> for App {
         match event {
             xdg_toplevel::Event::Configure { width, height, states } => {
                 state.toplevel_size = (width, height);
-                state.toplevel_states =
-                    states.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect();
+                state.toplevel_states = decode_u32_array(&states);
                 state.toplevel_configures += 1;
             }
             xdg_toplevel::Event::ConfigureBounds { width, height } => {
                 state.toplevel_bounds = Some((width, height))
             }
             xdg_toplevel::Event::WmCapabilities { capabilities } => {
-                state.wm_capabilities = Some(
-                    capabilities
-                        .chunks_exact(4)
-                        .map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]]))
-                        .collect(),
-                )
+                state.wm_capabilities = Some(decode_u32_array(&capabilities))
             }
             xdg_toplevel::Event::Close => state.closed = true,
             _ => {}
@@ -1144,8 +1143,7 @@ impl Dispatch<ZwlrForeignToplevelHandleV1, ()> for App {
             zwlr_foreign_toplevel_handle_v1::Event::Title { title } => entry.title = title,
             zwlr_foreign_toplevel_handle_v1::Event::AppId { app_id } => entry.app_id = app_id,
             zwlr_foreign_toplevel_handle_v1::Event::State { state } => {
-                entry.states =
-                    state.chunks_exact(4).map(|c| u32::from_ne_bytes([c[0], c[1], c[2], c[3]])).collect()
+                entry.states = decode_u32_array(&state)
             }
             zwlr_foreign_toplevel_handle_v1::Event::Done => entry.done = true,
             zwlr_foreign_toplevel_handle_v1::Event::Closed => entry.done = false,
