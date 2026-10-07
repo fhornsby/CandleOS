@@ -1,0 +1,108 @@
+//! Backends own the display hardware (or its stand-in) and the renderer.
+
+pub mod headless;
+pub mod udev;
+pub mod winit;
+
+use smithay::{
+    backend::allocator::dmabuf::Dmabuf,
+    input::keyboard::LedState,
+    output::Output,
+    reexports::{calloop::LoopHandle, wayland_server::protocol::wl_surface::WlSurface},
+};
+
+use crate::{
+    BackendKind, Cli,
+    state::{Lindos, State},
+};
+
+/// Outcome of rendering one output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderResult {
+    /// A frame was queued; a vblank event will follow.
+    Submitted,
+    /// Nothing changed on screen; no frame was queued.
+    NoDamage,
+    /// Rendering was not possible right now (session inactive, ...).
+    Skipped,
+}
+
+// Exactly one backend exists for the lifetime of the process.
+#[allow(clippy::large_enum_variant)]
+pub enum Backend {
+    Udev(udev::Udev),
+    Winit(winit::Winit),
+    Headless(headless::Headless),
+}
+
+impl Backend {
+    pub fn new(
+        kind: BackendKind,
+        cli: &Cli,
+        loop_handle: &LoopHandle<'static, State>,
+    ) -> anyhow::Result<Self> {
+        Ok(match kind {
+            BackendKind::Udev => Self::Udev(udev::Udev::new(loop_handle)?),
+            BackendKind::Winit => Self::Winit(winit::Winit::new(loop_handle)?),
+            BackendKind::Headless => Self::Headless(headless::Headless::new(cli)?),
+        })
+    }
+
+    /// Create outputs and backend-dependent globals (dmabuf, syncobj, ...).
+    pub fn init(&mut self, lindos: &mut Lindos) -> anyhow::Result<()> {
+        match self {
+            Self::Udev(b) => b.init(lindos),
+            Self::Winit(b) => b.init(lindos),
+            Self::Headless(b) => b.init(lindos),
+        }
+    }
+
+    pub fn seat_name(&self) -> String {
+        match self {
+            Self::Udev(b) => b.seat_name(),
+            Self::Winit(_) | Self::Headless(_) => "seat0".to_owned(),
+        }
+    }
+
+    pub fn render(&mut self, lindos: &mut Lindos, output: &Output) -> RenderResult {
+        match self {
+            Self::Udev(b) => b.render(lindos, output),
+            Self::Winit(b) => b.render(lindos, output),
+            Self::Headless(b) => b.render(lindos, output),
+        }
+    }
+
+    /// Import client buffers as soon as they are committed, so the upload
+    /// does not delay the next frame.
+    pub fn early_import(&mut self, surface: &WlSurface) {
+        if let Self::Udev(b) = self {
+            b.early_import(surface);
+        }
+    }
+
+    pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
+        match self {
+            Self::Udev(b) => b.import_dmabuf(dmabuf),
+            Self::Winit(b) => b.import_dmabuf(dmabuf),
+            Self::Headless(b) => b.import_dmabuf(dmabuf),
+        }
+    }
+
+    pub fn update_led_state(&mut self, led_state: LedState) {
+        if let Self::Udev(b) = self {
+            b.update_led_state(led_state);
+        }
+    }
+
+    pub fn change_vt(&mut self, vt: i32) {
+        if let Self::Udev(b) = self {
+            b.change_vt(vt);
+        }
+    }
+
+    /// Nested in another compositor: absolute pointer positions are
+    /// relative to our single window.
+    pub fn is_windowed(&self) -> bool {
+        matches!(self, Self::Winit(_))
+    }
+}

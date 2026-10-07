@@ -1,0 +1,141 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+
+namespace AvaloniaSmoke;
+
+public static class Program
+{
+    public static int ExitCode = 1;
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        return ExitCode;
+    }
+
+    public static AppBuilder BuildAvaloniaApp() =>
+        AppBuilder.Configure<SmokeApp>()
+            .UseWayland()
+            .UseSkia()
+            .WithInterFont()
+            .LogToTrace();
+}
+
+public class SmokeApp : Application
+{
+    public override void Initialize() => Styles.Add(new FluentTheme());
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var window = new SmokeWindow();
+            desktop.MainWindow = window;
+            window.Show();
+        }
+        base.OnFrameworkInitializationCompleted();
+    }
+}
+
+public class SmokeWindow : Window
+{
+    private readonly List<string> _failures = new();
+    private readonly Button _menuButton;
+    private readonly TextBox _textBox;
+
+    public SmokeWindow()
+    {
+        Title = "Avalonia on Lindos";
+        Width = 640;
+        Height = 400;
+        _textBox = new TextBox { Watermark = "Type here", Width = 300 };
+        _menuButton = new Button { Content = "Menu" };
+        var menu = new MenuFlyout();
+        menu.Items.Add(new MenuItem { Header = "First item" });
+        menu.Items.Add(new MenuItem { Header = "Second item" });
+        _menuButton.Flyout = menu;
+        Content = new StackPanel
+        {
+            Margin = new Thickness(24),
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "Avalonia.Wayland on the Lindos compositor", FontSize = 20 },
+                _textBox,
+                _menuButton,
+                new ComboBox { ItemsSource = new[] { "One", "Two", "Three" }, SelectedIndex = 0 },
+            },
+        };
+        Opened += async (_, _) => await RunChecks();
+    }
+
+    private void Check(bool ok, string name, string detail)
+    {
+        Console.WriteLine($"  {(ok ? "PASS" : "FAIL")}  {name}  {detail}");
+        if (!ok) _failures.Add(name);
+    }
+
+    private async Task RunChecks()
+    {
+        await Task.Delay(500);
+        var platform = TryGetPlatformHandle()?.HandleDescriptor ?? "unknown";
+        Console.WriteLine($"Avalonia {typeof(Window).Assembly.GetName().Version}, platform handle: {platform}");
+
+        var screen = Screens.Primary;
+        Check(screen != null, "screens", screen == null ? "no screen" :
+            $"{Screens.All.Count} screen(s); primary {screen.Bounds} @ {screen.Scaling:0.###}x, working area {screen.WorkingArea}");
+        Check(RenderScaling > 0, "render scaling", $"{RenderScaling:0.###}");
+        Check(IsActive, "window active", $"IsActive={IsActive}");
+        Check(ClientSize.Width >= 600 && ClientSize.Height >= 360, "client size", $"{ClientSize}");
+
+        // Popup (xdg_popup).
+        _menuButton.Flyout!.ShowAt(_menuButton);
+        await Task.Delay(500);
+        Check(_menuButton.Flyout.IsOpen, "menu flyout", "popup opened");
+        _menuButton.Flyout.Hide();
+
+        // Maximize and restore.
+        WindowState = WindowState.Maximized;
+        await Task.Delay(700);
+        var maximized = ClientSize;
+        Check(WindowState == WindowState.Maximized && maximized.Width > 640, "maximize", $"{maximized}");
+        WindowState = WindowState.Normal;
+        await Task.Delay(700);
+        Check(Math.Abs(ClientSize.Width - 640) < 2, "restore", $"{ClientSize}");
+
+        // Modal dialog (transient xdg_toplevel with a parent).
+        var dialog = new Window
+        {
+            Title = "Dialog",
+            Width = 300,
+            Height = 150,
+            Content = new TextBlock { Text = "A modal dialog", Margin = new Thickness(20) },
+        };
+        var dialogTask = dialog.ShowDialog(this);
+        await Task.Delay(700);
+        Check(dialog.IsVisible && dialog.IsActive, "modal dialog", $"visible={dialog.IsVisible} active={dialog.IsActive}");
+        dialog.Close();
+        await dialogTask;
+
+        // Clipboard round trip (wl_data_device).
+        var clipboard = Clipboard;
+        if (clipboard != null)
+        {
+            await clipboard.SetTextAsync("lindos-clipboard-check");
+            await Task.Delay(200);
+            var text = await clipboard.TryGetTextAsync();
+            Check(text == "lindos-clipboard-check", "clipboard", $"read back {text ?? "<null>"}");
+        }
+
+        Console.WriteLine(_failures.Count == 0 ? "ALL CHECKS PASSED" : $"FAILED: {string.Join(", ", _failures)}");
+        Program.ExitCode = _failures.Count == 0 ? 0 : 1;
+        await Task.Delay(300);
+        Close();
+    }
+}

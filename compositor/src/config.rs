@@ -1,0 +1,513 @@
+//! Compositor configuration.
+//!
+//! The file lives at `$XDG_CONFIG_HOME/lindos/compositor.toml`. Every field is
+//! optional; a missing file is equivalent to an empty one. Unknown keys are
+//! rejected so that typos are reported instead of silently ignored.
+
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    str::FromStr,
+};
+
+use anyhow::{Context, bail};
+use serde::{Deserialize, Deserializer, de};
+use smithay::{
+    input::keyboard::{Keysym, ModifiersState, XkbConfig, xkb},
+    utils::Transform,
+};
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct Config {
+    pub input: InputConfig,
+    pub cursor: CursorConfig,
+    #[serde(rename = "output")]
+    pub outputs: Vec<OutputConfig>,
+    pub xwayland: XwaylandConfig,
+    /// Extra environment variables for every process the compositor spawns.
+    pub environment: BTreeMap<String, String>,
+    /// Commands started once the compositor is ready (e.g. the Lindos shell).
+    pub spawn_at_startup: Vec<SpawnConfig>,
+    pub keybindings: Keybindings,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct InputConfig {
+    pub keyboard: KeyboardConfig,
+    pub touchpad: TouchpadConfig,
+    pub mouse: MouseConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct KeyboardConfig {
+    pub rules: String,
+    pub model: String,
+    pub layout: String,
+    pub variant: String,
+    pub options: Option<String>,
+    /// Key repeat rate in characters per second.
+    pub repeat_rate: i32,
+    /// Delay before key repeat starts, in milliseconds.
+    pub repeat_delay: i32,
+}
+
+impl Default for KeyboardConfig {
+    fn default() -> Self {
+        Self {
+            rules: String::new(),
+            model: String::new(),
+            layout: String::new(),
+            variant: String::new(),
+            options: None,
+            repeat_rate: 25,
+            repeat_delay: 600,
+        }
+    }
+}
+
+impl KeyboardConfig {
+    pub fn xkb_config(&self) -> XkbConfig<'_> {
+        XkbConfig {
+            rules: &self.rules,
+            model: &self.model,
+            layout: &self.layout,
+            variant: &self.variant,
+            options: self.options.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct TouchpadConfig {
+    pub tap: bool,
+    pub natural_scroll: bool,
+    pub disable_while_typing: bool,
+    pub accel_speed: f64,
+    pub left_handed: bool,
+    pub middle_emulation: bool,
+}
+
+impl Default for TouchpadConfig {
+    fn default() -> Self {
+        Self {
+            tap: true,
+            natural_scroll: true,
+            disable_while_typing: true,
+            accel_speed: 0.0,
+            left_handed: false,
+            middle_emulation: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct MouseConfig {
+    pub natural_scroll: bool,
+    pub accel_speed: f64,
+    /// `adaptive` (libinput default) or `flat`.
+    pub accel_profile: Option<AccelProfile>,
+    pub left_handed: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccelProfile {
+    Adaptive,
+    Flat,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct CursorConfig {
+    /// XCursor theme name. Falls back to `$XCURSOR_THEME`, then `default`.
+    pub theme: Option<String>,
+    /// Nominal cursor size in logical pixels. Falls back to `$XCURSOR_SIZE`.
+    pub size: Option<u32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct OutputConfig {
+    /// Connector name, e.g. `eDP-1` or `HDMI-A-1`.
+    pub name: String,
+    #[serde(default = "default_true")]
+    pub enable: bool,
+    /// Preferred mode as `WIDTHxHEIGHT` or `WIDTHxHEIGHT@HZ`.
+    pub mode: Option<ModeConfig>,
+    /// Fractional scale factor. Defaults to an automatic guess from the DPI.
+    pub scale: Option<f64>,
+    #[serde(default)]
+    pub transform: TransformConfig,
+    /// Position in the global logical coordinate space.
+    pub position: Option<PositionConfig>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PositionConfig {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModeConfig {
+    pub width: u16,
+    pub height: u16,
+    /// Refresh rate in Hz, if specified.
+    pub refresh: Option<f64>,
+}
+
+impl FromStr for ModeConfig {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let (size, refresh) = match s.split_once('@') {
+            Some((size, refresh)) => (size, Some(refresh)),
+            None => (s, None),
+        };
+        let (w, h) = size
+            .split_once('x')
+            .with_context(|| format!("mode `{s}` must look like 1920x1080 or 1920x1080@60"))?;
+        let width = w.trim().parse().context("invalid mode width")?;
+        let height = h.trim().parse().context("invalid mode height")?;
+        let refresh = refresh
+            .map(|r| r.trim().trim_end_matches("Hz").parse::<f64>())
+            .transpose()
+            .context("invalid refresh rate")?;
+        if width == 0 || height == 0 {
+            bail!("mode `{s}` has a zero dimension");
+        }
+        Ok(Self { width, height, refresh })
+    }
+}
+
+impl<'de> Deserialize<'de> for ModeConfig {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let s = String::deserialize(deserializer)?;
+        s.parse().map_err(de::Error::custom)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TransformConfig {
+    #[default]
+    Normal,
+    #[serde(rename = "90")]
+    Rotate90,
+    #[serde(rename = "180")]
+    Rotate180,
+    #[serde(rename = "270")]
+    Rotate270,
+    Flipped,
+    #[serde(rename = "flipped-90")]
+    Flipped90,
+    #[serde(rename = "flipped-180")]
+    Flipped180,
+    #[serde(rename = "flipped-270")]
+    Flipped270,
+}
+
+impl From<TransformConfig> for Transform {
+    fn from(value: TransformConfig) -> Self {
+        match value {
+            TransformConfig::Normal => Transform::Normal,
+            TransformConfig::Rotate90 => Transform::_90,
+            TransformConfig::Rotate180 => Transform::_180,
+            TransformConfig::Rotate270 => Transform::_270,
+            TransformConfig::Flipped => Transform::Flipped,
+            TransformConfig::Flipped90 => Transform::Flipped90,
+            TransformConfig::Flipped180 => Transform::Flipped180,
+            TransformConfig::Flipped270 => Transform::Flipped270,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct XwaylandConfig {
+    /// Start Xwayland so that X11 applications work. Stock Avalonia (without
+    /// `UseWayland()`) is an X11 client, so this is on by default.
+    pub enable: bool,
+}
+
+impl Default for XwaylandConfig {
+    fn default() -> Self {
+        Self { enable: true }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnConfig {
+    pub command: Vec<String>,
+}
+
+/// An action bound to a key combination.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Action {
+    Quit,
+    Spawn(Vec<String>),
+    CloseWindow,
+    ToggleMaximize,
+    ToggleFullscreen,
+    Minimize,
+    FocusNextWindow,
+    FocusPreviousWindow,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Modifiers {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub logo: bool,
+}
+
+impl Modifiers {
+    pub fn from_state(state: &ModifiersState) -> Self {
+        Self { ctrl: state.ctrl, alt: state.alt, shift: state.shift, logo: state.logo }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct KeyCombo {
+    pub modifiers: Modifiers,
+    /// Lower-cased keysym so that `Super+Q` and `Super+Shift+q` resolve the
+    /// way users expect regardless of the shift level.
+    pub keysym: Keysym,
+}
+
+impl FromStr for KeyCombo {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut modifiers = Modifiers { ctrl: false, alt: false, shift: false, logo: false };
+        let mut parts: Vec<&str> = s.split('+').map(str::trim).collect();
+        let key = parts.pop().filter(|k| !k.is_empty()).context("empty key binding")?;
+        for part in parts {
+            match part.to_ascii_lowercase().as_str() {
+                "ctrl" | "control" => modifiers.ctrl = true,
+                "alt" | "mod1" => modifiers.alt = true,
+                "shift" => modifiers.shift = true,
+                "super" | "logo" | "mod4" | "win" => modifiers.logo = true,
+                other => bail!("unknown modifier `{other}` in `{s}`"),
+            }
+        }
+        let keysym = xkb::keysym_from_name(key, xkb::KEYSYM_CASE_INSENSITIVE);
+        if keysym.raw() == xkb::keysyms::KEY_NoSymbol {
+            bail!("unknown key `{key}` in `{s}`");
+        }
+        Ok(Self { modifiers, keysym: normalize_keysym(keysym) })
+    }
+}
+
+/// Map a keysym to its lower-case form so bindings are shift-level agnostic.
+pub fn normalize_keysym(keysym: Keysym) -> Keysym {
+    match keysym.key_char() {
+        Some(c) if c.is_uppercase() => {
+            let mut lower = c.to_lowercase();
+            match (lower.next(), lower.next()) {
+                (Some(l), None) => Keysym::from_char(l),
+                _ => keysym,
+            }
+        }
+        _ => keysym,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Keybindings(pub Vec<(KeyCombo, Action)>);
+
+impl Keybindings {
+    pub fn action_for(&self, modifiers: &ModifiersState, keysym: Keysym) -> Option<&Action> {
+        let combo =
+            KeyCombo { modifiers: Modifiers::from_state(modifiers), keysym: normalize_keysym(keysym) };
+        self.0.iter().find(|(c, _)| *c == combo).map(|(_, a)| a)
+    }
+}
+
+impl Default for Keybindings {
+    fn default() -> Self {
+        let defaults: &[(&str, Action)] = &[
+            ("Super+Shift+E", Action::Quit),
+            ("Super+Q", Action::CloseWindow),
+            ("Super+Up", Action::ToggleMaximize),
+            ("Super+F", Action::ToggleFullscreen),
+            ("Super+Down", Action::Minimize),
+            ("Alt+Tab", Action::FocusNextWindow),
+            ("Alt+Shift+Tab", Action::FocusPreviousWindow),
+        ];
+        Self(
+            defaults
+                .iter()
+                .map(|(combo, action)| (combo.parse().expect("invalid default binding"), action.clone()))
+                .collect(),
+        )
+    }
+}
+
+impl<'de> Deserialize<'de> for Keybindings {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        // The user table *replaces* the defaults wholesale, which makes it
+        // possible to unbind a default by simply not listing it.
+        let table = BTreeMap::<String, Action>::deserialize(deserializer)?;
+        let mut bindings = Vec::with_capacity(table.len());
+        for (combo, action) in table {
+            let combo: KeyCombo = combo.parse().map_err(de::Error::custom)?;
+            if bindings.iter().any(|(c, _)| *c == combo) {
+                return Err(de::Error::custom(format!("duplicate key binding for {combo:?}")));
+            }
+            bindings.push((combo, action));
+        }
+        Ok(Self(bindings))
+    }
+}
+
+impl Config {
+    pub fn default_path() -> Option<PathBuf> {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+        Some(base.join("lindos").join("compositor.toml"))
+    }
+
+    pub fn load(path: Option<&Path>) -> anyhow::Result<Self> {
+        let (path, explicit) = match path {
+            Some(path) => (path.to_path_buf(), true),
+            None => match Self::default_path() {
+                Some(path) => (path, false),
+                None => return Ok(Self::default()),
+            },
+        };
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound && !explicit => {
+                return Ok(Self::default());
+            }
+            Err(err) => return Err(err).with_context(|| format!("reading {}", path.display())),
+        };
+        Self::parse(&text).with_context(|| format!("parsing {}", path.display()))
+    }
+
+    pub fn parse(text: &str) -> anyhow::Result<Self> {
+        let config: Self = toml::from_str(text)?;
+        for output in &config.outputs {
+            if let Some(scale) = output.scale
+                && !(0.25..=10.0).contains(&scale)
+            {
+                bail!("output {}: scale {scale} is out of range (0.25..=10)", output.name);
+            }
+        }
+        Ok(config)
+    }
+
+    pub fn output(&self, name: &str) -> Option<&OutputConfig> {
+        self.outputs.iter().find(|o| o.name == name)
+    }
+
+    pub fn cursor_theme(&self) -> String {
+        self.cursor
+            .theme
+            .clone()
+            .or_else(|| std::env::var("XCURSOR_THEME").ok())
+            .unwrap_or_else(|| "default".to_owned())
+    }
+
+    pub fn cursor_size(&self) -> u32 {
+        self.cursor
+            .size
+            .or_else(|| std::env::var("XCURSOR_SIZE").ok().and_then(|s| s.parse().ok()))
+            .filter(|size| *size > 0)
+            .unwrap_or(24)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_config_is_default() {
+        let config = Config::parse("").unwrap();
+        assert!(config.xwayland.enable);
+        assert_eq!(config.input.keyboard.repeat_rate, 25);
+        assert!(!config.keybindings.0.is_empty());
+    }
+
+    #[test]
+    fn parses_full_config() {
+        let config = Config::parse(
+            r#"
+            environment = { QT_QPA_PLATFORM = "wayland" }
+
+            [input.keyboard]
+            layout = "us,de"
+            options = "grp:alt_shift_toggle"
+            repeat-rate = 30
+
+            [input.touchpad]
+            tap = false
+
+            [cursor]
+            theme = "Adwaita"
+            size = 32
+
+            [[output]]
+            name = "eDP-1"
+            mode = "2560x1600@120"
+            scale = 1.5
+            transform = "90"
+            position = { x = 0, y = 0 }
+
+            [[spawn-at-startup]]
+            command = ["lindos-shell"]
+
+            [keybindings]
+            "Super+Return" = { spawn = ["foot"] }
+            "Ctrl+Alt+Delete" = "quit"
+            "#,
+        )
+        .unwrap();
+        let output = config.output("eDP-1").unwrap();
+        assert_eq!(output.mode, Some(ModeConfig { width: 2560, height: 1600, refresh: Some(120.0) }));
+        assert_eq!(output.transform, TransformConfig::Rotate90);
+        assert_eq!(config.cursor_size(), 32);
+        assert_eq!(config.keybindings.0.len(), 2);
+        assert!(!config.input.touchpad.tap);
+        assert_eq!(config.environment["QT_QPA_PLATFORM"], "wayland");
+    }
+
+    #[test]
+    fn example_config_parses() {
+        let config = Config::parse(include_str!("../../resources/compositor.example.toml")).unwrap();
+        assert_eq!(config.keybindings.0.len(), 8);
+    }
+
+    #[test]
+    fn rejects_unknown_keys_and_bad_values() {
+        assert!(Config::parse("[cursor]\nthem = \"x\"").is_err());
+        assert!(Config::parse("[[output]]\nname = \"a\"\nscale = 0").is_err());
+        assert!(Config::parse("[[output]]\nname = \"a\"\nmode = \"1920\"").is_err());
+        assert!(Config::parse("[keybindings]\n\"Hyper+Q\" = \"quit\"").is_err());
+    }
+
+    #[test]
+    fn keybinding_matching_ignores_case() {
+        let bindings = Keybindings::default();
+        let mods = ModifiersState { logo: true, ..Default::default() };
+        assert_eq!(bindings.action_for(&mods, Keysym::Q), Some(&Action::CloseWindow));
+        assert_eq!(bindings.action_for(&mods, Keysym::q), Some(&Action::CloseWindow));
+    }
+}

@@ -1,0 +1,51 @@
+[package]
+name = "lindos-compositor"
+description = "The Lindos Wayland compositor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "lindos-compositor"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+bitflags = "2.6"
+clap = { version = "4.5", features = ["derive", "env"] }
+libc = "0.2"
+png = "0.17"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+x11rb = { version = "0.13", default-features = false, features = ["composite"] }
+xcursor = "0.3.8"
+smithay-drm-extras.workspace = true
+
+[dependencies.smithay]
+workspace = true
+features = [
+    "backend_drm",
+    "backend_egl",
+    "backend_gbm",
+    "backend_libinput",
+    "backend_session_libseat",
+    "backend_udev",
+    "backend_winit",
+    "desktop",
+    "renderer_gl",
+    "renderer_multi",
+    "renderer_pixman",
+    "use_system_lib",
+    "wayland_frontend",
+    "xwayland",
+    "x11rb_event_source",
+]
+
+[dev-dependencies]
+wayland-client = "0.31.11"
+wayland-protocols = { version = "0.32.9", features = ["client", "staging", "unstable"] }

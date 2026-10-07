@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = [
+    "compositor",
+    "tools/lindos-protocol-check",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+repository = "https://github.com/fhornsby/Lindos"
+
+[workspace.dependencies]
+anyhow = "1"
+thiserror = "2"
+tracing = "0.1.41"
+tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
+
+# Smithay is pinned to an exact commit on master. The last crates.io release
+# (0.7.0, June 2025) predates several fixes and protocol implementations Lindos
+# depends on (XWayland<->Wayland drag and drop, enforced ack-before-commit for
+# xdg/layer surfaces, ext-image-copy-capture, xdg-toplevel-icon, ...).
+# Bump deliberately: update both revs together and re-run the protocol checks.
+[workspace.dependencies.smithay]
+git = "https://github.com/Smithay/smithay.git"
+rev = "2bf8be86b96dfa0a6d608c56508712b45df5271a"
+default-features = false
+
+[workspace.dependencies.smithay-drm-extras]
+git = "https://github.com/Smithay/smithay.git"
+rev = "2bf8be86b96dfa0a6d608c56508712b45df5271a"
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+
+[profile.dev.package."*"]
+opt-level = 2

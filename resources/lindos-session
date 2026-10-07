@@ -1,0 +1,25 @@
+#!/bin/sh
+# Session entry point started by the display manager (see lindos.desktop).
+#
+# Runs the compositor as a transient systemd user unit when systemd is
+# available, so that journald collects its logs and graphical-session.target
+# is reached for services that depend on it (portals, the shell, ...).
+set -e
+
+export XDG_CURRENT_DESKTOP=Lindos
+export XDG_SESSION_DESKTOP=Lindos
+export XDG_SESSION_TYPE=wayland
+
+# Toolkits: prefer native Wayland. Avalonia apps still default to X11 unless
+# they call UseWayland(); Xwayland covers them.
+export QT_QPA_PLATFORM="wayland;xcb"
+export GDK_BACKEND="wayland,x11"
+export SDL_VIDEODRIVER="wayland,x11"
+export MOZ_ENABLE_WAYLAND=1
+export _JAVA_AWT_WM_NONREPARENTING=1
+
+if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
+    systemctl --user import-environment XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE
+    exec systemd-cat --identifier=lindos-compositor lindos-compositor "$@"
+fi
+exec lindos-compositor "$@"

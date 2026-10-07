@@ -1,0 +1,54 @@
+# Example Lindos compositor configuration.
+# Copy to ~/.config/lindos/compositor.toml. Every setting is optional.
+
+# Extra environment for programs started by the compositor.
+[environment]
+# QT_QPA_PLATFORMTHEME = "gtk3"
+
+[input.keyboard]
+layout = "us"
+# variant = ""
+# options = "caps:escape"
+repeat-rate = 25      # characters per second
+repeat-delay = 600    # milliseconds
+
+[input.touchpad]
+tap = true
+natural-scroll = true
+disable-while-typing = true
+accel-speed = 0.0     # -1.0 ..= 1.0
+
+[input.mouse]
+natural-scroll = false
+# accel-profile = "flat"
+
+[cursor]
+# theme = "Adwaita"
+# size = 24
+
+# One [[output]] table per connector. Unlisted outputs get their preferred
+# mode and a scale guessed from their DPI.
+# [[output]]
+# name = "eDP-1"
+# mode = "2560x1600@120"
+# scale = 1.5
+# transform = "normal"   # normal, 90, 180, 270, flipped, flipped-90, ...
+# position = { x = 0, y = 0 }
+
+[xwayland]
+enable = true
+
+# The shell components are started by the compositor.
+# [[spawn-at-startup]]
+# command = ["lindos-shell"]
+
+# Key bindings replace the defaults entirely when this table is present.
+[keybindings]
+"Super+Shift+E" = "quit"
+"Super+Q" = "close-window"
+"Super+Up" = "toggle-maximize"
+"Super+F" = "toggle-fullscreen"
+"Super+Down" = "minimize"
+"Alt+Tab" = "focus-next-window"
+"Alt+Shift+Tab" = "focus-previous-window"
+"Super+Return" = { spawn = ["foot"] }

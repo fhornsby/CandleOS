@@ -1,0 +1,173 @@
+# Wayland protocol support
+
+Lindos is built on [Smithay](https://github.com/Smithay/smithay), pinned to
+commit `2bf8be8` on master (see the workspace `Cargo.toml` for why it is not
+the 0.7.0 release). This page lists every global the compositor advertises,
+who needs it, and what is still missing.
+
+`lindos-protocol-check` verifies this list against a running compositor:
+
+```sh
+lindos-compositor --backend headless -- lindos-protocol-check            # CI
+WAYLAND_DISPLAY=wayland-1 lindos-protocol-check --expect-gpu             # real session
+```
+
+## What Avalonia needs
+
+Avalonia ships two Linux backends:
+
+* **X11** (`Avalonia.X11`), the default. On Lindos these apps run through
+  Xwayland, which the compositor starts automatically.
+* **Wayland** (`Avalonia.Wayland`, `.UseWayland()`), native since 12.1.
+
+The table below comes from the Avalonia 12.1 source
+(`src/Avalonia.Wayland/Server/Transient/WaylandGlobals.cs` and friends), not
+from documentation: these are the exact globals and version ranges it binds.
+Lindos advertises all of them at or above the version Avalonia asks for.
+
+| Global | Avalonia binds | Lindos | Avalonia uses it for |
+|---|---|---|---|
+| `wl_compositor` | 4–6 (required) | 6 | surfaces; v6 adds `preferred_buffer_scale` |
+| `wl_shm` | 1 (required) | 2 | cursors, software rendering fallback |
+| `xdg_wm_base` | 3–4 (required) | 7 | windows, popups, popup `reposition` |
+| `wl_seat` | 5–9 | 9 | pointer, keyboard, touch (seats < v5 ignored) |
+| `wl_output` | 2–4 | 4 | screens (outputs < v2 ignored) |
+| `zxdg_output_manager_v1` | 3 | 3 | logical screen bounds |
+| `wl_data_device_manager` | 3 | 3 | clipboard, drag and drop |
+| `zwp_linux_dmabuf_v1` | 4 | 6 (GPU backends) | Mesa EGL WSI swapchain, optional dmabuf swapchain |
+| `wp_fractional_scale_manager_v1` | 1 | 1 | fractional HiDPI |
+| `wp_viewporter` | 1 | 1 | fractional HiDPI |
+| `zwp_text_input_manager_v3` | 1 | 1 | input methods |
+| `zxdg_exporter_v2` | 1 | 1 | parenting portal dialogs (`wayland:<handle>`) |
+| `zxdg_decoration_manager_v1` | 1 | 1 | decoration negotiation |
+
+Behaviour Avalonia relies on, all covered by `lindos-protocol-check`:
+
+* **Decorations:** Avalonia requests server-side decorations. Lindos always
+  answers `client_side`, and Avalonia draws its own title bar and borders
+  (its "managed" decorations). Lindos never draws server-side decorations;
+  this keeps window chrome consistent with the Avalonia theme of the distro.
+* **Scale:** `wp_fractional_scale_v1.preferred_scale` and (for
+  `wl_compositor` v6) `wl_surface.preferred_buffer_scale` are sent *before*
+  the first buffer, so the first frame is rendered at the right size.
+* **Popups:** menus and combo boxes are `xdg_popup`s with grabs; positioner
+  constraint adjustment keeps them on screen; `reposition` is honoured.
+* **Interactive move/resize** from client-side decorations, for pointer and
+  touch, and `set_maximized`/`set_minimized`/`set_fullscreen`.
+  `xdg_toplevel.wm_capabilities` advertises maximize, minimize and
+  fullscreen.
+* **Transient windows:** `set_parent` dialogs open centred over their parent,
+  stay above it, and modal dialogs (`xdg_wm_dialog_v1`) take focus from it.
+* **Frame callbacks** are paced by the display's vblank (Avalonia's render
+  loop is driven entirely by them).
+* **Compositor restarts:** Avalonia reconnects when the compositor
+  restarts. The socket is not kept alive across restarts yet (see "Not yet
+  implemented").
+
+On the X11 backend, HiDPI works through Xwayland: the X server gets a client
+scale equal to the largest output scale (rounded up), and `Xft.dpi` (which
+Avalonia's X11 backend reads) plus the `Xft/DPI` XSETTINGS are set to match.
+
+Avalonia also uses D-Bus portals, which are outside the compositor:
+`org.freedesktop.portal.FileChooser` for file dialogs and
+`org.freedesktop.portal.Settings` for colour scheme. `resources/lindos-portals.conf`
+routes these to the GTK portal backend for now; the compositor exports
+`WAYLAND_DISPLAY`/`DISPLAY` to the systemd and D-Bus activation
+environments so the portal can connect.
+
+## Full list of advertised globals
+
+### Core and shell
+
+| Global | Version | Notes |
+|---|---|---|
+| `wl_compositor`, `wl_subcompositor` | 6, 1 | |
+| `wl_shm` | 2 | formats from the renderer |
+| `wl_output`, `zxdg_output_manager_v1` | 4, 3 | |
+| `wl_seat` | 9 | keyboard, pointer; touch added when a touchscreen appears |
+| `wl_data_device_manager` | 3 | bridged to X11 `CLIPBOARD` and XDND |
+| `zwp_primary_selection_device_manager_v1` | 1 | bridged to X11 `PRIMARY` |
+| `xdg_wm_base` | 7 | |
+| `zxdg_decoration_manager_v1` | 1 | always client-side |
+| `xdg_wm_dialog_v1` | 1 | modal dialogs |
+| `xdg_activation_v1` | 1 | tokens only activate when created from recent input on a focused surface |
+| `zxdg_exporter_v2`, `zxdg_importer_v2` | 1 | |
+| `xdg_toplevel_icon_manager_v1` | 1 | |
+| `xdg_toplevel_tag_manager_v1` | 1 | |
+| `xdg_system_bell_v1` | 1 | |
+| `wl_fixes` | 1 | |
+
+### Rendering and timing
+
+| Global | Version | Notes |
+|---|---|---|
+| `zwp_linux_dmabuf_v1` | 6 (3 without a render node) | per-output feedback with scan-out tranches on DRM |
+| `wp_linux_drm_syncobj_manager_v1` | 1 | DRM backend, when the kernel supports syncobj eventfd |
+| `wp_presentation` | 2 | hardware timestamps on DRM |
+| `wp_viewporter` | 1 | |
+| `wp_fractional_scale_manager_v1` | 1 | |
+| `wp_single_pixel_buffer_manager_v1` | 1 | |
+| `wp_alpha_modifier_v1` | 1 | |
+| `wp_fifo_manager_v1`, `wp_commit_timing_manager_v1` | 1, 1 | released at repaint |
+| `wp_content_type_manager_v1` | 1 | |
+| `wp_drm_lease_device_v1` | 1 | DRM backend, for non-desktop (VR) displays |
+
+### Input
+
+| Global | Version | Notes |
+|---|---|---|
+| `wp_cursor_shape_manager_v1` | 2 | named cursors from the XCursor theme, HiDPI aware |
+| `zwp_pointer_constraints_v1` | 1 | lock/confine, only for the keyboard-focused client |
+| `zwp_relative_pointer_manager_v1` | 1 | |
+| `zwp_pointer_gestures_v1` | 3 | |
+| `wp_pointer_warp_v1` | 1 | only with the latest enter serial |
+| `zwp_tablet_manager_v2` | 1 | |
+| `zwp_keyboard_shortcuts_inhibit_manager_v1` | 1 | VT switching can never be inhibited |
+| `zwp_text_input_manager_v3` | 1 | |
+
+### Shell and session (privileged)
+
+Sandboxed clients (those connecting through `wp_security_context_v1`, e.g.
+Flatpak) cannot see these.
+
+| Global | Version | Used by |
+|---|---|---|
+| `zwlr_layer_shell_v1` | 5 | panel, dock, quick settings, notifications, wallpaper |
+| `zwlr_foreign_toplevel_manager_v1` | 3 | dock/taskbar: list, activate, minimize, maximize, fullscreen, close (implemented in Lindos) |
+| `ext_foreign_toplevel_list_v1` | 1 | window list |
+| `ext_session_lock_manager_v1` | 1 | lock screen; `locked` is only sent once every output shows the lock |
+| `ext_idle_notifier_v1` | 2 | idle daemon |
+| `zwp_idle_inhibit_manager_v1` | 1 | only visible surfaces inhibit |
+| `zwlr_data_control_manager_v1`, `ext_data_control_manager_v1` | 2, 1 | clipboard managers |
+| `zwp_input_method_manager_v2` | 1 | IME frameworks, on-screen keyboards |
+| `zwp_virtual_keyboard_manager_v1` | 1 | on-screen keyboards (never trigger compositor bindings) |
+| `zwlr_virtual_pointer_manager_v1` | 2 | remote input |
+| `wp_security_context_manager_v1` | 1 | sandboxes (not nestable) |
+
+### Xwayland only
+
+`xwayland_shell_v1` and `zwp_xwayland_keyboard_grab_manager_v1` are only
+visible to the Xwayland client.
+
+## Not yet implemented
+
+These are known gaps, not oversights; each needs its own design work.
+
+* **Screen capture** (`ext-image-copy-capture-v1`): needed by
+  xdg-desktop-portal screen sharing and screenshots. Smithay provides the
+  protocol; Lindos needs offscreen rendering of outputs/toplevels into client
+  buffers (shm and dmabuf).
+* **Output configuration** (`wlr-output-management-unstable-v1`): needed by a
+  display settings app. Today outputs are configured in `compositor.toml`.
+* **DPMS** (`wlr-output-power-management-unstable-v1`) for blanking screens
+  when idle.
+* **Workspaces** (`ext-workspace-v1`): Lindos currently has a single space.
+* **Server-side decorations**: by design, see above. Apps that cannot draw
+  their own decorations (rare: some Qt apps without the decoration plugin)
+  are shown without a frame.
+* **Socket survival across compositor crashes**: Avalonia can reconnect, but
+  the Wayland socket is owned by the compositor process. A small supervisor
+  that owns the listening socket and hands it to a restarted compositor
+  would let Avalonia apps survive a compositor crash.
+* **Colour management/HDR** (`wp_color_manager_v1`) and
+  **tearing control** (`wp_tearing_control_v1`).
