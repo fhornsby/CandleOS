@@ -54,6 +54,8 @@ pub struct XwaylandState {
     pub client: Option<Client>,
     /// Scale applied to the Xwayland client (see [`update_scale`]).
     pub scale: f64,
+    /// Whether `scale` was pushed to the running Xwayland (XSETTINGS/Xft.dpi).
+    scale_applied: bool,
     restarts: Vec<Instant>,
     /// Command line session command waiting for Xwayland to be ready, so
     /// that it inherits DISPLAY.
@@ -135,6 +137,7 @@ pub fn start(state: &mut State) {
                     }
                     lindos.xwayland.xwm = Some(wm);
                     lindos.xwayland.display = Some(display_number);
+                    lindos.xwayland.scale_applied = false;
                     info!(display = format!(":{display_number}"), "Xwayland ready");
                     update_scale(lindos);
                     export_session_environment(lindos, true);
@@ -161,38 +164,45 @@ pub fn start(state: &mut State) {
 /// Make X11 applications render crisply on scaled outputs.
 ///
 /// X11 has no per-window scale, so Xwayland gets a client scale equal to the
-/// largest output scale (rounded up): X11 coordinates become physical pixels
-/// and toolkits are told the matching DPI through XSETTINGS and the
-/// `Xft.dpi` resource — Avalonia, GTK and Qt all honour one of them. This is
-/// the "applications scale themselves" policy of other Wayland desktops.
+/// largest output scale: X11 coordinates become physical pixels on that
+/// output, and toolkits are told the matching DPI through XSETTINGS and the
+/// `Xft.dpi` resource (Avalonia's X11 backend reads `Xft.dpi`; GTK and Qt
+/// read one of the two). This is the "applications scale themselves" policy
+/// of other Wayland desktops. Outputs with a smaller scale show X11 windows
+/// downscaled, which stays sharp.
 pub fn update_scale(lindos: &mut Lindos) {
     let Some(client) = lindos.xwayland.client.clone() else {
         return;
     };
-    let max_scale =
-        lindos.space.outputs().map(|o| o.current_scale().fractional_scale()).fold(1.0_f64, f64::max);
-    let scale = max_scale.ceil().max(1.0);
-    let changed = (lindos.xwayland.scale - scale).abs() > f64::EPSILON;
-    lindos.xwayland.scale = scale;
-    if !changed && lindos.xwayland.xwm.is_none() {
-        return;
-    }
+    let scale = lindos.space.outputs().map(|o| o.current_scale().fractional_scale()).fold(1.0_f64, f64::max);
     crate::handlers::client_compositor_state(&client).set_client_scale(scale);
 
-    let dpi = (96.0 * max_scale).round() as i32;
+    let Some(display) = lindos.xwayland.display else {
+        return;
+    };
+    let unchanged = (lindos.xwayland.scale - scale).abs() < f64::EPSILON && lindos.xwayland.scale_applied;
+    if unchanged {
+        return;
+    }
+    lindos.xwayland.scale = scale;
+    lindos.xwayland.scale_applied = true;
+
+    let dpi = (96.0 * scale).round() as i32;
+    // GTK only supports integer window scaling; the remainder goes into DPI.
+    let gdk_scale = scale.floor().max(1.0);
     if let Some(xwm) = lindos.xwayland.xwm.as_mut() {
         let settings = [
             ("Xft/DPI".to_owned(), XSettingsValue::Integer(dpi * 1024)),
-            ("Gdk/WindowScalingFactor".to_owned(), XSettingsValue::Integer(scale as i32)),
-            ("Gdk/UnscaledDPI".to_owned(), XSettingsValue::Integer((dpi as f64 / scale * 1024.0) as i32)),
+            ("Gdk/WindowScalingFactor".to_owned(), XSettingsValue::Integer(gdk_scale as i32)),
+            ("Gdk/UnscaledDPI".to_owned(), XSettingsValue::Integer((dpi as f64 / gdk_scale * 1024.0) as i32)),
         ];
         if let Err(err) = xwm.set_xsettings(settings.into_iter()) {
             warn!("Failed to update XSETTINGS: {err}");
         }
     }
-    if let Some(display) = lindos.xwayland.display {
-        set_xft_dpi(display, dpi);
-    }
+    // A blocking X connection from the compositor thread could deadlock
+    // while Xwayland waits on a Wayland roundtrip, so do it on a thread.
+    let _ = std::thread::Builder::new().name("xft-dpi".into()).spawn(move || set_xft_dpi(display, dpi));
     debug!(scale, dpi, "Updated Xwayland scale");
 }
 
@@ -298,7 +308,10 @@ fn run_session_command(state: &mut State, command: Vec<String>) {
         move |_, _, state| match child.try_wait() {
             Ok(Some(status)) => {
                 info!(%status, "Session command exited, stopping compositor");
-                state.lindos.session_command_status = status.code();
+                // Shell convention: 128 + signal number for signal deaths.
+                state.lindos.session_command_status = status
+                    .code()
+                    .or_else(|| std::os::unix::process::ExitStatusExt::signal(&status).map(|s| 128 + s));
                 state.lindos.loop_signal.stop();
                 TimeoutAction::Drop
             }

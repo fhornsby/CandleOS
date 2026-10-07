@@ -162,9 +162,12 @@ These are known gaps, not oversights; each needs its own design work.
 * **DPMS** (`wlr-output-power-management-unstable-v1`) for blanking screens
   when idle.
 * **Workspaces** (`ext-workspace-v1`): Lindos currently has a single space.
-* **Server-side decorations**: by design, see above. Apps that cannot draw
-  their own decorations (rare: some Qt apps without the decoration plugin)
-  are shown without a frame.
+* **Server-side decorations**: by design Wayland clients draw their own
+  (see above). The catch is **X11 windows**, which expect the window
+  manager to draw their frame: under Xwayland they currently have no title
+  bar, including Avalonia apps on the default X11 backend. Distro apps
+  should call `UseWayland()`; third-party X11 apps need compositor-drawn
+  frames, which are the main open item for X11 support.
 * **Socket survival across compositor crashes**: Avalonia can reconnect, but
   the Wayland socket is owned by the compositor process. A small supervisor
   that owns the listening socket and hands it to a restarted compositor

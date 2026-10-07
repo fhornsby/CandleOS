@@ -21,9 +21,11 @@ use smithay::{
     },
     utils::{Logical, Rectangle, Serial},
     wayland::{
+        compositor::with_states,
         seat::WaylandFocus,
         shell::xdg::{
             Configure, PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
+            XdgToplevelSurfaceData,
             decoration::XdgDecorationHandler,
             dialog::{ToplevelDialogHint, XdgDialogHandler},
         },
@@ -143,6 +145,7 @@ impl XdgShellHandler for State {
     }
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
+        let pending = pending_configure_count(&surface);
         match self.lindos.mapped_window_for_surface(surface.wl_surface()) {
             Some(window) => shell::set_maximized(&mut self.lindos, &window, true),
             None => {
@@ -151,12 +154,11 @@ impl XdgShellHandler for State {
             }
         }
         // The protocol requires a configure in response, even if unchanged.
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        }
+        answer_with_configure(&surface, pending);
     }
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
+        let pending = pending_configure_count(&surface);
         match self.lindos.mapped_window_for_surface(surface.wl_surface()) {
             Some(window) => shell::set_maximized(&mut self.lindos, &window, false),
             None => {
@@ -166,12 +168,11 @@ impl XdgShellHandler for State {
                 });
             }
         }
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        }
+        answer_with_configure(&surface, pending);
     }
 
     fn fullscreen_request(&mut self, surface: ToplevelSurface, output: Option<WlOutput>) {
+        let pending = pending_configure_count(&surface);
         let output = output.as_ref().and_then(Output::from_resource);
         match self.lindos.mapped_window_for_surface(surface.wl_surface()) {
             Some(window) => shell::set_fullscreen(&mut self.lindos, &window, true, output),
@@ -185,12 +186,11 @@ impl XdgShellHandler for State {
                 });
             }
         }
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        }
+        answer_with_configure(&surface, pending);
     }
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
+        let pending = pending_configure_count(&surface);
         match self.lindos.mapped_window_for_surface(surface.wl_surface()) {
             Some(window) => shell::set_fullscreen(&mut self.lindos, &window, false, None),
             None => {
@@ -201,9 +201,7 @@ impl XdgShellHandler for State {
                 });
             }
         }
-        if surface.is_initial_configure_sent() {
-            surface.send_configure();
-        }
+        answer_with_configure(&surface, pending);
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
@@ -246,6 +244,25 @@ impl XdgShellHandler for State {
         {
             self.lindos.focus_window(&parent);
         }
+    }
+}
+
+fn pending_configure_count(surface: &ToplevelSurface) -> usize {
+    with_states(surface.wl_surface(), |states| {
+        states
+            .data_map
+            .get::<XdgToplevelSurfaceData>()
+            .map(|data| data.lock().unwrap().pending_configures().len())
+            .unwrap_or(0)
+    })
+}
+
+/// xdg-shell requires every state request to be answered with a configure,
+/// even when the compositor ignores it or nothing changed. Send one only if
+/// handling the request did not already.
+fn answer_with_configure(surface: &ToplevelSurface, pending_before: usize) {
+    if surface.is_initial_configure_sent() && pending_configure_count(surface) == pending_before {
+        surface.send_configure();
     }
 }
 

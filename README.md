@@ -72,7 +72,13 @@ cargo test --workspace
 cargo build --workspace
 target/debug/lindos-compositor --backend headless -- target/debug/lindos-protocol-check
 
-# A real Avalonia 12.1 app on the native Wayland backend (needs the .NET 8 SDK):
-target/debug/lindos-compositor --backend headless --no-xwayland -- \
-  dotnet run --project tests/avalonia-smoke -c Release
+# A real Avalonia 12.1 app (needs the .NET 8 SDK), on the native Wayland
+# backend, then on the X11 backend through Xwayland:
+dotnet build tests/avalonia-smoke -c Release
+target/debug/lindos-compositor --backend headless -- \
+  dotnet tests/avalonia-smoke/bin/Release/net8.0/AvaloniaSmoke.dll
+target/debug/lindos-compositor --backend headless -- \
+  dotnet tests/avalonia-smoke/bin/Release/net8.0/AvaloniaSmoke.dll --x11
 ```
+
+![Avalonia 12.1 on the native Wayland backend at 1.5x scale, rendered by the headless backend](docs/images/avalonia-wayland-1.5x.png)

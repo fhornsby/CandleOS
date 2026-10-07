@@ -297,6 +297,11 @@ fn send_initial_configure(lindos: &mut Lindos, window: &Window, toplevel: &Tople
         .and_then(|p| lindos.space.outputs_for_element(&p).into_iter().next())
         .or_else(|| lindos.active_output());
     let area = output.as_ref().map(|o| lindos.usable_area(o));
+    // The activated state is deliberately *not* part of the initial
+    // configure, although xdg-shell allows it: Avalonia 12.1 applies the
+    // initial configure before its window core subscribes to activation
+    // changes and would never report the window as active. Activation is
+    // sent right after the window maps instead.
     toplevel.with_pending_state(|state| {
         if let Some(area) = area {
             state.bounds = Some(area.size);
@@ -667,8 +672,8 @@ pub fn is_fullscreen_on(window: &Window, output: &Output) -> bool {
 // -------------------------------------------------------------------------
 
 /// Send configures that accumulated during this loop iteration (activation
-/// changes, size changes) and drop windows whose client went away.
-pub fn refresh_windows(lindos: &mut Lindos) {
+/// changes, size changes). Runs last, after focus was updated.
+pub fn send_pending_configures(lindos: &Lindos) {
     for window in
         lindos.space.elements().chain(lindos.minimized_windows.iter()).chain(lindos.unmapped_windows.iter())
     {
@@ -678,6 +683,10 @@ pub fn refresh_windows(lindos: &mut Lindos) {
             toplevel.send_pending_configure();
         }
     }
+}
+
+/// Drop windows whose client went away.
+pub fn refresh_windows(lindos: &mut Lindos) {
     lindos.minimized_windows.retain(IsAlive::alive);
     lindos.unmapped_windows.retain(IsAlive::alive);
     if lindos.focused_window.as_ref().is_some_and(|w| !w.alive()) {

@@ -1236,6 +1236,7 @@ impl State {
     pub fn refresh_and_flush(&mut self) {
         self.lindos.refresh();
         self.update_keyboard_focus();
+        crate::shell::send_pending_configures(&self.lindos);
         self.process_pending_unblocks();
         self.redraw_queued_outputs();
         self.process_pending_unblocks();
@@ -1287,18 +1288,24 @@ impl State {
         }
 
         let target = self.lindos.compute_keyboard_focus();
-        if keyboard.current_focus() == target {
-            return;
-        }
 
-        // Activation state follows keyboard focus for windows.
+        // Activation follows keyboard focus. Kept in sync on every call; only
+        // actual changes produce a configure.
         let new_window = match &target {
             Some(KeyboardFocusTarget::Window(w)) => Some(w.clone()),
             _ => None,
         };
         for window in self.lindos.space.elements() {
-            window.set_activated(Some(window) == new_window.as_ref());
+            let active = Some(window) == new_window.as_ref();
+            // Avoid needless X11 property updates for Xwayland windows.
+            if crate::shell::WindowExt::is_activated(window) != active {
+                window.set_activated(active);
+            }
         }
+        if keyboard.current_focus() == target {
+            return;
+        }
+
         if let Some(x11) = new_window.as_ref().and_then(|w| w.x11_surface()) {
             self.lindos.xwayland.raise_window(x11);
         }

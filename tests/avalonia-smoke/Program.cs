@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input.Platform;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Themes.Fluent;
@@ -12,19 +13,28 @@ public static class Program
 {
     public static int ExitCode = 1;
 
+    /// Pass --x11 to test Avalonia's default X11 backend through Xwayland
+    /// instead of the native Wayland backend.
+    public static bool UseX11Backend;
+
     [STAThread]
     public static int Main(string[] args)
     {
+        UseX11Backend = args.Contains("--x11");
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return ExitCode;
     }
 
-    public static AppBuilder BuildAvaloniaApp() =>
-        AppBuilder.Configure<SmokeApp>()
-            .UseWayland()
+    public static AppBuilder BuildAvaloniaApp()
+    {
+        var builder = AppBuilder.Configure<SmokeApp>();
+        builder = UseX11Backend ? builder.UseX11() : builder.UseWayland();
+        return builder
             .UseSkia()
+            .UseHarfBuzz()
             .WithInterFont()
             .LogToTrace();
+    }
 }
 
 public class SmokeApp : Application
@@ -54,7 +64,7 @@ public class SmokeWindow : Window
         Title = "Avalonia on Lindos";
         Width = 640;
         Height = 400;
-        _textBox = new TextBox { Watermark = "Type here", Width = 300 };
+        _textBox = new TextBox { PlaceholderText = "Type here", Width = 300 };
         _menuButton = new Button { Content = "Menu" };
         var menu = new MenuFlyout();
         menu.Items.Add(new MenuItem { Header = "First item" });
@@ -83,11 +93,15 @@ public class SmokeWindow : Window
 
     private async Task RunChecks()
     {
-        await Task.Delay(500);
+        // Wait for the first activation configure (the window may open before
+        // the compositor's first configure has been processed).
+        for (var i = 0; i < 50 && !IsActive; i++)
+            await Task.Delay(100);
         var platform = TryGetPlatformHandle()?.HandleDescriptor ?? "unknown";
-        Console.WriteLine($"Avalonia {typeof(Window).Assembly.GetName().Version}, platform handle: {platform}");
+        Console.WriteLine($"Avalonia {typeof(Window).Assembly.GetName().Version} ({(Program.UseX11Backend ? "X11 via Xwayland" : "native Wayland")}), platform handle: {platform}");
 
-        var screen = Screens.Primary;
+        // Wayland has no primary output; use the screen showing the window.
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.All.FirstOrDefault();
         Check(screen != null, "screens", screen == null ? "no screen" :
             $"{Screens.All.Count} screen(s); primary {screen.Bounds} @ {screen.Scaling:0.###}x, working area {screen.WorkingArea}");
         Check(RenderScaling > 0, "render scaling", $"{RenderScaling:0.###}");
