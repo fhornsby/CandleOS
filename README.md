@@ -77,7 +77,8 @@ For a display-manager session install:
 Avalonia apps: translucent windows work on both backends; to blur behind
 them, add the app to `blur.app-ids` (Avalonia's Wayland backend has no blur
 API). Plain Avalonia windows get the Lindos title bar; apps that draw their
-own chrome should set `SystemDecorations="None"`. See
+own chrome should set `WindowDecorations="BorderOnly"` and
+`ExtendClientAreaToDecorationsHint="True"`. See
 [docs/protocols.md](docs/protocols.md).
 
 Configuration lives in `~/.config/lindos/compositor.toml` and

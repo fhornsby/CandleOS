@@ -76,7 +76,7 @@ use smithay::{
         session_lock::{LockSurface, SessionLockManagerState},
         shell::{
             wlr_layer::{KeyboardInteractivity, Layer, WlrLayerShellState},
-            xdg::{XdgShellState, decoration::XdgDecorationState, dialog::XdgDialogState},
+            xdg::{XdgShellState, dialog::XdgDialogState},
         },
         shm::ShmState,
         single_pixel_buffer::SinglePixelBufferState,
@@ -208,7 +208,7 @@ pub struct DndIcon {
 /// runtime) and to document in one place what Lindos advertises.
 #[allow(dead_code)]
 pub struct PassiveGlobals {
-    pub xdg_decoration_state: XdgDecorationState,
+    pub xdg_decoration_global: smithay::reexports::wayland_server::backend::GlobalId,
     pub xdg_dialog_state: XdgDialogState,
     pub output_manager_state: OutputManagerState,
     pub idle_inhibit_state: IdleInhibitManagerState,
@@ -378,7 +378,7 @@ impl Lindos {
                 smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::WmCapabilities::Minimize,
             ],
         );
-        let xdg_decoration_state = XdgDecorationState::new::<State>(&dh);
+        let xdg_decoration_global = crate::handlers::decoration::create_global(&dh);
         let xdg_dialog_state = XdgDialogState::new::<State>(&dh);
         let xdg_activation_state = XdgActivationState::new::<State>(&dh);
         let xdg_foreign_state = XdgForeignState::new::<State>(&dh);
@@ -498,7 +498,7 @@ impl Lindos {
             xwayland_shell_state,
 
             globals: PassiveGlobals {
-                xdg_decoration_state,
+                xdg_decoration_global,
                 xdg_dialog_state,
                 output_manager_state,
                 idle_inhibit_state,

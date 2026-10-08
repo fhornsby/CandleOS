@@ -5,6 +5,7 @@
 //! Wayland requests to Smithay's implementations.
 
 mod compositor;
+pub mod decoration;
 pub mod layer_shell;
 pub mod seat;
 mod session;

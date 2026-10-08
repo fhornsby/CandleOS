@@ -116,8 +116,9 @@ pub fn is_server_side(lindos: &Lindos, window: &Window) -> bool {
         WindowSurface::Wayland(toplevel) => {
             // What the client acked, so the title bar appears together with
             // the client dropping its own decorations.
-            toplevel.with_committed_state(|state| state.and_then(|s| s.decoration_mode))
-                == Some(DecorationMode::ServerSide)
+            !crate::handlers::decoration::destroyed_by_client(toplevel)
+                && toplevel.with_committed_state(|state| state.and_then(|s| s.decoration_mode))
+                    == Some(DecorationMode::ServerSide)
         }
         WindowSurface::X11(x11) => {
             lindos.config.decorations.x11

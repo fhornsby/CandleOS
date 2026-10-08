@@ -44,14 +44,19 @@ Lindos advertises all of them at or above the version Avalonia asks for.
 Behaviour Avalonia relies on, all covered by `lindos-protocol-check`:
 
 * **Decorations:** clients get the mode they ask for. Avalonia asks for
-  `server_side` unless the app sets `SystemDecorations` to anything but
-  `Full` (then it draws its own chrome), so a plain Avalonia window gets the
-  Lindos title bar: traffic lights at the top right, drawn by the
-  compositor. Apps with custom chrome (like Lindos Settings, which draws its
-  own traffic lights in its toolbar) should set
-  `SystemDecorations="None"` (or `BorderOnly`) to keep client-side
-  decorations. Note that while server-side decorated, Avalonia ignores
-  `ExtendClientAreaToDecorationsHint`.
+  `server_side` when the window's `WindowDecorations` is `Full` (the
+  default), so a plain Avalonia window gets the Lindos title bar: traffic
+  lights at the top right, drawn by the compositor. While server-side
+  decorated, Avalonia ignores `ExtendClientAreaToDecorationsHint`.
+  Apps with custom chrome (their own traffic lights in a toolbar) should set
+  `WindowDecorations="BorderOnly"` (or `None`) together with
+  `ExtendClientAreaToDecorationsHint="True"`. Avalonia then asks for
+  `server_side` first and destroys the `zxdg_toplevel_decoration_v1` once
+  the window is set up, which per the protocol means client-side
+  decorations from the next commit. Smithay ignores that destroy, so Lindos
+  implements the decoration protocol itself (`handlers/decoration.rs`) and
+  drops the title bar immediately, without waiting for a configure
+  round trip.
 * **Transparency and blur:** Avalonia windows can be translucent on both
   backends. Avalonia's Wayland backend has no blur API (it ignores
   `TransparencyLevelHint = Blur`) and never sets an `app_id`; its X11

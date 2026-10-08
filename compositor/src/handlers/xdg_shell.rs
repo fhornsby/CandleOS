@@ -10,10 +10,7 @@ use smithay::{
     input::{Seat, pointer::Focus},
     output::Output,
     reexports::{
-        wayland_protocols::xdg::{
-            decoration::zv1::server::zxdg_toplevel_decoration_v1::Mode as DecorationMode,
-            shell::server::{xdg_toplevel, xdg_toplevel::XdgToplevel},
-        },
+        wayland_protocols::xdg::shell::server::{xdg_toplevel, xdg_toplevel::XdgToplevel},
         wayland_server::{
             Resource,
             protocol::{wl_output::WlOutput, wl_seat::WlSeat, wl_surface::WlSurface},
@@ -26,7 +23,6 @@ use smithay::{
         shell::xdg::{
             Configure, PopupSurface, PositionerState, ToplevelSurface, XdgShellHandler, XdgShellState,
             XdgToplevelSurfaceData,
-            decoration::XdgDecorationHandler,
             dialog::{ToplevelDialogHint, XdgDialogHandler},
         },
         xdg_activation::{
@@ -325,40 +321,6 @@ pub fn unconstrain_popup(lindos: &Lindos, popup: &PopupSurface) {
     popup.with_pending_state(|state| {
         state.geometry = state.positioner.get_unconstrained_geometry(target);
     });
-}
-
-impl XdgDecorationHandler for State {
-    // Clients get the mode they ask for: server-side decorations are drawn by
-    // `shell::decorations`. Clients that state no preference get the
-    // configured default.
-    fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        let mode = default_decoration_mode(&self.lindos);
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
-    }
-
-    fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
-        trace!(?mode, "Client requested decoration mode");
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
-        if toplevel.is_initial_configure_sent() {
-            // Must be answered with a configure even if nothing changed.
-            toplevel.send_configure();
-        }
-    }
-
-    fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        let mode = default_decoration_mode(&self.lindos);
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
-        if toplevel.is_initial_configure_sent() {
-            toplevel.send_configure();
-        }
-    }
-}
-
-fn default_decoration_mode(lindos: &Lindos) -> DecorationMode {
-    match lindos.config.decorations.default {
-        crate::config::DecorationModeConfig::Server => DecorationMode::ServerSide,
-        crate::config::DecorationModeConfig::Client => DecorationMode::ClientSide,
-    }
 }
 
 impl XdgDialogHandler for State {
