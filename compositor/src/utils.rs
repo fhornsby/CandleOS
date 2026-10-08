@@ -163,6 +163,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn terminal_lookup() {
+        let dir = std::env::temp_dir().join(format!("lindos-terminals-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let add = |name: &str, mode: u32| {
+            let path = dir.join(name);
+            std::fs::write(&path, "").unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let mut env = SpawnEnv::default();
+        env.vars.insert("PATH".into(), dir.clone().into());
+        assert_eq!(find_terminal(&env), None);
+        add("xterm", 0o755);
+        add("alacritty", 0o644); // not executable
+        assert_eq!(find_terminal(&env), Some("xterm"));
+        add("foot", 0o755);
+        assert_eq!(find_terminal(&env), Some("foot"));
+        add("alacritty", 0o755);
+        assert_eq!(find_terminal(&env), Some("alacritty"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn scale_guessing() {
         // 24" 1080p desktop monitor.
         assert_eq!(guess_scale((1920, 1080).into(), (527, 296).into()), 1.0);
