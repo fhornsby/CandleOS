@@ -84,6 +84,8 @@ Configuration lives in `~/.config/lindos/compositor.toml` and
 `~/.config/lindos/shell.toml`; see
 [`resources/compositor.example.toml`](resources/compositor.example.toml) and
 [`resources/shell.example.toml`](resources/shell.example.toml).
+The keyboard layout is the system one (`/etc/default/keyboard` on Debian,
+`localectl` elsewhere) unless `input.keyboard.layout` is set.
 Logging is controlled with `LINDOS_LOG` (e.g. `LINDOS_LOG=lindos_compositor=debug`).
 
 Default key bindings: `Super` (tap) start menu, `Super+Q` close, `Super+Up` maximize, `Super+F`

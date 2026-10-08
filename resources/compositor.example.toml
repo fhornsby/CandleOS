@@ -6,7 +6,9 @@
 # QT_QPA_PLATFORMTHEME = "gtk3"
 
 [input.keyboard]
-layout = "us"
+# Leave layout unset to use the system layout (/etc/default/keyboard on
+# Debian, set with `sudo dpkg-reconfigure keyboard-configuration`).
+# layout = "gb"       # several: "gb,us", switched with an option below
 # variant = ""
 # options = "caps:escape"
 repeat-rate = 25      # characters per second

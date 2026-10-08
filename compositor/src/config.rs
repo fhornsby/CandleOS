@@ -16,6 +16,7 @@ use smithay::{
     input::keyboard::{Keysym, ModifiersState, XkbConfig, xkb},
     utils::Transform,
 };
+use tracing::info;
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
@@ -161,7 +162,88 @@ impl Default for KeyboardConfig {
     }
 }
 
+/// Where distributions store the system keyboard layout: Debian and Ubuntu
+/// (`dpkg-reconfigure keyboard-configuration`), systemd's `localectl`
+/// (vconsole.conf since systemd 251, the Xorg snippet before).
+const SYSTEM_KEYBOARD_FILES: &[&str] =
+    &["/etc/default/keyboard", "/etc/vconsole.conf", "/etc/X11/xorg.conf.d/00-keyboard.conf"];
+
+/// A keyboard setting read from a system file.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SystemKeyboard {
+    model: String,
+    layout: String,
+    variant: String,
+    options: String,
+}
+
+impl SystemKeyboard {
+    /// `XKBLAYOUT="gb"` lines (shell syntax) or `Option "XkbLayout" "gb"`
+    /// lines (Xorg syntax).
+    fn parse(text: &str) -> Self {
+        let mut keyboard = Self::default();
+        for line in text.lines().map(str::trim) {
+            let (key, value) = if let Some(rest) = line.strip_prefix("Option") {
+                let mut parts = rest.split('"').map(str::trim).filter(|p| !p.is_empty());
+                let (Some(key), value) = (parts.next(), parts.next()) else {
+                    continue;
+                };
+                (key.to_ascii_uppercase(), value.unwrap_or_default().to_owned())
+            } else if let Some((key, value)) = line.split_once('=') {
+                let value = value.trim();
+                let value = value.strip_prefix('"').and_then(|v| v.strip_suffix('"')).unwrap_or(value);
+                (key.trim().to_owned(), value.to_owned())
+            } else {
+                continue;
+            };
+            match key.as_str() {
+                "XKBMODEL" => keyboard.model = value,
+                "XKBLAYOUT" => keyboard.layout = value,
+                "XKBVARIANT" => keyboard.variant = value,
+                "XKBOPTIONS" => keyboard.options = value,
+                _ => {}
+            }
+        }
+        keyboard
+    }
+}
+
 impl KeyboardConfig {
+    /// Without a `layout` in the config, use the system's keyboard setting,
+    /// as X11 sessions do. `XKB_DEFAULT_LAYOUT` still wins over it, since
+    /// libxkbcommon reads that itself.
+    fn use_system_layout(&mut self) {
+        if !self.layout.is_empty() || std::env::var_os("XKB_DEFAULT_LAYOUT").is_some() {
+            return;
+        }
+        let Some((path, system)) = SYSTEM_KEYBOARD_FILES.iter().find_map(|path| {
+            let system = SystemKeyboard::parse(&std::fs::read_to_string(path).ok()?);
+            (!system.layout.is_empty()).then_some((path, system))
+        }) else {
+            return;
+        };
+        info!(
+            layout = system.layout,
+            variant = system.variant,
+            from = path,
+            "Using the system keyboard layout"
+        );
+        self.apply_system(system);
+    }
+
+    fn apply_system(&mut self, system: SystemKeyboard) {
+        self.layout = system.layout;
+        if self.variant.is_empty() {
+            self.variant = system.variant;
+        }
+        if self.model.is_empty() {
+            self.model = system.model;
+        }
+        if self.options.is_none() && !system.options.is_empty() {
+            self.options = Some(system.options);
+        }
+    }
+
     pub fn xkb_config(&self) -> XkbConfig<'_> {
         XkbConfig {
             rules: &self.rules,
@@ -509,6 +591,12 @@ impl Config {
     }
 
     pub fn load(path: Option<&Path>) -> anyhow::Result<Self> {
+        let mut config = Self::load_file(path)?;
+        config.input.keyboard.use_system_layout();
+        Ok(config)
+    }
+
+    fn load_file(path: Option<&Path>) -> anyhow::Result<Self> {
         let (path, explicit) = match path {
             Some(path) => (path.to_path_buf(), true),
             None => match Self::default_path() {
@@ -624,6 +712,25 @@ mod tests {
         assert_eq!(config.keybindings.0.len(), 2);
         assert!(!config.input.touchpad.tap);
         assert_eq!(config.environment["QT_QPA_PLATFORM"], "wayland");
+    }
+
+    #[test]
+    fn system_keyboard_files() {
+        let debian = "# KEYBOARD CONFIGURATION FILE\nXKBMODEL=\"pc105\"\nXKBLAYOUT=\"gb\"\nXKBVARIANT=\"\"\nXKBOPTIONS=\"\"\n\nBACKSPACE=\"guess\"\n";
+        assert_eq!(
+            SystemKeyboard::parse(debian),
+            SystemKeyboard { model: "pc105".into(), layout: "gb".into(), ..Default::default() }
+        );
+        let vconsole = "KEYMAP=uk\nXKBLAYOUT=gb\nXKBVARIANT=extd\n";
+        assert_eq!(SystemKeyboard::parse(vconsole).variant, "extd");
+        let xorg = "Section \"InputClass\"\n        Identifier \"system-keyboard\"\n        MatchIsKeyboard \"on\"\n        Option \"XkbLayout\" \"gb,us\"\n        Option \"XkbOptions\" \"grp:alt_shift_toggle\"\nEndSection\n";
+        let xorg = SystemKeyboard::parse(xorg);
+        assert_eq!((xorg.layout.as_str(), xorg.options.as_str()), ("gb,us", "grp:alt_shift_toggle"));
+
+        // The config's own variant and options win over the system's.
+        let mut config = KeyboardConfig { options: Some("caps:escape".into()), ..Default::default() };
+        config.apply_system(SystemKeyboard::parse("XKBLAYOUT=gb\nXKBOPTIONS=compose:ralt"));
+        assert_eq!((config.layout.as_str(), config.options.as_deref()), ("gb", Some("caps:escape")));
     }
 
     #[test]
