@@ -4,8 +4,8 @@ A Linux desktop environment:
 
 * **Compositor:** `lindos-compositor`, a Wayland compositor built on
   [Smithay](https://github.com/Smithay/smithay) (this repository).
-* **Shell:** dock, panel, quick settings and other shell components,
-  written with [iced](https://iced.rs) as layer-shell clients (to come).
+* **Shell:** `lindos-shell`, the taskbar, start menu and wallpaper, written
+  with [iced](https://iced.rs) as layer-shell clients ([`shell/`](shell)).
 * **Applications:** written with [Avalonia](https://avaloniaui.net), on its
   native Wayland backend or on X11 through Xwayland.
 
@@ -18,6 +18,12 @@ notification). See [docs/protocols.md](docs/protocols.md) for the full
 list and the known gaps, and [docs/architecture.md](docs/architecture.md)
 for how it is put together.
 
+The shell follows the Windows layout (taskbar along the bottom, a
+Windows 10 style start menu with the A–Z app list and pinned tiles) with a
+macOS finish that matches the Lindos Avalonia theme.
+
+![The Lindos shell: taskbar and start menu](docs/images/shell.png)
+
 ## Building
 
 Requires Rust 1.88+ and the development packages for Wayland, libinput,
@@ -27,8 +33,10 @@ libdisplay-info. On Debian/Ubuntu:
 ```sh
 sudo apt install libwayland-dev libinput-dev libseat-dev libudev-dev libgbm-dev \
   libdrm-dev libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev \
-  libdisplay-info-dev pkg-config xwayland
+  libdisplay-info-dev pkg-config xwayland swaybg
 cargo build --release
+# The shell is a separate Cargo workspace:
+cargo build --release --manifest-path shell/Cargo.toml
 ```
 
 ## Running
@@ -46,22 +54,28 @@ lindos-compositor --backend headless -- lindos-protocol-check
 ```
 
 Clients started by the compositor (key bindings, `spawn-at-startup`) get
-`WAYLAND_DISPLAY` and, once Xwayland is up, `DISPLAY`.
+`WAYLAND_DISPLAY` and, once Xwayland is up, `DISPLAY`. Unless configured
+otherwise, the compositor starts `lindos-shell` from `PATH`, which starts
+swaybg for the wallpaper.
 
 For a display-manager session install:
 
 | File | Destination |
 |---|---|
 | `target/release/lindos-compositor` | `/usr/bin/` |
+| `shell/target/release/lindos-shell` | `/usr/bin/` |
+| `resources/wallpapers/lindos-default.jpg` | `/usr/share/backgrounds/lindos/` |
 | `resources/lindos-session` | `/usr/bin/` |
 | `resources/lindos.desktop` | `/usr/share/wayland-sessions/` |
 | `resources/lindos-portals.conf` | `/usr/share/xdg-desktop-portal/` |
 
-Configuration lives in `~/.config/lindos/compositor.toml`; see
-[`resources/compositor.example.toml`](resources/compositor.example.toml).
+Configuration lives in `~/.config/lindos/compositor.toml` and
+`~/.config/lindos/shell.toml`; see
+[`resources/compositor.example.toml`](resources/compositor.example.toml) and
+[`resources/shell.example.toml`](resources/shell.example.toml).
 Logging is controlled with `LINDOS_LOG` (e.g. `LINDOS_LOG=lindos_compositor=debug`).
 
-Default key bindings: `Super+Q` close, `Super+Up` maximize, `Super+F`
+Default key bindings: `Super` (tap) start menu, `Super+Q` close, `Super+Up` maximize, `Super+F`
 fullscreen, `Super+Down` minimize, `Alt+Tab` cycle windows,
 `Super+Shift+E` quit, `Ctrl+Alt+F1…F12` switch VT.
 
@@ -69,6 +83,7 @@ fullscreen, `Super+Down` minimize, `Alt+Tab` cycle windows,
 
 ```sh
 cargo test --workspace
+cargo test --manifest-path shell/Cargo.toml
 cargo build --workspace
 target/debug/lindos-compositor --backend headless -- target/debug/lindos-protocol-check
 

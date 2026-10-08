@@ -1,0 +1,527 @@
+//! The Lindos shell: taskbar, start menu and wallpaper.
+//!
+//! One iced daemon drives every surface: a taskbar layer surface per output
+//! (created by iced_layershell as outputs appear) and, when open, the start
+//! menu, a transparent full-output overlay that closes on outside clicks.
+
+mod apps;
+mod config;
+mod glyphs;
+mod ipc;
+mod start_menu;
+mod taskbar;
+mod theme;
+mod toplevels;
+mod wallpaper;
+
+use std::{collections::HashMap, ffi::CStr, sync::Arc, time::Duration};
+
+use chrono::{DateTime, Local};
+use iced::{
+    Color, Element, Event, Length, Subscription, Task, event, keyboard,
+    widget::{container, image, svg, text},
+    window::Id,
+};
+use iced_layershell::{
+    reexport::{Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption},
+    settings::{LayerShellSettings, Settings, StartMode},
+    to_layer_message,
+};
+use tracing::{info, warn};
+
+use crate::{
+    apps::App,
+    config::Config,
+    toplevels::{Controller, Toplevel},
+    wallpaper::Wallpaper,
+};
+
+fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_env("LINDOS_LOG")
+                .unwrap_or_else(|_| "lindos_shell=info,warn".into()),
+        )
+        .with_writer(std::io::stderr)
+        .init();
+
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        None => {}
+        Some("-h" | "--help") => {
+            println!("Usage: lindos-shell [toggle-start-menu]");
+            return Ok(());
+        }
+        Some("-V" | "--version") => {
+            println!("lindos-shell {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        Some(command) => {
+            if ipc::Command::parse(command).is_none() {
+                anyhow::bail!("unknown command `{command}`");
+            }
+            return ipc::send(command);
+        }
+    }
+
+    if ipc::already_running() {
+        anyhow::bail!("lindos-shell is already running on this display");
+    }
+
+    iced_layershell::daemon(Shell::new, Shell::namespace, Shell::update, Shell::view)
+        .subscription(Shell::subscription)
+        .theme(|_: &Shell, _| iced::Theme::Light)
+        .style(|_, _| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: theme::TEXT })
+        .settings(Settings {
+            default_font: theme::FONT,
+            default_text_size: 13.into(),
+            antialiasing: true,
+            layer_settings: LayerShellSettings {
+                anchor: Anchor::Bottom | Anchor::Left | Anchor::Right,
+                layer: Layer::Top,
+                exclusive_zone: theme::TASKBAR_HEIGHT as i32,
+                size: Some((0, theme::TASKBAR_HEIGHT)),
+                keyboard_interactivity: KeyboardInteractivity::None,
+                start_mode: StartMode::AllScreens,
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .run()?;
+    Ok(())
+}
+
+/// An app icon, decoded once and shared by every view.
+#[derive(Debug, Clone)]
+pub enum Icon {
+    Raster(image::Handle),
+    Vector(svg::Handle),
+    /// No icon available: the first letter on a coloured squircle.
+    Letter(String),
+}
+
+impl Icon {
+    fn load(app: &App) -> Self {
+        match &app.icon {
+            Some(path) if path.extension().is_some_and(|e| e == "svg") => {
+                Self::Vector(svg::Handle::from_path(path))
+            }
+            Some(path) => Self::Raster(image::Handle::from_path(path)),
+            None => Self::letter(&app.name),
+        }
+    }
+
+    fn letter(name: &str) -> Self {
+        Self::Letter(name.to_owned())
+    }
+
+    pub fn view<'a, M: 'a>(&self, size: f32) -> Element<'a, M> {
+        match self {
+            Self::Raster(handle) => image(handle.clone())
+                .width(size)
+                .height(size)
+                .filter_method(image::FilterMethod::Linear)
+                .into(),
+            Self::Vector(handle) => svg(handle.clone()).width(size).height(size).into(),
+            Self::Letter(name) => {
+                let initial =
+                    name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().to_string();
+                container(text(initial).size(size * 0.5).font(theme::FONT_SEMIBOLD))
+                    .center(Length::Fixed(size))
+                    .style(theme::letter_icon(name))
+                    .into()
+            }
+        }
+    }
+}
+
+pub struct Menu {
+    pub id: Id,
+    pub query: String,
+    /// Keyboard selection among the search results.
+    pub selected: usize,
+    pub power_open: bool,
+}
+
+pub struct Shell {
+    pub config: Config,
+    pub apps: Vec<App>,
+    pub icons: HashMap<String, Icon>,
+    pub pinned: Vec<String>,
+    pub toplevels: Arc<Vec<Toplevel>>,
+    pub controller: Option<Controller>,
+    pub now: DateTime<Local>,
+    pub menu: Option<Menu>,
+    pub user_name: String,
+    _wallpaper: Wallpaper,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PowerAction {
+    Lock,
+    Sleep,
+    Restart,
+    Shutdown,
+    Logout,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Documents,
+    Pictures,
+    Downloads,
+}
+
+#[to_layer_message(multi)]
+#[derive(Debug, Clone)]
+pub enum Message {
+    Tick,
+    Toplevels(toplevels::Event),
+    Ipc(ipc::Command),
+    ToggleMenu,
+    CloseMenu,
+    WindowOpened(Id),
+    WindowClosed(Id),
+    Query(String),
+    SelectNext,
+    SelectPrevious,
+    Escape,
+    LaunchSelected,
+    /// Launch the app at this index of `Shell::apps`.
+    Launch(usize),
+    /// Taskbar item click: launch, activate, minimize or cycle windows.
+    TaskbarClick(String),
+    /// Taskbar middle click: always start a new instance.
+    TaskbarNewInstance(String),
+    TogglePower,
+    Power(PowerAction),
+    Open(Place),
+    OpenSettings,
+    /// Swallows clicks on the menu panel so they don't close it.
+    Ignore,
+}
+
+/// A taskbar entry: a pinned or running app, with its windows.
+pub struct TaskItem {
+    pub key: String,
+    pub app: Option<usize>,
+    pub windows: Vec<Toplevel>,
+}
+
+impl Shell {
+    fn new() -> (Self, Task<Message>) {
+        let config = Config::load();
+        let theme = apps::icon_theme(config.icon_theme.as_deref());
+        let apps = apps::discover(&theme);
+        let icons = apps.iter().map(|app| (app.id.clone(), Icon::load(app))).collect();
+        let pinned = config.pinned.clone().unwrap_or_else(|| apps::default_pins(&apps));
+        info!(apps = apps.len(), pinned = pinned.len(), icon_theme = theme, "Shell starting");
+        let wallpaper = Wallpaper::start(config.wallpaper.as_ref(), &config.wallpaper_mode);
+        let shell = Self {
+            config,
+            apps,
+            icons,
+            pinned,
+            toplevels: Arc::default(),
+            controller: None,
+            now: Local::now(),
+            menu: None,
+            user_name: user_name(),
+            _wallpaper: wallpaper,
+        };
+        (shell, Task::none())
+    }
+
+    fn namespace() -> String {
+        "lindos-shell".into()
+    }
+
+    fn subscription(&self) -> Subscription<Message> {
+        let mut subscriptions = vec![
+            iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            toplevels::subscription().map(Message::Toplevels),
+            ipc::subscription().map(Message::Ipc),
+            iced::window::close_events().map(Message::WindowClosed),
+        ];
+        if self.menu.is_some() {
+            subscriptions.push(event::listen_with(|event, _status, id| match event {
+                Event::Window(iced::window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
+                Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(named), .. }) => {
+                    use keyboard::key::Named;
+                    match named {
+                        Named::Escape => Some(Message::Escape),
+                        Named::ArrowDown => Some(Message::SelectNext),
+                        Named::ArrowUp => Some(Message::SelectPrevious),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            }));
+        }
+        Subscription::batch(subscriptions)
+    }
+
+    fn update(&mut self, message: Message) -> Task<Message> {
+        match message {
+            Message::Tick => {
+                self.now = Local::now();
+                Task::none()
+            }
+            Message::Toplevels(event) => {
+                match event {
+                    toplevels::Event::Ready(controller) => self.controller = Some(controller),
+                    toplevels::Event::Changed(list) => self.toplevels = list,
+                    toplevels::Event::Unavailable => {
+                        self.controller = None;
+                        self.toplevels = Arc::default();
+                    }
+                }
+                Task::none()
+            }
+            Message::Ipc(ipc::Command::ToggleStartMenu) | Message::ToggleMenu => {
+                if self.menu.is_some() {
+                    self.close_menu()
+                } else {
+                    self.open_menu()
+                }
+            }
+            Message::CloseMenu => self.close_menu(),
+            Message::WindowOpened(id) => {
+                if self.menu.as_ref().is_some_and(|m| m.id == id) {
+                    iced::widget::operation::focus(start_menu::SEARCH_ID)
+                } else {
+                    Task::none()
+                }
+            }
+            Message::WindowClosed(id) => {
+                if self.menu.as_ref().is_some_and(|m| m.id == id) {
+                    self.menu = None;
+                }
+                Task::none()
+            }
+            Message::Query(query) => {
+                if let Some(menu) = &mut self.menu {
+                    menu.query = query;
+                    menu.selected = 0;
+                    menu.power_open = false;
+                }
+                Task::none()
+            }
+            Message::SelectNext | Message::SelectPrevious => {
+                let count = self.menu.as_ref().map(|m| self.search(&m.query).len()).unwrap_or(0);
+                if let Some(menu) = &mut self.menu
+                    && count > 0
+                {
+                    menu.selected = if matches!(message, Message::SelectNext) {
+                        (menu.selected + 1).min(count - 1)
+                    } else {
+                        menu.selected.saturating_sub(1)
+                    };
+                }
+                Task::none()
+            }
+            Message::Escape => match &mut self.menu {
+                Some(menu) if menu.power_open => {
+                    menu.power_open = false;
+                    Task::none()
+                }
+                Some(menu) if !menu.query.is_empty() => {
+                    menu.query.clear();
+                    menu.selected = 0;
+                    Task::none()
+                }
+                _ => self.close_menu(),
+            },
+            Message::LaunchSelected => {
+                let Some(menu) = &self.menu else {
+                    return Task::none();
+                };
+                match self.search(&menu.query).get(menu.selected).copied() {
+                    Some(index) => self.update(Message::Launch(index)),
+                    None => Task::none(),
+                }
+            }
+            Message::Launch(index) => {
+                if let Some(app) = self.apps.get(index) {
+                    info!(app = app.id, "Launching");
+                    app.launch(&self.config.terminal);
+                }
+                self.close_menu()
+            }
+            Message::TaskbarClick(key) => {
+                self.taskbar_click(&key);
+                self.close_menu()
+            }
+            Message::TaskbarNewInstance(key) => {
+                if let Some(app) = self.task_items().into_iter().find(|i| i.key == key).and_then(|i| i.app) {
+                    self.apps[app].launch(&self.config.terminal);
+                }
+                self.close_menu()
+            }
+            Message::TogglePower => {
+                if let Some(menu) = &mut self.menu {
+                    menu.power_open = !menu.power_open;
+                }
+                Task::none()
+            }
+            Message::Power(action) => {
+                let command = match action {
+                    PowerAction::Lock => &self.config.lock_command,
+                    PowerAction::Sleep => &self.config.sleep_command,
+                    PowerAction::Restart => &self.config.restart_command,
+                    PowerAction::Shutdown => &self.config.shutdown_command,
+                    PowerAction::Logout => &self.config.logout_command,
+                };
+                info!(?action, ?command, "Power action");
+                apps::spawn(command);
+                self.close_menu()
+            }
+            Message::Open(place) => {
+                let name = match place {
+                    Place::Documents => "Documents",
+                    Place::Pictures => "Pictures",
+                    Place::Downloads => "Downloads",
+                };
+                apps::open_path(apps::user_dir(name));
+                self.close_menu()
+            }
+            Message::OpenSettings => {
+                apps::spawn(&self.config.settings_command);
+                self.close_menu()
+            }
+            Message::Ignore => Task::none(),
+            // Layer-shell requests generated by `to_layer_message` are
+            // handled by iced_layershell before they reach `update`.
+            _ => Task::none(),
+        }
+    }
+
+    fn view(&self, id: Id) -> Element<'_, Message> {
+        match &self.menu {
+            Some(menu) if menu.id == id => self.start_menu(menu),
+            _ => self.taskbar(),
+        }
+    }
+
+    fn open_menu(&mut self) -> Task<Message> {
+        let id = Id::unique();
+        self.menu = Some(Menu { id, query: String::new(), selected: 0, power_open: false });
+        Task::done(Message::NewLayerShell {
+            settings: NewLayerShellSettings {
+                size: None,
+                layer: Layer::Top,
+                anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+                // Zero: stay clear of the taskbar so it remains clickable.
+                exclusive_zone: None,
+                margin: None,
+                keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                output_option: OutputOption::LastOutput,
+                events_transparent: false,
+                namespace: Some("lindos-start-menu".into()),
+            },
+            id,
+        })
+    }
+
+    fn close_menu(&mut self) -> Task<Message> {
+        match self.menu.take() {
+            Some(menu) => iced::window::close(menu.id),
+            None => Task::none(),
+        }
+    }
+
+    pub fn icon(&self, index: usize) -> &Icon {
+        &self.icons[&self.apps[index].id]
+    }
+
+    pub fn app_index(&self, id: &str) -> Option<usize> {
+        self.apps.iter().position(|a| a.id == id)
+    }
+
+    /// Indices of the apps matching `query`, best first.
+    pub fn search(&self, query: &str) -> Vec<usize> {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        let mut scored: Vec<(u32, usize)> =
+            self.apps.iter().enumerate().filter_map(|(i, app)| Some((app.score(&query)?, i))).collect();
+        scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+        scored.into_iter().map(|(_, i)| i).take(40).collect()
+    }
+
+    /// Pinned apps, then running apps that are not pinned, each with its
+    /// windows.
+    pub fn task_items(&self) -> Vec<TaskItem> {
+        let mut items: Vec<TaskItem> = self
+            .pinned
+            .iter()
+            .filter_map(|id| self.app_index(id))
+            .map(|i| TaskItem { key: self.apps[i].id.clone(), app: Some(i), windows: Vec::new() })
+            .collect();
+        for window in self.toplevels.iter() {
+            if let Some(item) = items.iter_mut().find(|item| {
+                item.app.is_some_and(|a| self.apps[a].matches_window(&window.app_id))
+                    || item.windows.first().is_some_and(|w| !w.app_id.is_empty() && w.app_id == window.app_id)
+            }) {
+                item.windows.push(window.clone());
+                continue;
+            }
+            let app = self.apps.iter().position(|a| a.matches_window(&window.app_id));
+            let key = match app {
+                Some(i) => self.apps[i].id.clone(),
+                None if !window.app_id.is_empty() => format!("window:{}", window.app_id),
+                None => format!("window:{:?}", window.handle),
+            };
+            items.push(TaskItem { key, app, windows: vec![window.clone()] });
+        }
+        items
+    }
+
+    fn taskbar_click(&self, key: &str) {
+        let Some(item) = self.task_items().into_iter().find(|i| i.key == key) else {
+            return;
+        };
+        if item.windows.is_empty() {
+            if let Some(app) = item.app {
+                info!(app = self.apps[app].id, "Launching");
+                self.apps[app].launch(&self.config.terminal);
+            }
+            return;
+        }
+        let Some(controller) = &self.controller else {
+            warn!("No window control available");
+            return;
+        };
+        let focused = item.windows.iter().position(|w| w.activated && !w.minimized);
+        match focused {
+            // The only window is in front: hide it, like Windows does.
+            Some(index) if item.windows.len() == 1 => controller.minimize(&item.windows[index]),
+            // Several windows: cycle through them.
+            Some(index) => controller.activate(&item.windows[(index + 1) % item.windows.len()]),
+            None => controller.activate(&item.windows[0]),
+        }
+    }
+}
+
+/// The user's display name (GECOS full name, falling back to the login).
+fn user_name() -> String {
+    // SAFETY: getpwuid returns a pointer into static storage or null; the
+    // strings are copied out before any other passwd call.
+    unsafe {
+        let pw = libc::getpwuid(libc::getuid());
+        if !pw.is_null() {
+            let gecos = (*pw).pw_gecos;
+            if !gecos.is_null() {
+                let gecos = CStr::from_ptr(gecos).to_string_lossy();
+                if let Some(full) = gecos.split(',').next().filter(|s| !s.trim().is_empty()) {
+                    return full.trim().to_owned();
+                }
+            }
+            if !(*pw).pw_name.is_null() {
+                return CStr::from_ptr((*pw).pw_name).to_string_lossy().into_owned();
+            }
+        }
+    }
+    std::env::var("USER").unwrap_or_else(|_| "User".into())
+}

@@ -27,8 +27,9 @@ pub struct Config {
     pub xwayland: XwaylandConfig,
     /// Extra environment variables for every process the compositor spawns.
     pub environment: BTreeMap<String, String>,
-    /// Commands started once the compositor is ready (e.g. the Lindos shell).
-    pub spawn_at_startup: Vec<SpawnConfig>,
+    /// Commands started once the compositor is ready. Defaults to the
+    /// Lindos shell, which also sets the wallpaper.
+    pub spawn_at_startup: StartupCommands,
     pub keybindings: Keybindings,
 }
 
@@ -252,6 +253,16 @@ pub struct SpawnConfig {
     pub command: Vec<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(transparent)]
+pub struct StartupCommands(pub Vec<SpawnConfig>);
+
+impl Default for StartupCommands {
+    fn default() -> Self {
+        Self(vec![SpawnConfig { command: vec!["lindos-shell".into()] }])
+    }
+}
+
 /// An action bound to a key combination.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -293,6 +304,11 @@ impl FromStr for KeyCombo {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let mut modifiers = Modifiers { ctrl: false, alt: false, shift: false, logo: false };
+        // A lone `Super` is a tap binding: it fires when Super is pressed
+        // and released without any other key or button in between.
+        if matches!(s.trim().to_ascii_lowercase().as_str(), "super" | "logo" | "mod4" | "win") {
+            return Ok(Self { modifiers, keysym: Keysym::Super_L });
+        }
         let mut parts: Vec<&str> = s.split('+').map(str::trim).collect();
         let key = parts.pop().filter(|k| !k.is_empty()).context("empty key binding")?;
         for part in parts {
@@ -335,11 +351,21 @@ impl Keybindings {
             KeyCombo { modifiers: Modifiers::from_state(modifiers), keysym: normalize_keysym(keysym) };
         self.0.iter().find(|(c, _)| *c == combo).map(|(_, a)| a)
     }
+
+    /// Action bound to tapping Super, if any.
+    pub fn super_tap(&self) -> Option<&Action> {
+        let tap = KeyCombo {
+            modifiers: Modifiers { ctrl: false, alt: false, shift: false, logo: false },
+            keysym: Keysym::Super_L,
+        };
+        self.0.iter().find(|(c, _)| *c == tap).map(|(_, a)| a)
+    }
 }
 
 impl Default for Keybindings {
     fn default() -> Self {
         let defaults: &[(&str, Action)] = &[
+            ("Super", Action::Spawn(vec!["lindos-shell".into(), "toggle-start-menu".into()])),
             ("Super+Shift+E", Action::Quit),
             ("Super+Q", Action::CloseWindow),
             ("Super+Up", Action::ToggleMaximize),
@@ -444,6 +470,7 @@ mod tests {
         assert!(config.xwayland.enable);
         assert_eq!(config.input.keyboard.repeat_rate, 25);
         assert!(!config.keybindings.0.is_empty());
+        assert_eq!(config.spawn_at_startup.0[0].command, ["lindos-shell"]);
     }
 
     #[test]
@@ -492,7 +519,8 @@ mod tests {
     #[test]
     fn example_config_parses() {
         let config = Config::parse(include_str!("../../resources/compositor.example.toml")).unwrap();
-        assert_eq!(config.keybindings.0.len(), 8);
+        assert_eq!(config.keybindings.0.len(), 9);
+        assert_eq!(config.spawn_at_startup.0.len(), 1);
     }
 
     #[test]
@@ -509,5 +537,14 @@ mod tests {
         let mods = ModifiersState { logo: true, ..Default::default() };
         assert_eq!(bindings.action_for(&mods, Keysym::Q), Some(&Action::CloseWindow));
         assert_eq!(bindings.action_for(&mods, Keysym::q), Some(&Action::CloseWindow));
+    }
+
+    #[test]
+    fn super_tap_binding() {
+        assert!(Keybindings::default().super_tap().is_some());
+        let config = Config::parse("[keybindings]\n\"Super+Q\" = \"quit\"").unwrap();
+        assert!(config.keybindings.super_tap().is_none());
+        let config = Config::parse("[keybindings]\nSuper = \"quit\"").unwrap();
+        assert_eq!(config.keybindings.super_tap(), Some(&Action::Quit));
     }
 }

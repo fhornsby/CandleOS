@@ -13,12 +13,14 @@ use smithay::{
     },
     wayland::{
         buffer::BufferHandler,
+        commit_timing::CommitTimerStateUserData,
         compositor::{
             BufferAssignment, CompositorClientState, CompositorHandler, CompositorState, SurfaceAttributes,
             add_blocker, add_pre_commit_hook, get_role, is_sync_subsurface, with_states,
         },
         dmabuf::{DmabufGlobal, DmabufHandler, DmabufState, ImportNotifier, get_dmabuf},
         drm_syncobj::{DrmSyncobjCachedState, DrmSyncobjHandler, DrmSyncobjState},
+        fifo::FifoCachedState,
         shell::xdg::XDG_TOPLEVEL_ROLE,
         shm::{ShmHandler, ShmState},
     },
@@ -51,6 +53,20 @@ impl CompositorHandler for State {
         // dmabuf (implicit sync) or the explicit-sync acquire point
         // signalled. Otherwise we could sample a half-rendered buffer.
         add_pre_commit_hook::<Self, _>(surface, |state, _dh, surface| {
+            // A commit that waits for a FIFO barrier or a commit-timing
+            // deadline is only released by a repaint of its output, so make
+            // sure one happens even if nothing else on screen changes.
+            let waits_for_repaint = with_states(surface, |states| {
+                states.cached_state.get::<FifoCachedState>().pending().wait_barrier
+                    || states
+                        .data_map
+                        .get::<CommitTimerStateUserData>()
+                        .is_some_and(|timer| timer.borrow().timestamp.is_some())
+            });
+            if waits_for_repaint {
+                state.lindos.queue_redraw_for_surface(surface);
+            }
+
             let (dmabuf, acquire_point) = with_states(surface, |states| {
                 let acquire =
                     states.cached_state.get::<DrmSyncobjCachedState>().pending().acquire_point.clone();

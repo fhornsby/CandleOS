@@ -1,0 +1,25 @@
+# Example Lindos shell configuration.
+# Copy to ~/.config/lindos/shell.toml. Every setting is optional.
+
+# Desktop file IDs (without ".desktop") pinned to the taskbar and the start
+# menu, in order. When unset, an installed file manager, browser, office
+# apps, settings and terminal are pinned.
+# pinned = ["org.gnome.Nautilus", "firefox", "libreoffice-writer", "lindos-settings"]
+
+clock-24h = true
+
+# Wallpaper, drawn by swaybg. Defaults to the Lindos wallpaper.
+# wallpaper = "/usr/share/backgrounds/lindos/lindos-default.jpg"
+wallpaper-mode = "fill"   # fill, fit, stretch, center or tile
+
+# icon-theme = "Adwaita"
+
+# Used for apps with Terminal=true in their desktop file.
+terminal = ["xterm", "-e"]
+
+settings-command = ["lindos-settings"]
+lock-command = ["loginctl", "lock-session"]
+sleep-command = ["systemctl", "suspend"]
+restart-command = ["systemctl", "reboot"]
+shutdown-command = ["systemctl", "poweroff"]
+logout-command = ["loginctl", "terminate-session", "self"]

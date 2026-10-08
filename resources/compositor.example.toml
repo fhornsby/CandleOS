@@ -38,12 +38,15 @@ natural-scroll = false
 [xwayland]
 enable = true
 
-# The shell components are started by the compositor.
-# [[spawn-at-startup]]
-# command = ["lindos-shell"]
+# Programs started with the session. When this is not set, the Lindos shell
+# (taskbar, start menu, wallpaper) is started.
+[[spawn-at-startup]]
+command = ["lindos-shell"]
 
 # Key bindings replace the defaults entirely when this table is present.
 [keybindings]
+# Tapping Super on its own.
+"Super" = { spawn = ["lindos-shell", "toggle-start-menu"] }
 "Super+Shift+E" = "quit"
 "Super+Q" = "close-window"
 "Super+Up" = "toggle-maximize"

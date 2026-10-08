@@ -1,3 +1,4 @@
 /target
 /tests/avalonia-smoke/bin
 /tests/avalonia-smoke/obj
+/shell/target

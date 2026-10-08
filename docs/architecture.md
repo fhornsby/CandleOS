@@ -110,6 +110,34 @@ same placement/focus code as Wayland windows; override-redirect windows
 drag-and-drop are bridged in both directions. On scaled outputs X11 clients
 render at native resolution (see `xwayland::update_scale`).
 
+## Frame pacing for blocked commits
+
+A commit that waits on a `wp_fifo_v1` barrier or a `wp_commit_timer_v1`
+deadline is released only by a repaint of its output. The pre-commit hook
+therefore queues a redraw of the surface's output for such commits, and an
+output keeps repainting while commit-timing deadlines are still pending.
+Without this, a Vulkan client (Mesa WSI uses both protocols) on an otherwise
+idle screen would stall after its first frame.
+
+## Shell
+
+`lindos-shell` (`shell/`, its own Cargo workspace because iced_layershell
+needs a different winit pre-release than Smithay) is one iced daemon:
+
+* a taskbar layer surface per output (bottom, exclusive zone), created by
+  iced_layershell as outputs appear;
+* the start menu, a transparent full-output overlay on the top layer with
+  exclusive keyboard focus. Its exclusive zone is 0, so it stays clear of
+  the taskbar, which remains clickable. Clicks outside the panel close it;
+* running windows come from wlr-foreign-toplevel-management on a separate
+  Wayland connection, grouped by app (matched by desktop ID, StartupWMClass,
+  reverse-DNS suffix or binary name);
+* apps come from desktop files; icons from the icon theme;
+* swaybg draws the wallpaper (a child of the shell, killed with it);
+* `lindos-shell toggle-start-menu` talks to the running shell over
+  `$XDG_RUNTIME_DIR/lindos-shell-$WAYLAND_DISPLAY.sock`. The compositor binds
+  it to a tap of Super: Super pressed and released with nothing in between.
+
 ## Testing
 
 * `cargo test` — unit tests (config, cursor, scale heuristics).

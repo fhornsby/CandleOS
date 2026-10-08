@@ -290,6 +290,8 @@ pub struct Lindos {
     /// Key presses consumed by compositor bindings; their releases are
     /// swallowed too so clients never see an unbalanced release.
     pub suppressed_keys: HashSet<Keycode>,
+    /// Super key pressed on its own, waiting to see whether it is a tap.
+    pub super_tap: Option<Keycode>,
     /// Layer surface with on-demand keyboard interactivity the user clicked.
     pub layer_focus: Option<LayerSurface>,
     /// The window that should have keyboard focus when nothing more
@@ -522,6 +524,7 @@ impl Lindos {
             cursor,
             dnd_icon: None,
             suppressed_keys: HashSet::new(),
+            super_tap: None,
             layer_focus: None,
             focused_window: None,
             pointer_hint: None,
@@ -816,16 +819,20 @@ impl Lindos {
     // ---------------------------------------------------------------------
 
     /// Release commit-timing barriers that target this frame. Called right
-    /// before rendering an output.
-    fn pre_repaint(&mut self, output: &Output, frame_target: Duration) {
+    /// before rendering an output. Returns whether commits targeting later
+    /// frames are still waiting, in which case the output must keep
+    /// repainting until they are due.
+    fn pre_repaint(&mut self, output: &Output, frame_target: Duration) -> bool {
         let frame_target = smithay::utils::Time::<Monotonic>::from(frame_target);
         #[allow(clippy::mutable_key_type)]
         let mut clients: HashMap<ClientId, Client> = HashMap::new();
+        let mut still_waiting = false;
         let mut visit = |surface: &WlSurface, states: &smithay::wayland::compositor::SurfaceData| {
             if let Some(mut timer) =
                 states.data_map.get::<CommitTimerBarrierStateUserData>().map(|t| t.lock().unwrap())
             {
                 timer.signal_until(frame_target);
+                still_waiting |= timer.next_deadline().is_some();
                 if let Some(client) = surface.client() {
                     clients.insert(client.id(), client);
                 }
@@ -847,6 +854,7 @@ impl Lindos {
             with_surfaces_surface_tree(&icon.surface, &mut visit);
         }
         self.pending_unblock.extend(clients.into_values());
+        still_waiting
     }
 
     /// Visit every surface tree that can appear on `output`.
@@ -1218,7 +1226,7 @@ impl State {
 
         let lindos = &mut self.lindos;
         let startup: Vec<Vec<String>> =
-            lindos.config.spawn_at_startup.iter().map(|s| s.command.clone()).collect();
+            lindos.config.spawn_at_startup.0.iter().map(|s| s.command.clone()).collect();
         for command in startup {
             lindos.spawn(&command);
         }
@@ -1270,11 +1278,14 @@ impl State {
                 .map(|s| s.refresh_interval)
                 .unwrap_or(Duration::from_micros(16_667));
             let now: Duration = self.lindos.clock.now().into();
-            self.lindos.pre_repaint(&output, now + interval);
+            let timers_pending = self.lindos.pre_repaint(&output, now + interval);
             self.process_pending_unblocks();
 
             let result = self.backend.render(&mut self.lindos, &output);
             self.lindos.after_render(&output, result);
+            if timers_pending {
+                self.lindos.queue_redraw(&output);
+            }
         }
     }
 

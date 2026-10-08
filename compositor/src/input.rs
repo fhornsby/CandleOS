@@ -188,15 +188,23 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
     let serial = SERIAL_COUNTER.next_serial();
     let keyboard = state.lindos.keyboard.clone();
 
+    let mut tapped = None;
     let action = keyboard.input(state, keycode, key_state, serial, time, |state, mods, handle| {
         let lindos = &mut state.lindos;
         if key_state == KeyState::Released {
+            if lindos.super_tap.take_if(|k| *k == keycode).is_some()
+                && let Some(action) = lindos.config.keybindings.super_tap()
+            {
+                // The press went to the client, so the release must too.
+                tapped = Some(action.clone());
+            }
             return if lindos.suppressed_keys.remove(&keycode) {
                 FilterResult::Intercept(None)
             } else {
                 FilterResult::Forward
             };
         }
+        lindos.super_tap = None;
 
         // VT switching works even on the lock screen and cannot be
         // inhibited: it is the user's escape hatch.
@@ -212,6 +220,10 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
         }
 
         let sym: Keysym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
+        if matches!(sym, Keysym::Super_L | Keysym::Super_R) && !mods.ctrl && !mods.alt && !mods.shift {
+            lindos.super_tap = Some(keycode);
+            return FilterResult::Forward;
+        }
         if let Some(action) = lindos.config.keybindings.action_for(mods, sym) {
             lindos.suppressed_keys.insert(keycode);
             return FilterResult::Intercept(Some(KeyAction::Bound(action.clone())));
@@ -221,6 +233,9 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
 
     if let Some(Some(action)) = action {
         run_action(state, action);
+    }
+    if let Some(action) = tapped {
+        run_action(state, KeyAction::Bound(action));
     }
 }
 
@@ -605,6 +620,8 @@ fn on_pointer_button<B: InputBackend>(state: &mut State, event: B::PointerButton
     let button = event.button_code();
     let button_state = event.state();
     let pointer = state.lindos.pointer.clone();
+    // Super+click (e.g. a window move) is not a Super tap.
+    state.lindos.super_tap = None;
 
     if button_state == ButtonState::Pressed && !pointer.is_grabbed() {
         let location = pointer.current_location();

@@ -1,5 +1,8 @@
 [workspace]
 resolver = "2"
+# The shell has its own workspace and lockfile: iced_layershell needs a winit
+# pre-release that conflicts with the one Smithay pins.
+exclude = ["shell"]
 members = [
     "compositor",
     "tools/lindos-protocol-check",
