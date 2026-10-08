@@ -114,3 +114,20 @@ target/debug/lindos-compositor --backend headless -- \
 ```
 
 ![Avalonia 12.1 on the native Wayland backend at 1.5x scale, rendered by the headless backend](docs/images/avalonia-wayland-1.5x.png)
+
+To try the smoke test inside a real Lindos session, install it into the
+start menu (it needs the .NET 8 SDK; the script says how to get it on Debian):
+
+```sh
+tests/avalonia-smoke/install.sh    # --uninstall removes it
+```
+
+Then search the start menu for "avalonia". Started from the menu, the
+window stays open and shows the results. Its output, including startup
+errors, goes to `~/.local/state/lindos/avalonia-smoke.log`.
+
+The start menu lists every app with a `.desktop` file in
+`~/.local/share/applications` or `/usr/share/applications`. It rereads them
+a few seconds after they change, so you don't need to restart the shell after
+installing an app.
+

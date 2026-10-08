@@ -178,6 +178,10 @@ pub struct Shell {
     pub status: status::Status,
     pub quick: Option<quick_settings::QuickSettings>,
     pub do_not_disturb: bool,
+    /// Fingerprint of the application directories `apps` was read from,
+    /// and a newer one waiting to settle before rescanning.
+    apps_fingerprint: u64,
+    apps_pending: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,6 +204,7 @@ pub enum Place {
 #[derive(Debug, Clone)]
 pub enum Message {
     Tick,
+    CheckApps,
     /// An output appeared: give it a wallpaper.
     OutputAdded(String),
     Toplevels(toplevels::Event),
@@ -254,6 +259,7 @@ impl Shell {
     fn new() -> (Self, Task<Message>) {
         let config = Config::load();
         let theme = apps::icon_theme(config.icon_theme.as_deref());
+        let apps_fingerprint = apps::fingerprint();
         let apps = apps::discover(&theme);
         let icons = apps.iter().map(|app| (app.id.clone(), Icon::load(app))).collect();
         let pinned = config.pinned.clone().unwrap_or_else(|| apps::default_pins(&apps));
@@ -278,6 +284,8 @@ impl Shell {
             status: status::Status::default(),
             quick: None,
             do_not_disturb: false,
+            apps_fingerprint,
+            apps_pending: None,
             connection: wayland_client::Connection::connect_to_env()
                 .inspect_err(|err| warn!("No Wayland connection for output tracking: {err}"))
                 .ok(),
@@ -294,6 +302,7 @@ impl Shell {
     fn subscription(&self) -> Subscription<Message> {
         let mut subscriptions = vec![
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            iced::time::every(Duration::from_secs(2)).map(|_| Message::CheckApps),
             toplevels::subscription().map(Message::Toplevels),
             ipc::subscription().map(Message::Ipc),
             iced::window::close_events().map(Message::WindowClosed),
@@ -336,6 +345,10 @@ impl Shell {
         match message {
             Message::Tick => {
                 self.now = Local::now();
+                Task::none()
+            }
+            Message::CheckApps => {
+                self.check_apps();
                 Task::none()
             }
             Message::Notifications(event) => match event {
@@ -607,6 +620,27 @@ impl Shell {
             Some(menu) => iced::window::close::<Message>(menu.id).chain(iced::window::close(menu.backdrop)),
             None => Task::none(),
         }
+    }
+
+    /// Reread the desktop files after they change. Waits until the
+    /// directories have been quiet for one check (a package install writes
+    /// many files) and until the start menu is closed, since its messages
+    /// carry indices into `apps`.
+    fn check_apps(&mut self) {
+        let fingerprint = apps::fingerprint();
+        if fingerprint == self.apps_fingerprint {
+            self.apps_pending = None;
+            return;
+        }
+        if self.apps_pending != Some(fingerprint) || self.menu.is_some() {
+            self.apps_pending = Some(fingerprint);
+            return;
+        }
+        self.apps_fingerprint = fingerprint;
+        self.apps_pending = None;
+        self.apps = apps::discover(&self.icon_theme);
+        self.icons = self.apps.iter().map(|app| (app.id.clone(), Icon::load(app))).collect();
+        info!(apps = self.apps.len(), "Application list changed");
     }
 
     pub fn icon(&self, index: usize) -> &Icon {

@@ -203,7 +203,9 @@ needs a different winit pre-release than Smithay) is one iced daemon:
 * running windows come from wlr-foreign-toplevel-management on a separate
   Wayland connection, grouped by app (matched by desktop ID, StartupWMClass,
   reverse-DNS suffix or binary name);
-* apps come from desktop files; icons from the icon theme;
+* apps come from desktop files (a user entry overrides a system one with
+  the same ID; the list is reread when the directories change); icons from
+  the icon theme;
 * the wallpaper: a background-layer surface per output, opened as outputs
   appear;
 * notifications: the shell owns `org.freedesktop.Notifications` and shows

@@ -2,8 +2,10 @@
 //! launching, search, and matching running windows to their app.
 
 use std::{
+    collections::HashSet,
+    hash::{DefaultHasher, Hash, Hasher},
     os::unix::process::CommandExt,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::LazyLock,
 };
@@ -132,14 +134,48 @@ pub fn find_icon(icon: &str, theme: &str) -> Option<PathBuf> {
 
 /// All visible applications, sorted by name, without duplicate IDs.
 pub fn discover(icon_theme: &str) -> Vec<App> {
+    // Entries come in XDG data dir order, so the first entry with an ID
+    // wins: ~/.local/share/applications overrides /usr/share/applications,
+    // and a hidden override hides the system entry.
+    let mut seen = HashSet::new();
     let mut apps: Vec<App> = fde::desktop_entries(&LOCALES)
         .iter()
+        .filter(|entry| seen.insert(entry.id().to_owned()))
         .filter_map(|entry| App::from_entry(entry, icon_theme))
         .collect();
     apps.sort_by_key(|a| a.name.to_lowercase());
-    apps.dedup_by(|a, b| a.id == b.id);
     debug!(count = apps.len(), "Discovered applications");
     apps
+}
+
+/// Changes whenever a desktop file is added, removed or edited in any of
+/// the application directories, so the menu can follow installs.
+pub fn fingerprint() -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for dir in fde::default_paths() {
+        hash_dir(&dir, &mut hasher, 0);
+    }
+    hasher.finish()
+}
+
+fn hash_dir(dir: &Path, hasher: &mut DefaultHasher, depth: u32) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        // Follows symlinks, which Debian uses for some entries.
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
+        path.hash(hasher);
+        meta.len().hash(hasher);
+        meta.modified().ok().hash(hasher);
+        if meta.is_dir() && depth < 4 {
+            hash_dir(&path, hasher, depth + 1);
+        }
+    }
 }
 
 /// Default pins when the user has not configured any: the first installed

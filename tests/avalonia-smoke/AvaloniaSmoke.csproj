@@ -11,6 +11,8 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- No libicu needed at run time. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
     <AvaloniaVersion>12.1.3</AvaloniaVersion>
   </PropertyGroup>
   <ItemGroup>

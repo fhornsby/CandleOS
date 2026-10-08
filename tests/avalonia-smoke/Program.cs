@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
+using Avalonia.Logging;
 using Avalonia.Media;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -21,13 +22,55 @@ public static class Program
     /// server-side decoration screenshots) instead of running the checks.
     public static bool Showcase;
 
+    /// Pass --stay to keep the window open after the checks and show the
+    /// results in it (the start menu entry does this).
+    public static bool Stay;
+
     [STAThread]
     public static int Main(string[] args)
     {
         UseX11Backend = args.Contains("--x11");
         Showcase = args.Contains("--showcase");
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        Stay = args.Contains("--stay");
+        try
+        {
+            BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        catch (Exception ex) when (!UseX11Backend && IsConnectFailure(ex))
+        {
+            Console.Error.WriteLine(ConnectHelp());
+            return 2;
+        }
         return ExitCode;
+    }
+
+    private static bool IsConnectFailure(Exception ex) =>
+        ex.ToString().Contains("connect to wayland display", StringComparison.OrdinalIgnoreCase);
+
+    /// What went wrong when there is no compositor to talk to: usually the
+    /// app was started outside the session (SSH, another TTY), where
+    /// WAYLAND_DISPLAY is not set.
+    private static string ConnectHelp()
+    {
+        var display = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY");
+        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+        var sockets = runtime != null && Directory.Exists(runtime)
+            ? Directory.GetFiles(runtime, "wayland-*").Where(f => !f.EndsWith(".lock")).Select(Path.GetFileName).ToArray()
+            : Array.Empty<string?>();
+        var lines = new List<string>
+        {
+            "Could not connect to a Wayland compositor.",
+            $"  WAYLAND_DISPLAY = {display ?? "(not set)"}",
+            $"  XDG_RUNTIME_DIR = {runtime ?? "(not set)"}",
+            $"  sockets found   = {(sockets.Length == 0 ? "none" : string.Join(", ", sockets))}",
+        };
+        if (runtime == null)
+            lines.Add("XDG_RUNTIME_DIR is not set: log in on a console (not su/sudo) so logind creates /run/user/$UID.");
+        else if (sockets.Length == 0)
+            lines.Add("No compositor is running for this user. Start lindos-compositor first.");
+        else if (display == null || !sockets.Contains(display))
+            lines.Add($"Start the app from the Lindos start menu or a terminal inside Lindos, or run it with WAYLAND_DISPLAY={sockets[0]}.");
+        return string.Join(Environment.NewLine, lines);
     }
 
     public static AppBuilder BuildAvaloniaApp()
@@ -38,7 +81,7 @@ public static class Program
             .UseSkia()
             .UseHarfBuzz()
             .WithInterFont()
-            .LogToTrace();
+            .LogToTextWriter(Console.Error, LogEventLevel.Warning);
     }
 }
 
@@ -63,6 +106,7 @@ public class SmokeWindow : Window
     private readonly List<string> _failures = new();
     private readonly Button _menuButton;
     private readonly TextBox _textBox;
+    private readonly StackPanel _results = new() { Spacing = 2 };
 
     public SmokeWindow()
     {
@@ -75,16 +119,20 @@ public class SmokeWindow : Window
         menu.Items.Add(new MenuItem { Header = "First item" });
         menu.Items.Add(new MenuItem { Header = "Second item" });
         _menuButton.Flyout = menu;
-        Content = new StackPanel
+        Content = new ScrollViewer
         {
-            Margin = new Thickness(24),
-            Spacing = 12,
-            Children =
+            Content = new StackPanel
             {
-                new TextBlock { Text = "Avalonia.Wayland on the Lindos compositor", FontSize = 20 },
-                _textBox,
-                _menuButton,
-                new ComboBox { ItemsSource = new[] { "One", "Two", "Three" }, SelectedIndex = 0 },
+                Margin = new Thickness(24),
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock { Text = "Avalonia.Wayland on the Lindos compositor", FontSize = 20 },
+                    _textBox,
+                    _menuButton,
+                    new ComboBox { ItemsSource = new[] { "One", "Two", "Three" }, SelectedIndex = 0 },
+                    _results,
+                },
             },
         };
         Opened += async (_, _) => await RunChecks();
@@ -92,7 +140,9 @@ public class SmokeWindow : Window
 
     private void Check(bool ok, string name, string detail)
     {
-        Console.WriteLine($"  {(ok ? "PASS" : "FAIL")}  {name}  {detail}");
+        var line = $"{(ok ? "PASS" : "FAIL")}  {name}  {detail}";
+        Console.WriteLine($"  {line}");
+        _results.Children.Add(new TextBlock { Text = line, FontSize = 12, Foreground = ok ? Brushes.SeaGreen : Brushes.Firebrick });
         if (!ok) _failures.Add(name);
     }
 
@@ -152,8 +202,12 @@ public class SmokeWindow : Window
             Check(text == "lindos-clipboard-check", "clipboard", $"read back {text ?? "<null>"}");
         }
 
-        Console.WriteLine(_failures.Count == 0 ? "ALL CHECKS PASSED" : $"FAILED: {string.Join(", ", _failures)}");
+        var summary = _failures.Count == 0 ? "ALL CHECKS PASSED" : $"FAILED: {string.Join(", ", _failures)}";
+        Console.WriteLine(summary);
+        _results.Children.Add(new TextBlock { Text = summary, FontWeight = FontWeight.SemiBold });
         Program.ExitCode = _failures.Count == 0 ? 0 : 1;
+        if (Program.Stay)
+            return;
         await Task.Delay(300);
         Close();
     }
@@ -212,8 +266,10 @@ public class ShowcaseWindow : Window
         Opened += async (_, _) =>
         {
             Console.WriteLine($"Showcase open, transparency level {ActualTransparencyLevel}");
-            await Task.Delay(TimeSpan.FromSeconds(20));
             Program.ExitCode = 0;
+            if (Program.Stay)
+                return;
+            await Task.Delay(TimeSpan.FromSeconds(20));
             Close();
         };
     }
