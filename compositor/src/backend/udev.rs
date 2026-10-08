@@ -385,14 +385,26 @@ impl Udev {
 
         // A device without (hardware) rendering, e.g. DisplayLink or a
         // display controller split from the GPU, renders on the primary GPU.
+        // The primary GPU itself may only render in software (llvmpipe):
+        // virtual GPUs without 3D acceleration (VirtualBox, VMware and
+        // virtio without 3D, QEMU's standard VGA). Slow, but it works.
+        let primary_gpu = self.primary_gpu;
+        let is_primary = primary_gpu.dev_id() == node.dev_id()
+            || primary_gpu.node_with_type(NodeType::Primary).and_then(Result::ok).is_some_and(|n| n == node);
         let render_node = (|| {
             // SAFETY: the GBM device stays alive as long as the EGL display.
             let display = unsafe { EGLDisplay::new(gbm.clone()) }.ok()?;
-            let egl_device = EGLDevice::device_for_display(&display).ok()?;
-            if egl_device.is_software() {
-                return None;
-            }
-            let render_node = egl_device.try_get_render_node().ok().flatten().unwrap_or(node);
+            let egl_device = EGLDevice::device_for_display(&display).ok();
+            let render_node = match &egl_device {
+                Some(device) if !device.is_software() => {
+                    device.try_get_render_node().ok().flatten().unwrap_or(node)
+                }
+                _ if is_primary => {
+                    warn!(%node, "No hardware rendering on the primary GPU; rendering in software");
+                    primary_gpu
+                }
+                _ => return None,
+            };
             self.gpus.as_mut().add_node(render_node, gbm.clone()).ok()?;
             Some(render_node)
         })();

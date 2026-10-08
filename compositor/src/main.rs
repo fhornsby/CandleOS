@@ -23,7 +23,7 @@ mod utils;
 mod xwayland;
 mod xwayland_blur;
 
-use std::path::PathBuf;
+use std::{io::IsTerminal, path::PathBuf};
 
 use anyhow::Context;
 use clap::{Parser, ValueEnum};
@@ -94,7 +94,9 @@ fn init_logging() {
     let filter = EnvFilter::try_from_env("LINDOS_LOG")
         .or_else(|_| EnvFilter::try_from_default_env())
         .unwrap_or_else(|_| EnvFilter::new("lindos_compositor=info,smithay=warn,warn"));
-    fmt().with_env_filter(filter).with_target(true).with_writer(std::io::stderr).init();
+    // Plain text in log files and the journal.
+    let ansi = std::io::stderr().is_terminal();
+    fmt().with_env_filter(filter).with_target(true).with_ansi(ansi).with_writer(std::io::stderr).init();
 }
 
 fn pick_backend(cli: &Cli) -> BackendKind {

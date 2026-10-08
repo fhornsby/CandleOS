@@ -210,7 +210,7 @@ cat <<EOF
   Super+Q closes a window, Super+L locks, Super+Shift+E logs out.
 
   Settings: ~/.config/lindos/compositor.toml and shell.toml
-  (examples in $src/resources). Logs: journalctl -b -t lindos-compositor
+  (examples in $src/resources). Log: ~/.local/state/lindos/session.log
 
   If "Lindos" is missing from the login screen, the display manager has
   Wayland sessions turned off (GDM does on some virtual GPUs); use the
