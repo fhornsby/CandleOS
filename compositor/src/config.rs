@@ -75,7 +75,11 @@ impl Default for BlurConfig {
             saturation: 1.7,
             brightness: 1.02,
             noise: 0.025,
-            layer_namespaces: vec!["lindos-shell".into(), "lindos-start-menu".into()],
+            layer_namespaces: vec![
+                "lindos-shell".into(),
+                "lindos-start-menu".into(),
+                "lindos-notifications".into(),
+            ],
             app_ids: Vec::new(),
             layer_alpha_threshold: 0.5,
             window_alpha_threshold: 0.2,

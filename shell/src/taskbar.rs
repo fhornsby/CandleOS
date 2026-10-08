@@ -52,6 +52,7 @@ impl Shell {
             Space::new().width(6),
             items,
             space::horizontal(),
+            self.status_button(),
             container(clock).padding([0, 10]),
         ]
         .spacing(6)

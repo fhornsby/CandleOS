@@ -34,6 +34,7 @@ glyph!(
     pictures,
     r#"<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>"#
 );
+glyph!(close, r#"<path d="M6 6l12 12M18 6 6 18"/>"#);
 glyph!(downloads, r#"<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>"#);
 glyph!(
     lock,
@@ -70,4 +71,88 @@ pub fn icon<'a, Message: 'a>(handle: Handle, size: f32, color: Color) -> Element
         .height(Length::Fixed(size))
         .style(move |_, _| svg::Style { color: Some(color) })
         .into()
+}
+
+glyph!(bluetooth, r#"<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>"#);
+glyph!(
+    sun,
+    r#"<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>"#
+);
+glyph!(
+    ethernet,
+    r#"<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M8 9V6h8v3M8 16v-3M12 16v-3M16 16v-3"/>"#
+);
+
+/// Glyphs whose shape depends on a value, built once per value.
+fn cached(key: String, build: impl FnOnce() -> String) -> Handle {
+    use std::{collections::HashMap, sync::Mutex};
+    static CACHE: Mutex<Option<HashMap<String, Handle>>> = Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap();
+    cache
+        .get_or_insert_with(HashMap::new)
+        .entry(key)
+        .or_insert_with(|| {
+            let body = build();
+            Handle::from_memory(format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">{body}</svg>"#
+            ).into_bytes())
+        })
+        .clone()
+}
+
+/// Wi-Fi with 0–3 arcs lit (unlit arcs faint); `None` for Wi-Fi off.
+pub fn wifi(level: Option<u8>) -> Handle {
+    cached(format!("wifi-{level:?}"), || {
+        let arcs = ["M2.5 9a14 14 0 0 1 19 0", "M5.5 12.3a9.5 9.5 0 0 1 13 0", "M8.6 15.6a5 5 0 0 1 6.8 0"];
+        let lit = level.unwrap_or(0) as usize;
+        let mut body = String::new();
+        for (i, arc) in arcs.iter().enumerate() {
+            // arcs[0] is the outermost: lit when level >= 3.
+            let on = level.is_some() && lit >= 3 - i;
+            let opacity = if on { 1.0 } else { 0.3 };
+            body.push_str(&format!(r#"<path d="{arc}" stroke-opacity="{opacity}"/>"#));
+        }
+        body.push_str(r#"<circle cx="12" cy="19" r="1.3" fill="black" stroke="none"/>"#);
+        if level.is_none() {
+            body.push_str(r#"<path d="M4 4l16 16"/>"#);
+        }
+        body
+    })
+}
+
+/// Speaker with 0–3 waves; `None` when muted.
+pub fn speaker(level: Option<u8>) -> Handle {
+    cached(format!("speaker-{level:?}"), || {
+        let mut body = String::from(r#"<path d="M4 9.5h3l4.5-4v13l-4.5-4H4z"/>"#);
+        match level {
+            None => body.push_str(r#"<path d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>"#),
+            Some(level) => {
+                let waves = ["M15 10a3 3 0 0 1 0 4", "M17 8a6 6 0 0 1 0 8", "M19 6a9 9 0 0 1 0 12"];
+                for wave in waves.iter().take(level as usize) {
+                    body.push_str(&format!(r#"<path d="{wave}"/>"#));
+                }
+            }
+        }
+        body
+    })
+}
+
+/// Battery filled to `percent`, with a bolt when charging.
+pub fn battery(percent: u8, charging: bool) -> Handle {
+    let step = (percent.min(100) / 10) * 10;
+    cached(format!("battery-{step}-{charging}"), || {
+        let width = 13.0 * step as f32 / 100.0;
+        let mut body =
+            String::from(r#"<rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M21.5 10.5v3"/>"#);
+        // Glyphs are tinted as a whole, so the bolt replaces the level
+        // rather than being cut out of it.
+        if charging {
+            body.push_str(r#"<path d="M12 8.5l-2.5 4h3.5l-2 3" stroke-width="1.5"/>"#);
+        } else if width > 0.5 {
+            body.push_str(&format!(
+                r#"<rect x="4.5" y="9" width="{width:.1}" height="6" rx="1" fill="black" stroke="none"/>"#
+            ));
+        }
+        body
+    })
 }

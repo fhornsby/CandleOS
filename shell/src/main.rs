@@ -10,9 +10,13 @@ mod apps;
 mod config;
 mod glyphs;
 mod ipc;
+mod notifications;
+mod quick_settings;
 mod start_menu;
+mod status;
 mod taskbar;
 mod theme;
+mod toasts;
 mod toplevels;
 mod wallpaper;
 
@@ -163,6 +167,13 @@ pub struct Shell {
     wallpapers: HashMap<Id, String>,
     /// Own Wayland connection for output tracking.
     connection: Option<wayland_client::Connection>,
+    pub icon_theme: String,
+    pub toasts: Vec<toasts::Toast>,
+    pub toast_surface: Option<Id>,
+    pub notification_bus: Option<notifications::Bus>,
+    pub status: status::Status,
+    pub quick: Option<quick_settings::QuickSettings>,
+    pub do_not_disturb: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,6 +200,20 @@ pub enum Message {
     OutputAdded(String),
     Toplevels(toplevels::Event),
     Ipc(ipc::Command),
+    Notifications(notifications::Event),
+    ToastClose(u32),
+    ToastAction(u32, String),
+    ToastTick,
+    Status(status::Status),
+    ToggleQuick,
+    VolumeChanged(f32),
+    VolumeReleased,
+    ToggleMute,
+    BrightnessChanged(f32),
+    BrightnessReleased,
+    ToggleWifi,
+    ToggleBluetooth,
+    ToggleDnd,
     ToggleMenu,
     CloseMenu,
     WindowOpened(Id),
@@ -240,6 +265,13 @@ impl Shell {
             user_name: user_name(),
             wallpaper,
             wallpapers: HashMap::new(),
+            icon_theme: theme.clone(),
+            toasts: Vec::new(),
+            toast_surface: None,
+            notification_bus: None,
+            status: status::Status::default(),
+            quick: None,
+            do_not_disturb: false,
             connection: wayland_client::Connection::connect_to_env()
                 .inspect_err(|err| warn!("No Wayland connection for output tracking: {err}"))
                 .ok(),
@@ -258,10 +290,15 @@ impl Shell {
             ipc::subscription().map(Message::Ipc),
             iced::window::close_events().map(Message::WindowClosed),
         ];
+        subscriptions.push(notifications::subscription().map(Message::Notifications));
+        subscriptions.push(status::subscription().map(Message::Status));
+        if self.toasts_need_timer() {
+            subscriptions.push(toasts::timer());
+        }
         if let Some(connection) = &self.connection {
             subscriptions.push(wallpaper::outputs(connection).map(Message::OutputAdded));
         }
-        if self.menu.is_some() {
+        if self.menu.is_some() || self.quick.is_some() {
             subscriptions.push(event::listen_with(|event, _status, id| match event {
                 Event::Window(iced::window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
                 Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(named), .. }) => {
@@ -283,6 +320,71 @@ impl Shell {
         match message {
             Message::Tick => {
                 self.now = Local::now();
+                Task::none()
+            }
+            Message::Notifications(event) => match event {
+                notifications::Event::Ready(bus) => {
+                    self.notification_bus = Some(bus);
+                    Task::none()
+                }
+                notifications::Event::Show(notification) => self.show_toast(notification),
+                notifications::Event::Close(id) => self.close_toast(id, notifications::CloseReason::Closed),
+            },
+            Message::ToastClose(id) => self.close_toast(id, notifications::CloseReason::Dismissed),
+            Message::ToastAction(id, key) => self.toast_action(id, key),
+            Message::ToastTick => self.expire_toasts(),
+            Message::Status(status) => {
+                self.status = status;
+                self.resize_quick()
+            }
+            Message::ToggleQuick => self.toggle_quick(),
+            Message::VolumeChanged(value) => {
+                if let Some(q) = &mut self.quick {
+                    q.volume = Some(value);
+                }
+                Task::none()
+            }
+            Message::VolumeReleased => {
+                let value = self.quick.as_mut().and_then(|q| q.volume.take());
+                match value {
+                    Some(value) => {
+                        // Show the new level right away; the poller confirms.
+                        if let Some(audio) = &mut self.status.audio {
+                            audio.volume = value.round() as u8;
+                        }
+                        Task::future(status::set_volume(value.round() as u8)).discard()
+                    }
+                    None => Task::none(),
+                }
+            }
+            Message::ToggleMute => Task::future(status::toggle_mute()).discard(),
+            Message::BrightnessChanged(value) => {
+                if let Some(q) = &mut self.quick {
+                    q.brightness = Some(value);
+                }
+                Task::none()
+            }
+            Message::BrightnessReleased => {
+                let value = self.quick.as_mut().and_then(|q| q.brightness.take());
+                match (value, &mut self.status.backlight) {
+                    (Some(value), Some(backlight)) => {
+                        let raw = ((value / 100.0) * backlight.max as f32).round().max(1.0) as u32;
+                        backlight.value = raw;
+                        Task::future(status::set_brightness(backlight.name.clone(), raw)).discard()
+                    }
+                    _ => Task::none(),
+                }
+            }
+            Message::ToggleWifi => match &self.status.network {
+                Some(network) => Task::future(status::set_wifi(!network.wifi_enabled)).discard(),
+                None => Task::none(),
+            },
+            Message::ToggleBluetooth => match &self.status.bluetooth {
+                Some(bt) => Task::future(status::set_bluetooth(bt.adapter.clone(), !bt.powered)).discard(),
+                None => Task::none(),
+            },
+            Message::ToggleDnd => {
+                self.do_not_disturb = !self.do_not_disturb;
                 Task::none()
             }
             Message::OutputAdded(name) => {
@@ -311,7 +413,7 @@ impl Shell {
                     self.open_menu()
                 }
             }
-            Message::CloseMenu => self.close_menu(),
+            Message::CloseMenu => Task::batch([self.close_menu(), self.close_quick()]),
             Message::WindowOpened(id) => {
                 if self.menu.as_ref().is_some_and(|m| m.id == id) {
                     iced::widget::operation::focus(start_menu::SEARCH_ID)
@@ -326,6 +428,9 @@ impl Shell {
                 // close the other half too.
                 if self.menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
                     return self.close_menu();
+                }
+                if self.quick.as_ref().is_some_and(|q| q.id == id || q.backdrop == id) {
+                    return self.close_quick();
                 }
                 Task::none()
             }
@@ -360,7 +465,7 @@ impl Shell {
                     menu.selected = 0;
                     Task::none()
                 }
-                _ => self.close_menu(),
+                _ => Task::batch([self.close_menu(), self.close_quick()]),
             },
             Message::LaunchSelected => {
                 let Some(menu) = &self.menu else {
@@ -417,7 +522,7 @@ impl Shell {
             }
             Message::OpenSettings => {
                 apps::spawn(&self.config.settings_command);
-                self.close_menu()
+                Task::batch([self.close_menu(), self.close_quick()])
             }
             Message::Ignore => Task::none(),
             // Layer-shell requests generated by `to_layer_message` are
@@ -430,7 +535,12 @@ impl Shell {
         match &self.menu {
             Some(menu) if menu.id == id => self.start_menu(menu),
             Some(menu) if menu.backdrop == id => start_menu::backdrop(),
+            _ if self.quick.as_ref().is_some_and(|q| q.id == id) => {
+                self.quick_view(self.quick.as_ref().unwrap())
+            }
+            _ if self.quick.as_ref().is_some_and(|q| q.backdrop == id) => start_menu::backdrop(),
             _ if self.wallpapers.contains_key(&id) => self.wallpaper.view(),
+            _ if self.toast_surface == Some(id) => self.toasts_view(),
             _ => self.taskbar(),
         }
     }
@@ -441,40 +551,30 @@ impl Shell {
         self.menu = Some(Menu { id, backdrop, query: String::new(), selected: 0, power_open: false });
         let (width, height) = start_menu::surface_size();
         let margin = -(start_menu::SHADOW_PAD as i32) + start_menu::GAP as i32;
-        Task::done(Message::NewLayerShell {
-            settings: NewLayerShellSettings {
-                size: None,
-                layer: Layer::Top,
-                anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
-                // Zero: stay clear of the taskbar so it remains clickable.
-                exclusive_zone: None,
-                margin: None,
-                keyboard_interactivity: KeyboardInteractivity::None,
-                output_option: OutputOption::LastOutput,
-                events_transparent: false,
-                namespace: Some("lindos-start-menu-backdrop".into()),
-            },
-            id: backdrop,
-        })
-        .chain(Task::done(Message::NewLayerShell {
-            settings: NewLayerShellSettings {
-                size: Some((width, height)),
-                layer: Layer::Top,
-                anchor: Anchor::Bottom | Anchor::Left,
-                exclusive_zone: None,
-                // Top, right, bottom, left. The surface includes room for the
-                // shadow, so pull it into the corner by that much.
-                margin: Some((0, 0, margin, margin)),
-                keyboard_interactivity: KeyboardInteractivity::Exclusive,
-                output_option: OutputOption::LastOutput,
-                events_transparent: false,
-                namespace: Some("lindos-start-menu".into()),
-            },
-            id,
-        }))
+        self.close_quick()
+            .chain(Task::done(Message::NewLayerShell {
+                settings: start_menu::backdrop_surface(),
+                id: backdrop,
+            }))
+            .chain(Task::done(Message::NewLayerShell {
+                settings: NewLayerShellSettings {
+                    size: Some((width, height)),
+                    layer: Layer::Top,
+                    anchor: Anchor::Bottom | Anchor::Left,
+                    exclusive_zone: None,
+                    // Top, right, bottom, left. The surface includes room for the
+                    // shadow, so pull it into the corner by that much.
+                    margin: Some((0, 0, margin, margin)),
+                    keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                    output_option: OutputOption::LastOutput,
+                    events_transparent: false,
+                    namespace: Some("lindos-start-menu".into()),
+                },
+                id,
+            }))
     }
 
-    fn close_menu(&mut self) -> Task<Message> {
+    pub fn close_menu(&mut self) -> Task<Message> {
         match self.menu.take() {
             Some(menu) => iced::window::close::<Message>(menu.id).chain(iced::window::close(menu.backdrop)),
             None => Task::none(),

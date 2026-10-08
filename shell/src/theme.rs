@@ -121,6 +121,67 @@ pub fn selected_row(_: &iced::Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// Quick settings tile.
+pub fn quick_tile(_: &iced::Theme, status: button::Status) -> button::Style {
+    button::Style {
+        background: Some(Background::Color(match status {
+            button::Status::Hovered => rgba(0x76, 0x76, 0x80, 0.18),
+            button::Status::Pressed => rgba(0x76, 0x76, 0x80, 0.26),
+            _ => rgba(0x76, 0x76, 0x80, 0.10),
+        })),
+        text_color: TEXT,
+        border: Border { radius: RADIUS_TILE.into(), ..Default::default() },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
+/// Round icon badge of a quick settings tile: accent when on.
+pub fn tile_badge(on: bool) -> impl Fn(&iced::Theme) -> container::Style {
+    move |_| container::Style {
+        background: Some(Background::Color(if on { ACCENT } else { rgba(0x76, 0x76, 0x80, 0.18) })),
+        border: Border { radius: 100.0.into(), ..Default::default() },
+        ..Default::default()
+    }
+}
+
+/// macOS-style slider: thin track, accent fill, white knob.
+pub fn slider(_: &iced::Theme, status: iced::widget::slider::Status) -> iced::widget::slider::Style {
+    use iced::widget::slider::{Handle, HandleShape, Rail, Style};
+    let knob_border = match status {
+        iced::widget::slider::Status::Dragged => rgba(0, 0, 0, 0.25),
+        _ => rgba(0, 0, 0, 0.15),
+    };
+    Style {
+        rail: Rail {
+            backgrounds: (Background::Color(ACCENT), Background::Color(rgba(0x76, 0x76, 0x80, 0.25))),
+            width: 4.0,
+            border: Border { radius: 2.0.into(), ..Default::default() },
+        },
+        handle: Handle {
+            shape: HandleShape::Circle { radius: 9.0 },
+            background: Background::Color(Color::WHITE),
+            border_width: 1.0,
+            border_color: knob_border,
+        },
+    }
+}
+
+/// Secondary button on a panel (notification actions).
+pub fn action_button(_: &iced::Theme, status: button::Status) -> button::Style {
+    button::Style {
+        background: Some(Background::Color(match status {
+            button::Status::Hovered => rgba(0x76, 0x76, 0x80, 0.20),
+            button::Status::Pressed => rgba(0x76, 0x76, 0x80, 0.28),
+            _ => FIELD,
+        })),
+        text_color: TEXT,
+        border: Border { radius: RADIUS_CONTROL.into(), ..Default::default() },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
 /// Search pill in the taskbar: looks like a field, acts like a button.
 pub fn search_pill(_: &iced::Theme, status: button::Status) -> button::Style {
     button::Style {

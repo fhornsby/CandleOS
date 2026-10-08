@@ -24,8 +24,10 @@ iced_runtime = "0.14"
 iced_wayland_subscriber = "0.19.1"
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["process", "io-util", "time", "macros", "sync", "rt"] }
 toml = "0.8"
 wayland-client = "0.31.11"
+zbus = { version = "5.19", default-features = false, features = ["tokio"] }
 wayland-protocols-wlr = { version = "0.3.9", features = ["client"] }
 
 # Standalone workspace (see the root Cargo.toml).

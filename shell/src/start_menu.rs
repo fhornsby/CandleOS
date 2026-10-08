@@ -29,6 +29,26 @@ pub fn surface_size() -> (u32, u32) {
     ((PANEL_WIDTH + 2.0 * SHADOW_PAD) as u32, (PANEL_HEIGHT + 2.0 * SHADOW_PAD) as u32)
 }
 
+/// Layer surface settings of the click-catching backdrop behind a popup
+/// panel (start menu, quick settings).
+pub fn backdrop_surface() -> iced_layershell::reexport::NewLayerShellSettings {
+    use iced_layershell::reexport::{
+        Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption,
+    };
+    NewLayerShellSettings {
+        size: None,
+        layer: Layer::Top,
+        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+        // Zero: stay clear of the taskbar so it remains clickable.
+        exclusive_zone: None,
+        margin: None,
+        keyboard_interactivity: KeyboardInteractivity::None,
+        output_option: OutputOption::LastOutput,
+        events_transparent: false,
+        namespace: Some("lindos-start-menu-backdrop".into()),
+    }
+}
+
 /// The transparent surface around the panel: a click there closes the menu.
 pub fn backdrop<'a>() -> Element<'a, Message> {
     mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(Message::CloseMenu).into()
