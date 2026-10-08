@@ -141,12 +141,13 @@ cargo build --release --locked --manifest-path shell/Cargo.toml
 
 say "Installing to $PREFIX (sudo)"
 installed=$(mktemp)
-put() { # mode source destination
-    $SUDO install -D -m "$1" "$2" "$3"
+put() { # mode source destination [install options]
+    $SUDO install -D -m "$1" ${4:-} "$2" "$3"
     echo "$3" >> "$installed"
 }
-put 755 target/release/lindos-compositor "$PREFIX/bin/lindos-compositor"
-put 755 shell/target/release/lindos-shell "$PREFIX/bin/lindos-shell"
+# Stripped: the release profile keeps line tables for development.
+put 755 target/release/lindos-compositor "$PREFIX/bin/lindos-compositor" -s
+put 755 shell/target/release/lindos-shell "$PREFIX/bin/lindos-shell" -s
 put 755 resources/lindos-session "$PREFIX/bin/lindos-session"
 put 644 resources/wallpapers/lindos-default.jpg /usr/share/backgrounds/lindos/lindos-default.jpg
 put 644 resources/lindos-portals.conf /usr/share/xdg-desktop-portal/lindos-portals.conf
@@ -165,7 +166,7 @@ if [ $tty_autostart -eq 1 ] && ! grep -q '# lindos-tty-autostart' "$HOME/.profil
     cat >> "$HOME/.profile" <<'EOF'
 # lindos-tty-autostart (added by Lindos install.sh; remove with --uninstall)
 if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && [ "$(tty)" = /dev/tty1 ]; then
-    exec lindos-session
+    exec /usr/local/bin/lindos-session
 fi
 # end lindos-tty-autostart
 EOF
