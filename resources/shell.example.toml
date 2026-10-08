@@ -14,8 +14,9 @@ wallpaper-mode = "fill"   # fill, fit, stretch or center
 
 # icon-theme = "Adwaita"
 
-# Used for apps with Terminal=true in their desktop file.
-terminal = ["xterm", "-e"]
+# Used for apps with Terminal=true in their desktop file. Default: the first
+# installed of alacritty, foot and xterm.
+# terminal = ["alacritty", "-e"]
 
 settings-command = ["lindos-settings"]
 # Empty: the built-in lock screen (lindos-shell lock).

@@ -296,6 +296,10 @@ fn run_action(state: &mut State, action: KeyAction) {
             Action::FocusPreviousWindow => cycle_focus(lindos, false),
             Action::Screenshot => crate::screenshot::take(state, false),
             Action::ScreenshotWindow => crate::screenshot::take(state, true),
+            Action::Terminal => match crate::utils::find_terminal(&lindos.spawn_env) {
+                Some(terminal) => lindos.spawn(&[terminal.to_owned()]),
+                None => warn!(tried = ?crate::utils::TERMINALS, "No terminal installed"),
+            },
         },
     }
 }

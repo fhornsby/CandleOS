@@ -86,4 +86,5 @@ buttons = ["minimize", "maximize", "close"]
 "Alt+Print" = "screenshot-window"
 "Alt+Tab" = "focus-next-window"
 "Alt+Shift+Tab" = "focus-previous-window"
-"Super+Return" = { spawn = ["foot"] }
+# The first installed of alacritty, foot and xterm; or { spawn = ["foot"] }.
+"Super+Return" = "terminal"

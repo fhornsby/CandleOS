@@ -453,6 +453,8 @@ pub enum Action {
     Screenshot,
     /// Same for the focused window.
     ScreenshotWindow,
+    /// Open the first installed terminal (see `utils::TERMINALS`).
+    Terminal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -550,6 +552,7 @@ impl Default for Keybindings {
             ("Super+F", Action::ToggleFullscreen),
             ("Super+Down", Action::Minimize),
             ("Super+L", Action::Spawn(vec!["lindos-shell".into(), "lock".into()])),
+            ("Super+Return", Action::Terminal),
             ("Print", Action::Screenshot),
             ("Alt+Print", Action::ScreenshotWindow),
             ("Alt+Tab", Action::FocusNextWindow),

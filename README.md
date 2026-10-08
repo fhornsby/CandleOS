@@ -109,7 +109,8 @@ The keyboard layout is the system one (`/etc/default/keyboard` on Debian,
 `localectl` elsewhere) unless `input.keyboard.layout` is set.
 Logging is controlled with `LINDOS_LOG` (e.g. `LINDOS_LOG=lindos_compositor=debug`).
 
-Default key bindings: `Super` (tap) start menu, `Super+Q` close, `Super+Up` maximize, `Super+F`
+Default key bindings: `Super` (tap) start menu, `Super+Return` terminal
+(the first installed of Alacritty, foot and xterm), `Super+Q` close, `Super+Up` maximize, `Super+F`
 fullscreen, `Super+Down` minimize, `Super+L` lock, `Alt+Tab` cycle windows, `Print`
 screenshot (saved to `~/Pictures/Screenshots` and copied), `Alt+Print`
 screenshot of the focused window, `Super+Shift+E` quit, `Ctrl+Alt+F1…F12`

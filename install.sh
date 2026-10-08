@@ -78,17 +78,25 @@ BUILD_PACKAGES="build-essential pkg-config curl git ca-certificates
     libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev libdisplay-info-dev
     libpam0g-dev"
 # Run: GPU drivers (Mesa, also software rendering in VMs), Xwayland for X11
-# apps, the session bus, fonts and icons the shell uses, the default
-# terminal (Super+Return), pactl for the volume slider, xdg-open, and
-# portals for file dialogs in Avalonia apps.
+# apps, the session bus, fonts and icons the shell uses, a terminal
+# (Super+Return opens the first of alacritty, foot and xterm), pactl for the
+# volume slider, xdg-open, and portals for file dialogs in Avalonia apps.
 RUN_PACKAGES="libegl1 libgles2 libgbm1 libegl-mesa0 libgl1-mesa-dri
     xwayland dbus-user-session fonts-inter adwaita-icon-theme
-    foot pulseaudio-utils xdg-utils xdg-user-dirs
+    alacritty pulseaudio-utils xdg-utils xdg-user-dirs
     xdg-desktop-portal xdg-desktop-portal-gtk"
 
 if [ $deps -eq 1 ]; then
     say "Installing packages (sudo apt)"
     $SUDO apt-get update
+    # alacritty and fonts-inter are in Ubuntu's universe component, which
+    # minimal and some cloud images leave out.
+    if [ "${ID:-}" = ubuntu ] && ! apt-cache policy alacritty | grep -q 'Candidate: [0-9]'; then
+        say "Enabling Ubuntu's universe component"
+        $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends software-properties-common
+        $SUDO add-apt-repository -y universe
+        $SUDO apt-get update
+    fi
     # shellcheck disable=SC2086
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         $BUILD_PACKAGES $RUN_PACKAGES
@@ -198,7 +206,7 @@ cat <<EOF
     * without one: switch to a text console (Ctrl+Alt+F3), log in and run
         lindos-session$( [ $tty_autostart -eq 1 ] && printf '\n      (on tty1 it starts by itself)')
 
-  Keys: Super opens the start menu, Super+Return a terminal (foot),
+  Keys: Super opens the start menu, Super+Return a terminal (Alacritty),
   Super+Q closes a window, Super+L locks, Super+Shift+E logs out.
 
   Settings: ~/.config/lindos/compositor.toml and shell.toml

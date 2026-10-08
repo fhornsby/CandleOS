@@ -50,7 +50,7 @@ impl Default for Config {
             wallpaper: None,
             wallpaper_mode: "fill".to_owned(),
             icon_theme: None,
-            terminal: cmd(&["xterm", "-e"]),
+            terminal: default_terminal(),
             settings_command: cmd(&["lindos-settings"]),
             lock_command: Vec::new(),
             sleep_command: cmd(&["systemctl", "suspend"]),
@@ -63,6 +63,17 @@ impl Default for Config {
             lock_before_sleep: true,
         }
     }
+}
+
+/// The first installed of alacritty, foot and xterm (the order the
+/// compositor's `terminal` key binding uses); all take `-e command`.
+fn default_terminal() -> Vec<String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let terminal = ["alacritty", "foot", "xterm"]
+        .into_iter()
+        .find(|name| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
+        .unwrap_or("xterm");
+    vec![terminal.to_owned(), "-e".to_owned()]
 }
 
 impl Config {

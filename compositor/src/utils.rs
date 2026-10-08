@@ -3,7 +3,7 @@
 use std::{
     collections::BTreeMap,
     ffi::OsString,
-    os::unix::process::CommandExt,
+    os::unix::{fs::PermissionsExt, process::CommandExt},
     process::{Command, Stdio},
 };
 
@@ -24,6 +24,20 @@ use crate::state::ClientState;
 #[derive(Debug, Clone, Default)]
 pub struct SpawnEnv {
     pub vars: BTreeMap<String, OsString>,
+}
+
+/// Terminals the `terminal` key binding tries, in order.
+pub const TERMINALS: &[&str] = &["alacritty", "foot", "xterm"];
+
+/// The first of [`TERMINALS`] found on the children's `PATH`.
+pub fn find_terminal(env: &SpawnEnv) -> Option<&'static str> {
+    let path = env.vars.get("PATH").cloned().or_else(|| std::env::var_os("PATH"))?;
+    TERMINALS.iter().copied().find(|name| {
+        std::env::split_paths(&path).any(|dir| {
+            let candidate = dir.join(name);
+            candidate.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    })
 }
 
 /// Spawn a command detached from the compositor.
