@@ -28,6 +28,25 @@ lights at the top right for apps that ask for them (including X11 apps).
 
 ![A translucent Avalonia window with a Lindos title bar and background blur](docs/images/decorations.png)
 
+## Installing
+
+On Ubuntu 24.04 or newer (or Debian 12 or newer), from a checkout:
+
+```sh
+git clone https://github.com/fhornsby/Lindos.git && cd Lindos
+./install.sh
+```
+
+It installs the packages Lindos needs with apt, Rust with rustup (in
+`~/.cargo`), builds the compositor and the shell, and installs them to
+`/usr/local` with a "Lindos" session for the login screen. It asks for sudo
+when it needs it. Options: `--tty-autostart` starts Lindos when you log in on
+tty1 (for machines without a login screen), `--with-dotnet` adds the .NET 8
+SDK and the Avalonia smoke test, `--uninstall` removes what it installed.
+
+Then log out and pick "Lindos" on the login screen, or run `lindos-session`
+from a text console.
+
 ## Building
 
 Requires Rust 1.88+ and the development packages for Wayland, libinput,
@@ -62,7 +81,8 @@ Clients started by the compositor (key bindings, `spawn-at-startup`) get
 otherwise, the compositor starts `lindos-shell` from `PATH` (taskbar, start
 menu, wallpaper).
 
-For a display-manager session install:
+For a display-manager session install (`install.sh` does this, with
+`/usr/local/bin` for the binaries):
 
 | File | Destination |
 |---|---|

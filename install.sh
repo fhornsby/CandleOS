@@ -1,0 +1,209 @@
+#!/bin/sh
+# Install Lindos on Ubuntu (24.04 or newer) or Debian (12 or newer).
+#
+#   ./install.sh                 install packages, build, install
+#   ./install.sh --tty-autostart also start Lindos when you log in on tty1
+#   ./install.sh --with-dotnet   also install the .NET 8 SDK (per user) and
+#                                the Avalonia smoke test app
+#   ./install.sh --no-deps       skip apt (packages already installed)
+#   ./install.sh --uninstall     remove what a previous run installed
+#
+# Run it as your normal user from a checkout; it asks for sudo when it
+# needs it. Rust comes from rustup (per user), since the distribution's
+# Rust is older than the version Lindos needs.
+#
+# Run outside a checkout (e.g. `curl ... | sh`), it clones the repository
+# to ~/.local/src/lindos first; LINDOS_REPO and LINDOS_REF pick the source.
+set -eu
+
+PREFIX=/usr/local
+MANIFEST=$PREFIX/share/lindos/installed-files
+
+say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+deps=1 dotnet=0 tty_autostart=0 uninstall=0
+for arg in "$@"; do
+    case $arg in
+        --no-deps) deps=0 ;;
+        --with-dotnet) dotnet=1 ;;
+        --tty-autostart) tty_autostart=1 ;;
+        --uninstall) uninstall=1 ;;
+        -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown option $arg (see --help)" ;;
+    esac
+done
+
+if [ "$(id -u)" -eq 0 ]; then
+    [ -n "${SUDO_USER:-}" ] && die "run this as your normal user, not with sudo; it asks for sudo itself"
+    SUDO=
+else
+    command -v sudo >/dev/null || die "sudo is needed (or run as root)"
+    SUDO=sudo
+fi
+
+# --------------------------------------------------------------------------
+# Uninstall
+# --------------------------------------------------------------------------
+
+if [ $uninstall -eq 1 ]; then
+    [ -f "$MANIFEST" ] || die "nothing to uninstall ($MANIFEST not found)"
+    say "Removing the installed files"
+    while IFS= read -r file; do
+        $SUDO rm -f "$file"
+    done < "$MANIFEST"
+    $SUDO rm -f "$MANIFEST"
+    $SUDO rmdir "$PREFIX/share/lindos" /usr/share/backgrounds/lindos 2>/dev/null || true
+    if grep -q '# lindos-tty-autostart' "$HOME/.profile" 2>/dev/null; then
+        sed -i '/# lindos-tty-autostart/,/# end lindos-tty-autostart/d' "$HOME/.profile"
+        say "Removed the tty1 autostart from ~/.profile"
+    fi
+    say "Done. Packages installed with apt and ~/.cargo are left in place."
+    exit 0
+fi
+
+[ -r /etc/os-release ] && . /etc/os-release
+case "${ID:-} ${ID_LIKE:-}" in
+    *ubuntu* | *debian*) ;;
+    *) die "this script supports Ubuntu and Debian (found ${PRETTY_NAME:-unknown})" ;;
+esac
+
+# --------------------------------------------------------------------------
+# Packages
+# --------------------------------------------------------------------------
+
+# Build: Rust crates link against these.
+BUILD_PACKAGES="build-essential pkg-config curl git ca-certificates
+    libwayland-dev libinput-dev libseat-dev libudev-dev libgbm-dev libdrm-dev
+    libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev libdisplay-info-dev
+    libpam0g-dev"
+# Run: GPU drivers (Mesa, also software rendering in VMs), Xwayland for X11
+# apps, the session bus, fonts and icons the shell uses, the default
+# terminal (Super+Return), pactl for the volume slider, xdg-open, and
+# portals for file dialogs in Avalonia apps.
+RUN_PACKAGES="libegl1 libgles2 libgbm1 libegl-mesa0 libgl1-mesa-dri
+    xwayland dbus-user-session fonts-inter adwaita-icon-theme
+    foot pulseaudio-utils xdg-utils xdg-user-dirs
+    xdg-desktop-portal xdg-desktop-portal-gtk"
+
+if [ $deps -eq 1 ]; then
+    say "Installing packages (sudo apt)"
+    $SUDO apt-get update
+    # shellcheck disable=SC2086
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        $BUILD_PACKAGES $RUN_PACKAGES
+fi
+
+# --------------------------------------------------------------------------
+# Source
+# --------------------------------------------------------------------------
+
+src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
+if [ -z "$src" ] || [ ! -f "$src/shell/Cargo.toml" ]; then
+    src=$HOME/.local/src/lindos
+    repo=${LINDOS_REPO:-https://github.com/fhornsby/Lindos.git}
+    if [ -d "$src/.git" ]; then
+        say "Updating $src"
+        git -C "$src" pull --ff-only
+    else
+        say "Cloning $repo to $src"
+        git clone ${LINDOS_REF:+--branch "$LINDOS_REF"} "$repo" "$src"
+    fi
+fi
+cd "$src"
+
+# --------------------------------------------------------------------------
+# Rust
+# --------------------------------------------------------------------------
+
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+if ! command -v rustup >/dev/null; then
+    say "Installing Rust with rustup (to ~/.cargo)"
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+    . "$HOME/.cargo/env"
+fi
+# rust-toolchain.toml pins the version; this installs it if needed.
+# (Older rustup installs it on the first cargo call instead.)
+rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install 2>/dev/null || true
+
+# --------------------------------------------------------------------------
+# Build
+# --------------------------------------------------------------------------
+
+say "Building the compositor (a few minutes the first time)"
+cargo build --release --locked -p lindos-compositor
+say "Building the shell"
+cargo build --release --locked --manifest-path shell/Cargo.toml
+
+# --------------------------------------------------------------------------
+# Install
+# --------------------------------------------------------------------------
+
+say "Installing to $PREFIX (sudo)"
+installed=$(mktemp)
+put() { # mode source destination
+    $SUDO install -D -m "$1" "$2" "$3"
+    echo "$3" >> "$installed"
+}
+put 755 target/release/lindos-compositor "$PREFIX/bin/lindos-compositor"
+put 755 shell/target/release/lindos-shell "$PREFIX/bin/lindos-shell"
+put 755 resources/lindos-session "$PREFIX/bin/lindos-session"
+put 644 resources/wallpapers/lindos-default.jpg /usr/share/backgrounds/lindos/lindos-default.jpg
+put 644 resources/lindos-portals.conf /usr/share/xdg-desktop-portal/lindos-portals.conf
+put 644 resources/pam.d/lindos-lock /etc/pam.d/lindos-lock
+# Display managers only look in /usr/share; point it at the binary we
+# installed so it doesn't depend on the greeter's PATH.
+session=$(mktemp)
+sed "s|^Exec=.*|Exec=$PREFIX/bin/lindos-session|" resources/lindos.desktop > "$session"
+put 644 "$session" /usr/share/wayland-sessions/lindos.desktop
+rm -f "$session"
+$SUDO mkdir -p "$(dirname "$MANIFEST")"
+sort -u "$installed" | $SUDO tee "$MANIFEST" >/dev/null
+rm -f "$installed"
+
+if [ $tty_autostart -eq 1 ] && ! grep -q '# lindos-tty-autostart' "$HOME/.profile" 2>/dev/null; then
+    cat >> "$HOME/.profile" <<'EOF'
+# lindos-tty-autostart (added by Lindos install.sh; remove with --uninstall)
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && [ "$(tty)" = /dev/tty1 ]; then
+    exec lindos-session
+fi
+# end lindos-tty-autostart
+EOF
+    say "Lindos now starts when you log in on tty1"
+fi
+
+# --------------------------------------------------------------------------
+# Optional: .NET and the Avalonia smoke test
+# --------------------------------------------------------------------------
+
+if [ $dotnet -eq 1 ]; then
+    if ! command -v dotnet >/dev/null && [ ! -x "$HOME/.dotnet/dotnet" ]; then
+        say "Installing the .NET 8 SDK to ~/.dotnet"
+        $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libicu-dev >/dev/null 2>&1 || true
+        curl -sSfL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 8.0 --install-dir "$HOME/.dotnet"
+    fi
+    say "Installing the Avalonia smoke test into the start menu"
+    tests/avalonia-smoke/install.sh
+fi
+
+# --------------------------------------------------------------------------
+
+say "Lindos is installed."
+cat <<EOF
+
+  Start it:
+    * from a login screen (GDM, SDDM, LightDM): log out, pick "Lindos" in the
+      session menu (the gear or the session list), and log in;
+    * without one: switch to a text console (Ctrl+Alt+F3), log in and run
+        lindos-session$( [ $tty_autostart -eq 1 ] && printf '\n      (on tty1 it starts by itself)')
+
+  Keys: Super opens the start menu, Super+Return a terminal (foot),
+  Super+Q closes a window, Super+L locks, Super+Shift+E logs out.
+
+  Settings: ~/.config/lindos/compositor.toml and shell.toml
+  (examples in $src/resources). Logs: journalctl -b -t lindos-compositor
+
+  If "Lindos" is missing from the login screen, the display manager has
+  Wayland sessions turned off (GDM does on some virtual GPUs); use the
+  text console instead.
+EOF
