@@ -10,8 +10,11 @@ mod apps;
 mod config;
 mod glyphs;
 mod ipc;
+mod lock;
 mod notifications;
+mod pam;
 mod quick_settings;
+mod session;
 mod start_menu;
 mod status;
 mod taskbar;
@@ -55,9 +58,10 @@ fn main() -> anyhow::Result<()> {
     match args.next().as_deref() {
         None => {}
         Some("-h" | "--help") => {
-            println!("Usage: lindos-shell [toggle-start-menu]");
+            println!("Usage: lindos-shell [toggle-start-menu | lock]");
             return Ok(());
         }
+        Some("lock") => return lock::run(),
         Some("-V" | "--version") => {
             println!("lindos-shell {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
@@ -214,6 +218,8 @@ pub enum Message {
     ToggleWifi,
     ToggleBluetooth,
     ToggleDnd,
+    Session(session::Event),
+    Autostart,
     ToggleMenu,
     CloseMenu,
     WindowOpened(Id),
@@ -276,7 +282,9 @@ impl Shell {
                 .inspect_err(|err| warn!("No Wayland connection for output tracking: {err}"))
                 .ok(),
         };
-        (shell, Task::none())
+        // Autostart once the shell's own services (notifications) are up.
+        let autostart = Task::perform(tokio::time::sleep(Duration::from_secs(1)), |()| Message::Autostart);
+        (shell, autostart)
     }
 
     fn namespace() -> String {
@@ -292,6 +300,14 @@ impl Shell {
         ];
         subscriptions.push(notifications::subscription().map(Message::Notifications));
         subscriptions.push(status::subscription().map(Message::Status));
+        subscriptions.push(
+            session::idle(session::IdleConfig {
+                lock_after: self.config.idle_lock_minutes,
+                suspend_after: self.config.idle_suspend_minutes,
+            })
+            .map(Message::Session),
+        );
+        subscriptions.push(session::logind(self.config.lock_before_sleep).map(Message::Session));
         if self.toasts_need_timer() {
             subscriptions.push(toasts::timer());
         }
@@ -493,6 +509,14 @@ impl Shell {
                 }
                 self.close_menu()
             }
+            Message::Autostart => {
+                if self.config.autostart {
+                    session::autostart(&self.config.terminal);
+                }
+                Task::none()
+            }
+            Message::Session(session::Event::Locking) => Task::done(Message::CloseMenu),
+            Message::Session(session::Event::Suspend) => Task::future(session::suspend()).discard(),
             Message::TogglePower => {
                 if let Some(menu) = &mut self.menu {
                     menu.power_open = !menu.power_open;
@@ -508,7 +532,11 @@ impl Shell {
                     PowerAction::Logout => &self.config.logout_command,
                 };
                 info!(?action, ?command, "Power action");
-                apps::spawn(command);
+                if command.is_empty() && action == PowerAction::Lock {
+                    session::lock();
+                } else {
+                    apps::spawn(command);
+                }
                 self.close_menu()
             }
             Message::Open(place) => {
@@ -656,7 +684,7 @@ impl Shell {
 }
 
 /// The user's display name (GECOS full name, falling back to the login).
-fn user_name() -> String {
+pub fn user_name() -> String {
     // SAFETY: getpwuid returns a pointer into static storage or null; the
     // strings are copied out before any other passwd call.
     unsafe {

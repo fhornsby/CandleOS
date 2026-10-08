@@ -322,6 +322,8 @@ pub struct Lindos {
     pub session_command_status: Option<i32>,
     /// Clients whose blocked commits can be applied (barriers released).
     pub pending_unblock: Vec<Client>,
+    /// Hands finished screenshots back for the clipboard.
+    pub screenshot_clipboard: smithay::reexports::calloop::channel::Sender<Arc<Vec<u8>>>,
 }
 
 impl Lindos {
@@ -334,6 +336,7 @@ impl Lindos {
         backend: &Backend,
     ) -> anyhow::Result<Self> {
         let dh = display.handle();
+        let screenshot_clipboard = crate::screenshot::clipboard_channel(&loop_handle)?;
         let clock = Clock::<Monotonic>::new();
 
         // Listen on the Wayland socket.
@@ -546,6 +549,7 @@ impl Lindos {
             export_session_env: !cli.no_session_env && matches!(backend, Backend::Udev(_)),
             session_command_status: None,
             pending_unblock: Vec::new(),
+            screenshot_clipboard,
         })
     }
 
@@ -856,6 +860,9 @@ impl Lindos {
                 layer.with_surfaces(&mut visit);
             }
         }
+        if let Some(lock) = self.output_state.get(output).and_then(|s| s.lock_surface.as_ref()) {
+            with_surfaces_surface_tree(lock.wl_surface(), &mut visit);
+        }
         if let Some(surface) = self.cursor.surface() {
             with_surfaces_surface_tree(&surface, &mut visit);
         }
@@ -1008,6 +1015,7 @@ impl Lindos {
             );
             with_surfaces_surface_tree(lock.wl_surface(), |surface, states| {
                 send_scale_transform_to(surface, states, output);
+                release_fifo(surface, states);
             });
         }
 

@@ -6,7 +6,7 @@
 
 mod compositor;
 pub mod layer_shell;
-mod seat;
+pub mod seat;
 mod session;
 pub mod xdg_shell;
 

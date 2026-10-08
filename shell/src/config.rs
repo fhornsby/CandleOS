@@ -24,12 +24,21 @@ pub struct Config {
     pub terminal: Vec<String>,
     /// Opened by the Settings button of the start menu.
     pub settings_command: Vec<String>,
-    /// Run for the power menu entries.
+    /// Run for the power menu entries. An empty lock command uses the
+    /// built-in lock screen.
     pub lock_command: Vec<String>,
     pub sleep_command: Vec<String>,
     pub restart_command: Vec<String>,
     pub shutdown_command: Vec<String>,
     pub logout_command: Vec<String>,
+    /// Start the XDG autostart entries at login.
+    pub autostart: bool,
+    /// Lock after this many idle minutes; 0 never.
+    pub idle_lock_minutes: u32,
+    /// Suspend after this many idle minutes; 0 never.
+    pub idle_suspend_minutes: u32,
+    /// Lock the screen before the machine sleeps.
+    pub lock_before_sleep: bool,
 }
 
 impl Default for Config {
@@ -43,11 +52,15 @@ impl Default for Config {
             icon_theme: None,
             terminal: cmd(&["xterm", "-e"]),
             settings_command: cmd(&["lindos-settings"]),
-            lock_command: cmd(&["loginctl", "lock-session"]),
+            lock_command: Vec::new(),
             sleep_command: cmd(&["systemctl", "suspend"]),
             restart_command: cmd(&["systemctl", "reboot"]),
             shutdown_command: cmd(&["systemctl", "poweroff"]),
             logout_command: cmd(&["loginctl", "terminate-session", "self"]),
+            autostart: true,
+            idle_lock_minutes: 10,
+            idle_suspend_minutes: 0,
+            lock_before_sleep: true,
         }
     }
 }

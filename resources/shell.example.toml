@@ -18,8 +18,19 @@ wallpaper-mode = "fill"   # fill, fit, stretch or center
 terminal = ["xterm", "-e"]
 
 settings-command = ["lindos-settings"]
-lock-command = ["loginctl", "lock-session"]
+# Empty: the built-in lock screen (lindos-shell lock).
+lock-command = []
 sleep-command = ["systemctl", "suspend"]
 restart-command = ["systemctl", "reboot"]
 shutdown-command = ["systemctl", "poweroff"]
 logout-command = ["loginctl", "terminate-session", "self"]
+
+# Run the XDG autostart entries (~/.config/autostart, /etc/xdg/autostart)
+# that apply to Lindos, once per session.
+autostart = true
+
+# Idle handling (minutes; 0 = never). Apps that inhibit idle (video players)
+# hold both off.
+idle-lock-minutes = 10
+idle-suspend-minutes = 0
+lock-before-sleep = true

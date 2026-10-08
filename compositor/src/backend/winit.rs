@@ -130,6 +130,18 @@ impl Winit {
         Ok(())
     }
 
+    pub fn capture(
+        &mut self,
+        lindos: &mut Lindos,
+        output: &Output,
+    ) -> anyhow::Result<crate::screenshot::Capture> {
+        crate::screenshot::capture::<_, smithay::backend::renderer::gles::GlesTexture>(
+            self.backend.renderer(),
+            lindos,
+            output,
+        )
+    }
+
     pub fn render(&mut self, lindos: &mut Lindos, output: &Output) -> RenderResult {
         let interval = Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64);
 

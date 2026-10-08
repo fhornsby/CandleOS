@@ -842,6 +842,15 @@ impl Udev {
         }
     }
 
+    pub fn capture(
+        &mut self,
+        lindos: &mut Lindos,
+        output: &Output,
+    ) -> anyhow::Result<crate::screenshot::Capture> {
+        let mut renderer = self.gpus.single_renderer(&self.primary_gpu).map_err(|err| anyhow!("{err}"))?;
+        crate::screenshot::capture::<_, GlesTexture>(&mut renderer, lindos, output)
+    }
+
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         let Ok(mut renderer) = self.gpus.single_renderer(&self.primary_gpu) else {
             return false;

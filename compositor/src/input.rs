@@ -294,6 +294,8 @@ fn run_action(state: &mut State, action: KeyAction) {
             }
             Action::FocusNextWindow => cycle_focus(lindos, true),
             Action::FocusPreviousWindow => cycle_focus(lindos, false),
+            Action::Screenshot => crate::screenshot::take(state, false),
+            Action::ScreenshotWindow => crate::screenshot::take(state, true),
         },
     }
 }

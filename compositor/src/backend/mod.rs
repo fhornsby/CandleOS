@@ -80,6 +80,19 @@ impl Backend {
         }
     }
 
+    /// Read back what `output` shows, without the cursor.
+    pub fn capture(
+        &mut self,
+        lindos: &mut Lindos,
+        output: &Output,
+    ) -> anyhow::Result<crate::screenshot::Capture> {
+        match self {
+            Self::Udev(b) => b.capture(lindos, output),
+            Self::Winit(b) => b.capture(lindos, output),
+            Self::Headless(b) => b.capture(lindos, output),
+        }
+    }
+
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         match self {
             Self::Udev(b) => b.import_dmabuf(dmabuf),

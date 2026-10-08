@@ -252,6 +252,19 @@ impl Headless {
         RenderResult::Submitted
     }
 
+    pub fn capture(
+        &mut self,
+        lindos: &mut Lindos,
+        output: &Output,
+    ) -> anyhow::Result<crate::screenshot::Capture> {
+        match &mut self.renderer {
+            HeadlessRenderer::Gles(r) => crate::screenshot::capture::<_, GlesTexture>(r, lindos, output),
+            HeadlessRenderer::Pixman(r) => {
+                crate::screenshot::capture::<_, Image<'static, 'static>>(r, lindos, output)
+            }
+        }
+    }
+
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         match &mut self.renderer {
             HeadlessRenderer::Gles(r) => r.import_dmabuf(dmabuf, None).is_ok(),

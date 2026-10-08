@@ -1,0 +1,3 @@
+# PAM service for the Lindos lock screen (lindos-shell lock): unlock with
+# the same password as for logging in. Install to /etc/pam.d/lindos-lock.
+auth include login

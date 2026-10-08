@@ -1,6 +1,6 @@
 //! Seat, selections, drag-and-drop, pointer constraints and text input.
 
-use std::os::fd::OwnedFd;
+use std::{os::fd::OwnedFd, sync::Arc};
 
 use smithay::{
     backend::input::{InputEvent, TabletToolDescriptor},
@@ -85,8 +85,17 @@ impl TabletSeatHandler for State {
     }
 }
 
+/// What backs a selection the compositor owns.
+#[derive(Debug, Clone)]
+pub enum SelectionData {
+    /// An X11 client's selection; Xwayland transfers the data.
+    Xwayland,
+    /// A PNG image (screenshots).
+    Png(Arc<Vec<u8>>),
+}
+
 impl SelectionHandler for State {
-    type SelectionUserData = ();
+    type SelectionUserData = SelectionData;
 
     fn new_selection(&mut self, ty: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
         // Mirror Wayland selections into X11 so Xwayland clients (including
@@ -100,9 +109,12 @@ impl SelectionHandler for State {
         mime_type: String,
         fd: OwnedFd,
         _seat: Seat<Self>,
-        _user_data: &Self::SelectionUserData,
+        user_data: &Self::SelectionUserData,
     ) {
-        self.lindos.xwayland.send_selection(ty, mime_type, fd);
+        match user_data {
+            SelectionData::Xwayland => self.lindos.xwayland.send_selection(ty, mime_type, fd),
+            SelectionData::Png(png) => crate::screenshot::send(png.clone(), fd),
+        }
     }
 }
 

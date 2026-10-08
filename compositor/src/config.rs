@@ -367,6 +367,10 @@ pub enum Action {
     Minimize,
     FocusNextWindow,
     FocusPreviousWindow,
+    /// Save the output under the pointer and copy it to the clipboard.
+    Screenshot,
+    /// Same for the focused window.
+    ScreenshotWindow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -463,6 +467,9 @@ impl Default for Keybindings {
             ("Super+Up", Action::ToggleMaximize),
             ("Super+F", Action::ToggleFullscreen),
             ("Super+Down", Action::Minimize),
+            ("Super+L", Action::Spawn(vec!["lindos-shell".into(), "lock".into()])),
+            ("Print", Action::Screenshot),
+            ("Alt+Print", Action::ScreenshotWindow),
             ("Alt+Tab", Action::FocusNextWindow),
             ("Alt+Shift+Tab", Action::FocusPreviousWindow),
         ];
@@ -622,7 +629,7 @@ mod tests {
     #[test]
     fn example_config_parses() {
         let config = Config::parse(include_str!("../../resources/compositor.example.toml")).unwrap();
-        assert_eq!(config.keybindings.0.len(), 9);
+        assert_eq!(config.keybindings.0.len(), 12);
         assert_eq!(config.spawn_at_startup.0.len(), 1);
     }
 

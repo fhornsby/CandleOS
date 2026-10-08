@@ -30,6 +30,7 @@ compositor/src/
     blur.rs              ext-background-effect-v1, org_kde_kwin_blur
   input.rs           key bindings, pointer, touch, tablet, gestures
   render.rs          render element list per output, renderer trait
+  screenshot.rs      Print / Alt+Print: capture, save, clipboard, notify
   blur.rs            background blur (offscreen dual Kawase)
   cursor.rs          XCursor themes, cursor-shape-v1
   xwayland.rs        Xwayland, X11 window manager, selection bridge, scaling
@@ -105,6 +106,19 @@ outputs render an opaque black backdrop (plus the lock surface once the lock
 client provides it), and `locked` is sent only after every output has
 presented such a frame. Input goes only to lock surfaces. If the lock client
 crashes the session stays locked, and a new lock client may take over.
+Lock surfaces get frame callbacks and FIFO/commit-timing releases like any
+other surface (the iced locker renders through Mesa, which uses both).
+
+## Screenshots
+
+`Print` captures the output under the pointer, `Alt+Print` the focused
+window (its output capture cropped to the frame, title bar included). The
+output is rendered once more without the cursor into an offscreen buffer
+and read back; a thread encodes the PNG, saves it to
+`$XDG_PICTURES_DIR/Screenshots`, and hands it back to the event loop, which
+makes it the clipboard selection (`image/png`, served to Wayland clients
+and, through the X11 selection bridge, to Xwayland). The notification goes
+to `org.freedesktop.Notifications`, i.e. the shell.
 
 ## Xwayland
 
@@ -192,6 +206,17 @@ needs a different winit pre-release than Smithay) is one iced daemon:
 * apps come from desktop files; icons from the icon theme;
 * the wallpaper: a background-layer surface per output, opened as outputs
   appear;
+* notifications: the shell owns `org.freedesktop.Notifications` and shows
+  toasts above the taskbar; quick settings read sysfs (battery,
+  backlight), PulseAudio/PipeWire (`pactl`), NetworkManager and BlueZ (D-Bus);
+* session duties: XDG autostart (once per session), lock after idle
+  minutes (`ext-idle-notify-v1`, so idle inhibitors are honoured), lock on
+  logind's `Lock` signal and before sleep (holding a delay inhibitor until
+  logind reports `LockedHint`), suspend after idle minutes;
+* `lindos-shell lock` is the lock screen: a separate process on
+  `ext-session-lock-v1` (iced_sessionlock), checking the password with PAM
+  (service `lindos-lock`, else `login`) on a worker thread. A crash leaves
+  the session locked;
 * `lindos-shell toggle-start-menu` talks to the running shell over
   `$XDG_RUNTIME_DIR/lindos-shell-$WAYLAND_DISPLAY.sock`. The compositor binds
   it to a tap of Super: Super pressed and released with nothing in between.

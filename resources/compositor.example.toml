@@ -78,6 +78,10 @@ buttons = ["minimize", "maximize", "close"]
 "Super+Up" = "toggle-maximize"
 "Super+F" = "toggle-fullscreen"
 "Super+Down" = "minimize"
+"Super+L" = { spawn = ["lindos-shell", "lock"] }
+# Saved to ~/Pictures/Screenshots and copied to the clipboard.
+"Print" = "screenshot"
+"Alt+Print" = "screenshot-window"
 "Alt+Tab" = "focus-next-window"
 "Alt+Shift+Tab" = "focus-previous-window"
 "Super+Return" = { spawn = ["foot"] }

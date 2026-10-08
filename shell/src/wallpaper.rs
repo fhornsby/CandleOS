@@ -99,3 +99,23 @@ fn resolve(configured: Option<&PathBuf>) -> Option<PathBuf> {
         .map(|dir| PathBuf::from(dir).join("backgrounds/lindos").join(DEFAULT_NAME))
         .find(|p| p.exists())
 }
+
+/// A soft, blurred copy of the wallpaper for the lock screen (small; the
+/// GPU scales it up smoothly).
+pub fn blurred(configured: Option<&PathBuf>) -> Option<image::Handle> {
+    let decoded = match resolve(configured) {
+        Some(path) => ::image::open(&path),
+        None => ::image::load_from_memory(DEFAULT),
+    };
+    let decoded = match decoded {
+        Ok(decoded) => decoded,
+        Err(err) => {
+            warn!("Cannot decode the wallpaper: {err}");
+            return None;
+        }
+    };
+    let small = decoded.resize(480, 480, ::image::imageops::FilterType::Triangle).to_rgba8();
+    let blurred = ::image::imageops::fast_blur(&small, 10.0);
+    let (width, height) = blurred.dimensions();
+    Some(image::Handle::from_rgba(width, height, blurred.into_raw()))
+}

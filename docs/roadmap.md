@@ -18,16 +18,18 @@ Status: **done**, **partial**, **todo**.
 | xfwm4: workspaces | | todo |
 | xfce4-panel: tasklist, launcher, clock | `lindos-shell` taskbar | done |
 | xfce4-panel: start menu / appfinder | start menu with search | done |
-| xfce4-panel: status (volume, network, battery, brightness) | quick settings | this round |
+| xfce4-panel: status (volume, network, battery, brightness) | quick settings (no Bluetooth device list yet) | done |
 | xfce4-panel: system tray (StatusNotifierItem) | | todo |
 | xfdesktop: wallpaper | shell, per output | done |
 | xfdesktop: desktop icons, desktop menu | | todo |
-| xfce4-notifyd | shell notification daemon | this round |
-| xfce4-power-manager: idle dim/lock/suspend | shell, `ext-idle-notify` | this round |
-| xfce4-screensaver / light-locker | `lindos-lock` (`ext-session-lock`) | this round |
-| xfce4-session: autostart | shell runs XDG autostart | this round |
+| xfce4-notifyd | shell notification daemon, toasts, Do Not Disturb | done |
+| xfce4-power-manager: idle lock/suspend | shell, `ext-idle-notify`, logind | done |
+| xfce4-power-manager: screen blanking (DPMS) | needs `wlr-output-power-management` | todo |
+| xfce4-screensaver / light-locker | `lindos-shell lock` (`ext-session-lock`, PAM), Super+L, before sleep | done |
+| xfce4-session: autostart | shell runs XDG autostart | done |
 | xfce4-session: logout/restart/shutdown | start menu power menu via logind | done |
-| xfce4-screenshooter | Print key in the compositor | this round |
+| xfce4-screenshooter | Print / Alt+Print in the compositor: file + clipboard + notification | done |
+| region screenshots (Windows Snipping Tool) | | todo |
 | screen capture for other tools (`ext-image-copy-capture`) | | todo |
 | xfce4-settings: displays | needs `wlr-output-management` | todo |
 | xfce4-settings: keyboard, mouse, appearance | compositor/shell TOML, hot reload | todo |
@@ -37,10 +39,11 @@ Status: **done**, **partial**, **todo**.
 | Bluetooth | | todo |
 | keyboard layout indicator | | todo |
 
-## Order after this round
+## Next
 
 1. Config hot reload (compositor and shell), so the settings app can apply
-   changes live; `wlr-output-management` for display settings.
+   changes live; `wlr-output-management` for display settings and
+   `wlr-output-power-management` for screen blanking.
 2. Window snapping (Super+arrows, drag to edges) and an Alt+Tab switcher:
    the two things Windows users notice first.
 3. System tray (StatusNotifierItem host over zbus).

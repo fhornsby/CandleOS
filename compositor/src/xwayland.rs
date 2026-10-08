@@ -39,6 +39,7 @@ use smithay::{
 use tracing::{debug, error, info, warn};
 
 use crate::{
+    handlers::seat::SelectionData,
     shell::{self, focus::KeyboardFocusTarget, grabs, window_state},
     state::{Lindos, State},
 };
@@ -545,7 +546,20 @@ impl XwmHandler for State {
         let seat = &self.lindos.seat;
         let result = match selection {
             SelectionTarget::Clipboard => {
-                request_data_device_client_selection(seat, mime_type, fd).map_err(|e| e.to_string())
+                // A selection the compositor owns (a screenshot) is ours to send.
+                let own = current_data_device_selection_userdata(seat).and_then(|d| match &*d {
+                    SelectionData::Png(png) => Some(png.clone()),
+                    SelectionData::Xwayland => None,
+                });
+                match own {
+                    Some(png) => {
+                        crate::screenshot::send(png, fd);
+                        Ok(())
+                    }
+                    None => {
+                        request_data_device_client_selection(seat, mime_type, fd).map_err(|e| e.to_string())
+                    }
+                }
             }
             SelectionTarget::Primary => {
                 request_primary_client_selection(seat, mime_type, fd).map_err(|e| e.to_string())
@@ -560,8 +574,10 @@ impl XwmHandler for State {
         let dh = &self.lindos.display_handle;
         let seat = &self.lindos.seat;
         match selection {
-            SelectionTarget::Clipboard => set_data_device_selection(dh, seat, mime_types, ()),
-            SelectionTarget::Primary => set_primary_selection(dh, seat, mime_types, ()),
+            SelectionTarget::Clipboard => {
+                set_data_device_selection(dh, seat, mime_types, SelectionData::Xwayland)
+            }
+            SelectionTarget::Primary => set_primary_selection(dh, seat, mime_types, SelectionData::Xwayland),
         }
     }
 
@@ -570,12 +586,16 @@ impl XwmHandler for State {
         let seat = &self.lindos.seat;
         match selection {
             SelectionTarget::Clipboard => {
-                if current_data_device_selection_userdata(seat).is_some() {
+                if current_data_device_selection_userdata(seat)
+                    .is_some_and(|d| matches!(&*d, SelectionData::Xwayland))
+                {
                     clear_data_device_selection(dh, seat);
                 }
             }
             SelectionTarget::Primary => {
-                if current_primary_selection_userdata(seat).is_some() {
+                if current_primary_selection_userdata(seat)
+                    .is_some_and(|d| matches!(&*d, SelectionData::Xwayland))
+                {
                     clear_primary_selection(dh, seat);
                 }
             }

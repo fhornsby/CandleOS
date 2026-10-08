@@ -16,6 +16,7 @@ mod handlers;
 mod input;
 mod protocols;
 mod render;
+mod screenshot;
 mod shell;
 mod state;
 mod utils;

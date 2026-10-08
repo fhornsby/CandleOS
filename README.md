@@ -37,7 +37,7 @@ libdisplay-info. On Debian/Ubuntu:
 ```sh
 sudo apt install libwayland-dev libinput-dev libseat-dev libudev-dev libgbm-dev \
   libdrm-dev libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev \
-  libdisplay-info-dev libegl-mesa0 pkg-config xwayland
+  libdisplay-info-dev libegl-mesa0 libpam0g-dev pkg-config xwayland
 cargo build --release
 # The shell is a separate Cargo workspace:
 cargo build --release --manifest-path shell/Cargo.toml
@@ -72,6 +72,7 @@ For a display-manager session install:
 | `resources/lindos-session` | `/usr/bin/` |
 | `resources/lindos.desktop` | `/usr/share/wayland-sessions/` |
 | `resources/lindos-portals.conf` | `/usr/share/xdg-desktop-portal/` |
+| `resources/pam.d/lindos-lock` | `/etc/pam.d/` (lock screen; falls back to `login`) |
 
 Avalonia apps: translucent windows work on both backends; to blur behind
 them, add the app to `blur.app-ids` (Avalonia's Wayland backend has no blur
@@ -86,8 +87,14 @@ Configuration lives in `~/.config/lindos/compositor.toml` and
 Logging is controlled with `LINDOS_LOG` (e.g. `LINDOS_LOG=lindos_compositor=debug`).
 
 Default key bindings: `Super` (tap) start menu, `Super+Q` close, `Super+Up` maximize, `Super+F`
-fullscreen, `Super+Down` minimize, `Alt+Tab` cycle windows,
-`Super+Shift+E` quit, `Ctrl+Alt+F1…F12` switch VT.
+fullscreen, `Super+Down` minimize, `Super+L` lock, `Alt+Tab` cycle windows, `Print`
+screenshot (saved to `~/Pictures/Screenshots` and copied), `Alt+Print`
+screenshot of the focused window, `Super+Shift+E` quit, `Ctrl+Alt+F1…F12`
+switch VT.
+
+The shell also runs the XDG autostart entries, locks the screen after 10
+idle minutes, before suspend and on `loginctl lock-session` (the lock screen
+is `lindos-shell lock`), and is the notification daemon.
 
 ## Testing
 

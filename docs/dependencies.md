@@ -16,6 +16,7 @@ depending on big-tech stacks where a community alternative exists.
 | App UI toolkit | Avalonia | GTK, Qt, Electron |
 | D-Bus | zbus (pure Rust) | GDBus/GIO, Qt D-Bus |
 | Images | the `image` crate | gdk-pixbuf |
+| Authentication | PAM via a few lines of FFI (`shell/src/pam.rs`) | polkit/GDM helpers |
 
 ## Avoided
 
@@ -32,7 +33,7 @@ depending on big-tech stacks where a community alternative exists.
 ## Known, accepted exceptions
 
 * Mesa, libinput, libseat, libdrm, xkbcommon, Xwayland: the Linux graphics
-  and input stack itself.
+  and input stack itself. libpam: the system's own authentication.
 * `pactl` (libpulse, no GLib) for volume, until a native PipeWire client is
   worth its weight.
 * Avalonia uses Skia internally for app rendering; that is Avalonia's
