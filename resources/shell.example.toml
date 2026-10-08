@@ -8,9 +8,9 @@
 
 clock-24h = true
 
-# Wallpaper, drawn by swaybg. Defaults to the Lindos wallpaper.
+# Wallpaper image (PNG, JPEG, ...). Defaults to the Lindos wallpaper.
 # wallpaper = "/usr/share/backgrounds/lindos/lindos-default.jpg"
-wallpaper-mode = "fill"   # fill, fit, stretch, center or tile
+wallpaper-mode = "fill"   # fill, fit, stretch or center
 
 # icon-theme = "Adwaita"
 

@@ -90,6 +90,8 @@ type ShadowBuffers = [(MemoryRenderBuffer, (i32, i32)); 8];
 /// Per-window decoration state, kept in [`super::WindowState`].
 #[derive(Default)]
 pub struct DecorationState {
+    /// Finger on the title bar, if any.
+    touch: Option<TouchPress>,
     pub hover: Option<Part>,
     /// Button pressed and not yet released.
     pub pressed: Option<TitlebarButton>,
@@ -534,10 +536,43 @@ fn font_system() -> FontSystem {
 }
 
 fn draw_text(pixmap: &mut Pixmap, text: &str, max_width: f32, lw: f32, lh: f32, scale: f32, color: Color) {
+    draw_label(
+        pixmap,
+        scale,
+        &Label {
+            text,
+            size: TITLE_SIZE,
+            weight: Weight::SEMIBOLD,
+            color,
+            max_width,
+            x: lw / 2.0,
+            center_y: lh / 2.0,
+            centered: true,
+        },
+    );
+}
+
+/// A single line of text to draw into a pixmap (logical coordinates).
+pub(super) struct Label<'a> {
+    pub text: &'a str,
+    pub size: f32,
+    pub weight: Weight,
+    pub color: Color,
+    /// Longer text is shortened with an ellipsis.
+    pub max_width: f32,
+    /// Left edge, or the centre when `centered`.
+    pub x: f32,
+    pub center_y: f32,
+    pub centered: bool,
+}
+
+/// Draw a line of Inter text, shaped and rasterised by cosmic-text.
+pub(super) fn draw_label(pixmap: &mut Pixmap, scale: f32, label: &Label<'_>) {
     FONTS.with_borrow_mut(|fonts| {
         let (font_system, cache) = fonts.get_or_insert_with(|| (font_system(), SwashCache::new()));
-        let metrics = Metrics::new(TITLE_SIZE * scale, TITLE_SIZE * 1.3 * scale);
-        let attrs = Attrs::new().family(Family::Name("Inter")).weight(Weight::SEMIBOLD);
+        let line_height = label.size * 1.3 * scale;
+        let metrics = Metrics::new(label.size * scale, line_height);
+        let attrs = Attrs::new().family(Family::Name("Inter")).weight(label.weight);
         let mut buffer = Buffer::new(font_system, metrics);
         buffer.set_wrap(font_system, Wrap::None);
         buffer.set_size(font_system, None, None);
@@ -547,12 +582,11 @@ fn draw_text(pixmap: &mut Pixmap, text: &str, max_width: f32, lw: f32, lh: f32, 
             buffer.shape_until_scroll(font_system, false);
             buffer.layout_runs().map(|run| run.line_w).fold(0.0, f32::max)
         };
-        let max_px = max_width * scale;
-        let mut shown = text.to_owned();
-        let mut width = measure(&mut buffer, font_system, &shown);
+        let max_px = label.max_width * scale;
+        let mut width = measure(&mut buffer, font_system, label.text);
         if width > max_px {
             // Shorten with an ellipsis until it fits.
-            let chars: Vec<char> = text.chars().collect();
+            let chars: Vec<char> = label.text.chars().collect();
             let (mut lo, mut hi) = (0usize, chars.len());
             while lo < hi {
                 let mid = (lo + hi).div_ceil(2);
@@ -563,14 +597,14 @@ fn draw_text(pixmap: &mut Pixmap, text: &str, max_width: f32, lw: f32, lh: f32, 
                     hi = mid - 1;
                 }
             }
-            shown = chars[..lo].iter().collect::<String>().trim_end().to_owned() + "…";
+            let shown = chars[..lo].iter().collect::<String>().trim_end().to_owned() + "…";
             width = measure(&mut buffer, font_system, &shown);
         }
 
-        let x0 = ((lw * scale - width) / 2.0).round() as i32;
-        let line_height = TITLE_SIZE * 1.3 * scale;
-        let y0 = ((lh * scale - line_height) / 2.0).round() as i32;
+        let x0 = if label.centered { label.x * scale - width / 2.0 } else { label.x * scale }.round() as i32;
+        let y0 = (label.center_y * scale - line_height / 2.0).round() as i32;
         let (pw, ph) = (pixmap.width() as i32, pixmap.height() as i32);
+        let color = label.color;
         let base = TextColor::rgba(
             (color.red() * 255.0) as u8,
             (color.green() * 255.0) as u8,
@@ -742,6 +776,7 @@ impl smithay::utils::IsAlive for DecorationTarget {
 }
 
 const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
 
 fn cursor_for(part: Option<Part>) -> CursorIcon {
     match part {
@@ -798,6 +833,19 @@ impl PointerTarget<State> for DecorationTarget {
     fn relative_motion(&self, _seat: &Seat<State>, _data: &mut State, _event: &RelativeMotionEvent) {}
 
     fn button(&self, seat: &Seat<State>, data: &mut State, event: &ButtonEvent) {
+        if event.button == BTN_RIGHT && event.state == ButtonState::Pressed {
+            let hover = window_state(&self.0).decoration.hover;
+            if matches!(hover, Some(Part::Titlebar | Part::Button(_))) {
+                let window = self.0.clone();
+                // The pointer is locked while it dispatches this event; read
+                // its position afterwards.
+                data.lindos.loop_handle.insert_idle(move |state| {
+                    let at = state.lindos.pointer.current_location();
+                    super::window_menu::open(state, &window, at);
+                });
+            }
+            return;
+        }
         if event.button != BTN_LEFT {
             return;
         }
@@ -830,14 +878,7 @@ impl PointerTarget<State> for DecorationTarget {
                 if let Some(button) = pressed {
                     data.lindos.queue_redraw_all();
                     if hover == Some(Part::Button(button)) {
-                        handle.insert_idle(move |state| {
-                            let lindos = &mut state.lindos;
-                            match button {
-                                TitlebarButton::Close => window.close(),
-                                TitlebarButton::Minimize => super::minimize(lindos, &window),
-                                TitlebarButton::Maximize => super::toggle_maximized(lindos, &window),
-                            }
-                        });
+                        handle.insert_idle(move |state| run_button(&mut state.lindos, &window, button));
                     }
                 }
             }
@@ -872,4 +913,172 @@ impl PointerTarget<State> for DecorationTarget {
     fn gesture_pinch_end(&self, _: &Seat<State>, _: &mut State, _: &GesturePinchEndEvent) {}
     fn gesture_hold_begin(&self, _: &Seat<State>, _: &mut State, _: &GestureHoldBeginEvent) {}
     fn gesture_hold_end(&self, _: &Seat<State>, _: &mut State, _: &GestureHoldEndEvent) {}
+}
+
+// ---------------------------------------------------------------------------
+// Touch
+// ---------------------------------------------------------------------------
+
+/// Distance a finger may move before a press on the title bar becomes a drag.
+const TOUCH_SLOP: f64 = 8.0;
+/// Holding this long without moving opens the window menu.
+const LONG_PRESS: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Clone)]
+struct TouchPress {
+    slot: smithay::backend::input::TouchSlot,
+    part: Part,
+    start: Point<f64, Logical>,
+    last: Point<f64, Logical>,
+    serial: Serial,
+    /// Dragging (or the long press fired): no tap any more.
+    done: bool,
+    id: u64,
+}
+
+fn next_press_id() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+fn run_button(lindos: &mut Lindos, window: &Window, button: TitlebarButton) {
+    match button {
+        TitlebarButton::Close => window.close(),
+        TitlebarButton::Minimize => super::minimize(lindos, window),
+        TitlebarButton::Maximize => super::toggle_maximized(lindos, window),
+    }
+}
+
+impl smithay::input::touch::TouchTarget<State> for DecorationTarget {
+    fn down(&self, seat: &Seat<State>, data: &mut State, event: &smithay::input::touch::DownEvent) {
+        let Some(frame) = frame_geometry(&data.lindos, &self.0) else {
+            return;
+        };
+        let global = frame.loc.to_f64() + event.location;
+        let Some(part) = hit_test(&data.lindos, &self.0, global) else {
+            return;
+        };
+        let window = self.0.clone();
+        let handle = data.lindos.loop_handle.clone();
+        let press = TouchPress {
+            slot: event.slot,
+            part,
+            start: global,
+            last: global,
+            serial: event.serial,
+            done: false,
+            id: next_press_id(),
+        };
+        match part {
+            Part::Button(button) => {
+                window_state(&window).decoration.pressed = Some(button);
+                window_state(&window).decoration.touch = Some(press);
+                data.lindos.queue_redraw_all();
+            }
+            Part::Titlebar => {
+                if register_click(&window) {
+                    handle.insert_idle(move |state| super::toggle_maximized(&mut state.lindos, &window));
+                    return;
+                }
+                let id = press.id;
+                window_state(&window).decoration.touch = Some(press);
+                // Long press: the window menu, unless the finger moved.
+                let timer = smithay::reexports::calloop::timer::Timer::from_duration(LONG_PRESS);
+                let _ = handle.insert_source(timer, move |_, _, state| {
+                    let at = {
+                        let mut ws = window_state(&window);
+                        match ws.decoration.touch.as_mut() {
+                            Some(p) if p.id == id && !p.done => {
+                                p.done = true;
+                                Some(p.last)
+                            }
+                            _ => None,
+                        }
+                    };
+                    if let Some(at) = at {
+                        super::window_menu::open(state, &window, at);
+                    }
+                    smithay::reexports::calloop::timer::TimeoutAction::Drop
+                });
+            }
+            Part::Resize(edges) => {
+                let seat = seat.clone();
+                let serial = event.serial;
+                handle.insert_idle(move |state| {
+                    super::grabs::start_resize(state, &seat, &window, edges, serial)
+                });
+            }
+        }
+    }
+
+    fn up(&self, _seat: &Seat<State>, data: &mut State, event: &smithay::input::touch::UpEvent) {
+        let press = {
+            let mut state = window_state(&self.0);
+            match &state.decoration.touch {
+                Some(p) if p.slot == event.slot => {
+                    state.decoration.pressed = None;
+                    state.decoration.touch.take()
+                }
+                _ => None,
+            }
+        };
+        let Some(press) = press else {
+            return;
+        };
+        data.lindos.queue_redraw_all();
+        if let Part::Button(button) = press.part
+            && hit_test(&data.lindos, &self.0, press.last) == Some(Part::Button(button))
+        {
+            let window = self.0.clone();
+            data.lindos.loop_handle.insert_idle(move |state| run_button(&mut state.lindos, &window, button));
+        }
+    }
+
+    fn motion(&self, seat: &Seat<State>, data: &mut State, event: &smithay::input::touch::MotionEvent) {
+        let Some(frame) = frame_geometry(&data.lindos, &self.0) else {
+            return;
+        };
+        let global = frame.loc.to_f64() + event.location;
+        let start_move = {
+            let mut state = window_state(&self.0);
+            let Some(press) = state.decoration.touch.as_mut().filter(|p| p.slot == event.slot) else {
+                return;
+            };
+            press.last = global;
+            let d = global - press.start;
+            let far = (d.x * d.x + d.y * d.y).sqrt() > TOUCH_SLOP;
+            if press.part == Part::Titlebar && !press.done && far {
+                press.done = true;
+                Some(press.serial)
+            } else {
+                None
+            }
+        };
+        if let Some(serial) = start_move {
+            let window = self.0.clone();
+            let seat = seat.clone();
+            data.lindos
+                .loop_handle
+                .insert_idle(move |state| super::grabs::start_move(state, &seat, &window, serial));
+        }
+    }
+
+    fn frame(&self, _seat: &Seat<State>, _data: &mut State, _marker: smithay::input::touch::FrameMarker) {}
+
+    fn cancel(&self, _seat: &Seat<State>, data: &mut State, _marker: smithay::input::touch::FrameMarker) {
+        let mut state = window_state(&self.0);
+        state.decoration.touch = None;
+        state.decoration.pressed = None;
+        drop(state);
+        data.lindos.queue_redraw_all();
+    }
+
+    fn shape(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::ShapeEvent) {}
+
+    fn orientation(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::OrientationEvent) {}
+
+    fn last_frame(&self, _: &Seat<State>, _: &mut State) -> Option<smithay::input::touch::FrameMarker> {
+        None
+    }
 }

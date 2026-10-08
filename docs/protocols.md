@@ -177,8 +177,6 @@ These are known gaps, not oversights; each needs its own design work.
 * **DPMS** (`wlr-output-power-management-unstable-v1`) for blanking screens
   when idle.
 * **Workspaces** (`ext-workspace-v1`): Lindos currently has a single space.
-* **Touch on server-side decorations**: title bars react to the pointer
-  only; touch and tablet input on them is ignored for now.
 * **Socket survival across compositor crashes**: Avalonia can reconnect, but
   the Wayland socket is owned by the compositor process. A small supervisor
   that owns the listening socket and hands it to a restarted compositor

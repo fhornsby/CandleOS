@@ -24,6 +24,7 @@ compositor/src/
     grabs.rs           interactive move/resize (pointer and touch)
     focus.rs           keyboard/pointer focus targets, Wayland<->X11 DnD
     decorations.rs     server-side title bars, resize borders, shadows
+    window_menu.rs     the window menu, always on top
   protocols/         protocols Smithay does not implement
     foreign_toplevel.rs  wlr-foreign-toplevel-management (dock)
     blur.rs              ext-background-effect-v1, org_kde_kwin_blur
@@ -163,7 +164,17 @@ Smithay delivers enter/motion/button/leave like for any surface: hovering
 the lights shows their glyphs, clicking them closes, minimizes or
 maximizes, dragging the bar moves the window (through the same grab as
 client-initiated moves), double-clicking it toggles maximize, and the
-border resizes.
+border resizes. Touch works the same way: tap the lights, double-tap to
+maximize, drag to move, and a long press opens the window menu.
+
+`shell/window_menu.rs` is the window menu (right-click on a title bar, long
+press, or `xdg_toplevel.show_window_menu` from client-side decorated apps):
+Minimize, Maximize/Restore, Move, Always on Top and Close, drawn like the
+title bars and blurred behind. A pointer grab owns the pointer while it is
+open, so press–drag–release selects and clicking outside dismisses it;
+arrows, Return and Escape work too. Always on top is a z-index between
+normal windows and panels, inherited by the window's dialogs; X11 apps
+can request it through `_NET_WM_STATE_ABOVE`.
 
 ## Shell
 
@@ -179,7 +190,8 @@ needs a different winit pre-release than Smithay) is one iced daemon:
   Wayland connection, grouped by app (matched by desktop ID, StartupWMClass,
   reverse-DNS suffix or binary name);
 * apps come from desktop files; icons from the icon theme;
-* swaybg draws the wallpaper (a child of the shell, killed with it);
+* the wallpaper: a background-layer surface per output, opened as outputs
+  appear;
 * `lindos-shell toggle-start-menu` talks to the running shell over
   `$XDG_RUNTIME_DIR/lindos-shell-$WAYLAND_DISPLAY.sock`. The compositor binds
   it to a tap of Super: Super pressed and released with nothing in between.

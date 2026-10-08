@@ -1,59 +1,91 @@
-//! Wallpaper, drawn by swaybg for now.
+//! Wallpaper: one background-layer surface per output, drawn by the shell
+//! itself (no swaybg, so no gdk-pixbuf/GObject in the session).
 
-use std::{
-    os::unix::process::CommandExt,
-    path::PathBuf,
-    process::{Child, Command, Stdio},
+use std::path::PathBuf;
+
+use iced::{
+    Color, ContentFit, Element, Length, Subscription,
+    widget::{container, image},
 };
-
+use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption};
 use tracing::{info, warn};
+use wayland_client::Connection;
 
 static DEFAULT: &[u8] = include_bytes!("../../resources/wallpapers/lindos-default.jpg");
 const DEFAULT_NAME: &str = "lindos-default.jpg";
+const BACKDROP: Color = Color::from_rgb8(0x1c, 0x1f, 0x24);
 
-/// The running swaybg; it is stopped when this is dropped, and dies with
-/// the shell if the shell crashes.
-pub struct Wallpaper(Option<Child>);
+pub struct Wallpaper {
+    image: image::Handle,
+    fit: ContentFit,
+}
 
 impl Wallpaper {
-    pub fn start(configured: Option<&PathBuf>, mode: &str) -> Self {
-        let Some(image) = resolve(configured) else {
-            return Self(None);
+    /// `mode`: fill (crop to cover), fit (letterbox), stretch, center.
+    pub fn load(configured: Option<&PathBuf>, mode: &str) -> Self {
+        let image = match resolve(configured) {
+            Some(path) => {
+                info!(image = %path.display(), "Wallpaper");
+                image::Handle::from_path(path)
+            }
+            None => image::Handle::from_bytes(DEFAULT),
         };
-        let mut cmd = Command::new("swaybg");
-        cmd.args(["--output", "*", "--mode", mode, "--image"])
-            .arg(&image)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null());
-        // SAFETY: prctl is async-signal-safe.
-        unsafe {
-            cmd.pre_exec(|| {
-                libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
-                Ok(())
-            });
-        }
-        match cmd.spawn() {
-            Ok(child) => {
-                info!(image = %image.display(), "Started swaybg");
-                Self(Some(child))
+        let fit = match mode {
+            "fit" => ContentFit::Contain,
+            "stretch" => ContentFit::Fill,
+            "center" => ContentFit::None,
+            "fill" => ContentFit::Cover,
+            other => {
+                warn!(mode = other, "Unknown wallpaper mode; using fill");
+                ContentFit::Cover
             }
-            Err(err) => {
-                warn!("Cannot start swaybg ({err}); install it for a wallpaper");
-                Self(None)
-            }
-        }
+        };
+        Self { image, fit }
+    }
+
+    pub fn view<'a, M: 'a>(&self) -> Element<'a, M> {
+        container(
+            image(self.image.clone())
+                .content_fit(self.fit)
+                .filter_method(image::FilterMethod::Linear)
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .center(Length::Fill)
+        .style(|_| container::Style { background: Some(BACKDROP.into()), ..Default::default() })
+        .into()
     }
 }
 
-impl Drop for Wallpaper {
-    fn drop(&mut self) {
-        if let Some(child) = &mut self.0 {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+/// Layer surface settings for the wallpaper of `output`.
+pub fn surface(output: &str) -> NewLayerShellSettings {
+    NewLayerShellSettings {
+        size: None,
+        layer: Layer::Background,
+        anchor: Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right,
+        // Cover the whole output, under panels too.
+        exclusive_zone: Some(-1),
+        margin: None,
+        keyboard_interactivity: KeyboardInteractivity::None,
+        output_option: OutputOption::OutputName(output.to_owned()),
+        events_transparent: false,
+        namespace: Some("lindos-wallpaper".into()),
     }
 }
 
+/// Names of outputs as they appear (also again after being re-plugged).
+pub fn outputs(connection: &Connection) -> Subscription<String> {
+    iced_wayland_subscriber::listen(connection.clone()).filter_map(|event| match event {
+        iced_wayland_subscriber::WaylandEvent::OutputInsert(info) => Some(info.name),
+        iced_wayland_subscriber::WaylandEvent::Stop(err) => {
+            warn!("Output tracking stopped: {err}");
+            None
+        }
+    })
+}
+
+/// The configured image, else the installed Lindos wallpaper; `None` means
+/// the copy built into the binary.
 fn resolve(configured: Option<&PathBuf>) -> Option<PathBuf> {
     if let Some(path) = configured {
         if path.exists() {
@@ -62,27 +94,8 @@ fn resolve(configured: Option<&PathBuf>) -> Option<PathBuf> {
         warn!(path = %path.display(), "Configured wallpaper does not exist; using the default");
     }
     let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-    if let Some(installed) = data_dirs
+    data_dirs
         .split(':')
         .map(|dir| PathBuf::from(dir).join("backgrounds/lindos").join(DEFAULT_NAME))
         .find(|p| p.exists())
-    {
-        return Some(installed);
-    }
-    // Not installed (e.g. running from the build tree): use the copy built
-    // into the binary.
-    let cache = std::env::var_os("XDG_CACHE_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))?
-        .join("lindos");
-    let path = cache.join(DEFAULT_NAME);
-    let up_to_date = std::fs::metadata(&path).is_ok_and(|m| m.len() == DEFAULT.len() as u64);
-    if !up_to_date {
-        let written = std::fs::create_dir_all(&cache).and_then(|()| std::fs::write(&path, DEFAULT));
-        if let Err(err) = written {
-            warn!("Cannot write {}: {err}", path.display());
-            return None;
-        }
-    }
-    Some(path)
 }

@@ -37,7 +37,7 @@ libdisplay-info. On Debian/Ubuntu:
 ```sh
 sudo apt install libwayland-dev libinput-dev libseat-dev libudev-dev libgbm-dev \
   libdrm-dev libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev \
-  libdisplay-info-dev libegl-mesa0 pkg-config xwayland swaybg
+  libdisplay-info-dev libegl-mesa0 pkg-config xwayland
 cargo build --release
 # The shell is a separate Cargo workspace:
 cargo build --release --manifest-path shell/Cargo.toml
@@ -59,8 +59,8 @@ lindos-compositor --backend headless -- lindos-protocol-check
 
 Clients started by the compositor (key bindings, `spawn-at-startup`) get
 `WAYLAND_DISPLAY` and, once Xwayland is up, `DISPLAY`. Unless configured
-otherwise, the compositor starts `lindos-shell` from `PATH`, which starts
-swaybg for the wallpaper.
+otherwise, the compositor starts `lindos-shell` from `PATH` (taskbar, start
+menu, wallpaper).
 
 For a display-manager session install:
 

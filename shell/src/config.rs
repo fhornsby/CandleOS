@@ -14,9 +14,9 @@ pub struct Config {
     pub pinned: Option<Vec<String>>,
     /// 24-hour clock in the taskbar.
     pub clock_24h: bool,
-    /// Wallpaper image; defaults to the Lindos wallpaper. Drawn by swaybg.
+    /// Wallpaper image; defaults to the Lindos wallpaper.
     pub wallpaper: Option<PathBuf>,
-    /// swaybg mode: fill, fit, stretch, center or tile.
+    /// fill (crop to cover), fit (letterbox), stretch or center.
     pub wallpaper_mode: String,
     /// Icon theme; defaults to the GTK theme, then Adwaita.
     pub icon_theme: Option<String>,

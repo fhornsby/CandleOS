@@ -195,7 +195,7 @@ impl PointerFocusTarget {
         match self {
             Self::WlSurface(s) => s,
             Self::X11Surface(s) => s,
-            Self::Decoration(_) => &NoTarget,
+            Self::Decoration(d) => d,
         }
     }
 
@@ -363,27 +363,13 @@ impl TabletToolTarget<State> for PointerFocusTarget {
     }
 }
 
-/// Touch and tablet input on decorations is ignored for now (title bar
-/// dragging is pointer-only).
+/// Tablet tools on decorations are ignored for now.
 #[derive(Debug)]
 struct NoTarget;
 
 impl IsAlive for NoTarget {
     fn alive(&self) -> bool {
         true
-    }
-}
-
-impl TouchTarget<State> for NoTarget {
-    fn down(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::DownEvent) {}
-    fn up(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::UpEvent) {}
-    fn motion(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::MotionEvent) {}
-    fn frame(&self, _: &Seat<State>, _: &mut State, _: FrameMarker) {}
-    fn cancel(&self, _: &Seat<State>, _: &mut State, _: FrameMarker) {}
-    fn shape(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::ShapeEvent) {}
-    fn orientation(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::OrientationEvent) {}
-    fn last_frame(&self, _: &Seat<State>, _: &mut State) -> Option<FrameMarker> {
-        None
     }
 }
 

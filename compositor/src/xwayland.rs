@@ -474,6 +474,18 @@ impl XwmHandler for State {
         }
     }
 
+    fn above_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        if let Some(window) = find_window(&self.lindos, &window) {
+            shell::set_above(&mut self.lindos, &window, true);
+        }
+    }
+
+    fn unabove_request(&mut self, _xwm: XwmId, window: X11Surface) {
+        if let Some(window) = find_window(&self.lindos, &window) {
+            shell::set_above(&mut self.lindos, &window, false);
+        }
+    }
+
     fn minimize_request(&mut self, _xwm: XwmId, window: X11Surface) {
         if let Some(elem) = find_window(&self.lindos, &window) {
             shell::minimize(&mut self.lindos, &elem);

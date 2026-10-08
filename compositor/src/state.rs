@@ -295,6 +295,8 @@ pub struct Lindos {
     pub suppressed_keys: HashSet<Keycode>,
     /// Super key pressed on its own, waiting to see whether it is a tap.
     pub super_tap: Option<Keycode>,
+    /// The open window menu, if any.
+    pub window_menu: Option<crate::shell::window_menu::WindowMenu>,
     /// Layer surface with on-demand keyboard interactivity the user clicked.
     pub layer_focus: Option<LayerSurface>,
     /// The window that should have keyboard focus when nothing more
@@ -530,6 +532,7 @@ impl Lindos {
             dnd_icon: None,
             suppressed_keys: HashSet::new(),
             super_tap: None,
+            window_menu: None,
             layer_focus: None,
             focused_window: None,
             pointer_hint: None,
@@ -1249,6 +1252,7 @@ impl State {
 
     pub fn refresh_and_flush(&mut self) {
         self.lindos.refresh();
+        crate::shell::window_menu::refresh(self);
         self.update_keyboard_focus();
         crate::shell::send_pending_configures(&self.lindos);
         self.process_pending_unblocks();

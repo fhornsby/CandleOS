@@ -83,6 +83,22 @@ impl XdgShellHandler for State {
         grabs::start_move(self, &seat, &window, serial);
     }
 
+    fn show_window_menu(
+        &mut self,
+        surface: ToplevelSurface,
+        _seat: WlSeat,
+        _serial: Serial,
+        location: smithay::utils::Point<i32, Logical>,
+    ) {
+        let Some(window) = self.lindos.mapped_window_for_surface(surface.wl_surface()) else {
+            return;
+        };
+        let Some(origin) = self.lindos.space.element_location(&window) else {
+            return;
+        };
+        crate::shell::window_menu::open(self, &window, (origin + location).to_f64());
+    }
+
     fn resize_request(
         &mut self,
         surface: ToplevelSurface,

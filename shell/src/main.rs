@@ -158,7 +158,11 @@ pub struct Shell {
     pub now: DateTime<Local>,
     pub menu: Option<Menu>,
     pub user_name: String,
-    _wallpaper: Wallpaper,
+    wallpaper: Wallpaper,
+    /// Wallpaper surfaces by output name.
+    wallpapers: HashMap<Id, String>,
+    /// Own Wayland connection for output tracking.
+    connection: Option<wayland_client::Connection>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -181,6 +185,8 @@ pub enum Place {
 #[derive(Debug, Clone)]
 pub enum Message {
     Tick,
+    /// An output appeared: give it a wallpaper.
+    OutputAdded(String),
     Toplevels(toplevels::Event),
     Ipc(ipc::Command),
     ToggleMenu,
@@ -221,7 +227,7 @@ impl Shell {
         let icons = apps.iter().map(|app| (app.id.clone(), Icon::load(app))).collect();
         let pinned = config.pinned.clone().unwrap_or_else(|| apps::default_pins(&apps));
         info!(apps = apps.len(), pinned = pinned.len(), icon_theme = theme, "Shell starting");
-        let wallpaper = Wallpaper::start(config.wallpaper.as_ref(), &config.wallpaper_mode);
+        let wallpaper = Wallpaper::load(config.wallpaper.as_ref(), &config.wallpaper_mode);
         let shell = Self {
             config,
             apps,
@@ -232,7 +238,11 @@ impl Shell {
             now: Local::now(),
             menu: None,
             user_name: user_name(),
-            _wallpaper: wallpaper,
+            wallpaper,
+            wallpapers: HashMap::new(),
+            connection: wayland_client::Connection::connect_to_env()
+                .inspect_err(|err| warn!("No Wayland connection for output tracking: {err}"))
+                .ok(),
         };
         (shell, Task::none())
     }
@@ -248,6 +258,9 @@ impl Shell {
             ipc::subscription().map(Message::Ipc),
             iced::window::close_events().map(Message::WindowClosed),
         ];
+        if let Some(connection) = &self.connection {
+            subscriptions.push(wallpaper::outputs(connection).map(Message::OutputAdded));
+        }
         if self.menu.is_some() {
             subscriptions.push(event::listen_with(|event, _status, id| match event {
                 Event::Window(iced::window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
@@ -271,6 +284,14 @@ impl Shell {
             Message::Tick => {
                 self.now = Local::now();
                 Task::none()
+            }
+            Message::OutputAdded(name) => {
+                if self.wallpapers.values().any(|n| *n == name) {
+                    return Task::none();
+                }
+                let id = Id::unique();
+                self.wallpapers.insert(id, name.clone());
+                Task::done(Message::NewLayerShell { settings: wallpaper::surface(&name), id })
             }
             Message::Toplevels(event) => {
                 match event {
@@ -299,6 +320,8 @@ impl Shell {
                 }
             }
             Message::WindowClosed(id) => {
+                // Output unplugged: its wallpaper surface goes away.
+                self.wallpapers.remove(&id);
                 // The compositor closed one half of the menu (output gone):
                 // close the other half too.
                 if self.menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
@@ -407,6 +430,7 @@ impl Shell {
         match &self.menu {
             Some(menu) if menu.id == id => self.start_menu(menu),
             Some(menu) if menu.backdrop == id => start_menu::backdrop(),
+            _ if self.wallpapers.contains_key(&id) => self.wallpaper.view(),
             _ => self.taskbar(),
         }
     }

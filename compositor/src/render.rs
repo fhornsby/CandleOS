@@ -231,6 +231,24 @@ where
     }
 
     let mut blurs: Vec<PendingBlur> = Vec::new();
+    // The window menu, above everything but the cursor, with blur behind.
+    let menu_geometry = lindos.window_menu.as_ref().map(|m| m.geometry());
+    if let Some(menu_geometry) = menu_geometry
+        && let Some(element) = crate::shell::window_menu::element(lindos, renderer, output_geo.loc, scale)
+    {
+        let start = elements.len();
+        elements.push(OutputRenderElement::Memory(element));
+        if lindos.config.blur.enable {
+            let area = Rectangle::new(menu_geometry.loc - output_geo.loc, menu_geometry.size)
+                .to_physical_precise_round(scale);
+            let request = BlurRequest {
+                key: u64::MAX,
+                area,
+                mask: BlurMask { alpha_low: 0.5, alpha_high: 0.7, rects: Vec::new() },
+            };
+            blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
+        }
+    }
     {
         let map = layer_map_for_output(output);
         let layer_elements = |renderer: &mut R,

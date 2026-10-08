@@ -17,6 +17,7 @@
 pub mod decorations;
 pub mod focus;
 pub mod grabs;
+pub mod window_menu;
 
 use std::cell::{RefCell, RefMut};
 
@@ -66,6 +67,61 @@ pub struct WindowState {
     pub decoration: decorations::DecorationState,
     /// App ID derived from the client process, for windows without one.
     pub process_app_id: Option<String>,
+    /// "Always on top", set from the window menu or by X11 clients.
+    pub above: bool,
+}
+
+/// Z-index of always-on-top windows: above normal windows (`Shell`), below
+/// panels (`Top`).
+const ABOVE_Z: u8 = 35;
+
+/// Whether `window`, or a window it is transient for, is always on top.
+fn effective_above(lindos: &Lindos, window: &Window) -> bool {
+    let mut current = window.clone();
+    for _ in 0..32 {
+        if window_state(&current).above {
+            return true;
+        }
+        match parent_window(lindos, &current) {
+            Some(parent) => current = parent,
+            None => break,
+        }
+    }
+    false
+}
+
+/// Apply always-on-top as z-indices: such windows, and their dialogs, stay
+/// above every other window.
+pub fn sync_window_layers(lindos: &mut Lindos) {
+    use smithay::desktop::space::{RenderZindex, SpaceElement};
+    let windows: Vec<Window> = lindos.space.elements().cloned().collect();
+    let mut changed = false;
+    for window in windows {
+        let current = SpaceElement::z_index(&window);
+        // Override-redirect X11 windows keep their own (higher) layer.
+        if current > RenderZindex::Top as u8 {
+            continue;
+        }
+        let wanted = if effective_above(lindos, &window) { ABOVE_Z } else { RenderZindex::Shell as u8 };
+        if current != wanted {
+            window.override_z_index(wanted);
+            // The space orders by z-index when an element is (re)inserted.
+            lindos.space.raise_element(&window, false);
+            changed = true;
+        }
+    }
+    if changed {
+        lindos.queue_redraw_all();
+    }
+}
+
+pub fn set_above(lindos: &mut Lindos, window: &Window, above: bool) {
+    window_state(window).above = above;
+    if let Some(x11) = window.x11_surface() {
+        let _ = x11.set_above(above);
+    }
+    sync_window_layers(lindos);
+    raise_window(lindos, window);
 }
 
 /// An app ID for a client that did not set one: the program name, or for
@@ -402,6 +458,7 @@ fn map_new_window(lindos: &mut Lindos, window: Window) {
         set_maximized(lindos, &window, true);
     }
 
+    sync_window_layers(lindos);
     lindos.focus_window(&window);
     lindos.foreign_toplevel_refresh();
 }
@@ -416,6 +473,7 @@ pub fn map_x11_window(lindos: &mut Lindos, window: Window) {
             warn!("Failed to configure X11 window: {err}");
         }
     }
+    sync_window_layers(lindos);
     lindos.focus_window(&window);
     lindos.foreign_toplevel_refresh();
 }

@@ -44,6 +44,8 @@ use crate::{
 enum KeyAction {
     Bound(Action),
     VtSwitch(i32),
+    /// Navigation in the open window menu.
+    WindowMenu(Keysym),
 }
 
 pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent<B>) {
@@ -219,6 +221,12 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
             return FilterResult::Forward;
         }
 
+        // The window menu takes the keyboard while it is open.
+        if lindos.window_menu.is_some() {
+            lindos.suppressed_keys.insert(keycode);
+            return FilterResult::Intercept(Some(KeyAction::WindowMenu(handle.modified_sym())));
+        }
+
         let sym: Keysym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
         if matches!(sym, Keysym::Super_L | Keysym::Super_R) && !mods.ctrl && !mods.alt && !mods.shift {
             lindos.super_tap = Some(keycode);
@@ -251,6 +259,9 @@ fn shortcuts_inhibited(lindos: &Lindos) -> bool {
 fn run_action(state: &mut State, action: KeyAction) {
     let lindos = &mut state.lindos;
     match action {
+        KeyAction::WindowMenu(keysym) => {
+            crate::shell::window_menu::handle_key(state, keysym);
+        }
         KeyAction::VtSwitch(vt) => {
             info!(vt, "Switching VT");
             state.backend.change_vt(vt);
@@ -801,6 +812,10 @@ fn on_touch_down<B: InputBackend>(state: &mut State, event: B::TouchDownEvent) {
     let Some(location) = touch_location::<B, _>(state, &event) else {
         return;
     };
+    // A touch while the window menu is open belongs to the menu.
+    if crate::shell::window_menu::handle_touch(state, location) {
+        return;
+    }
     let serial = SERIAL_COUNTER.next_serial();
     if !touch.is_grabbed() {
         focus_under(&mut state.lindos, location);
