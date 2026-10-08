@@ -20,9 +20,13 @@ for how it is put together.
 
 The shell follows the Windows layout (taskbar along the bottom, a
 Windows 10 style start menu with the A–Z app list and pinned tiles) with a
-macOS finish that matches the Lindos Avalonia theme.
+macOS finish that matches the Lindos Avalonia theme: translucent panels over
+a blurred, saturated backdrop, and server-side title bars with the traffic
+lights at the top right for apps that ask for them (including X11 apps).
 
-![The Lindos shell: taskbar and start menu](docs/images/shell.png)
+![The Lindos shell: taskbar and start menu over a translucent Avalonia window](docs/images/shell.png)
+
+![A translucent Avalonia window with a Lindos title bar and background blur](docs/images/decorations.png)
 
 ## Building
 
@@ -33,7 +37,7 @@ libdisplay-info. On Debian/Ubuntu:
 ```sh
 sudo apt install libwayland-dev libinput-dev libseat-dev libudev-dev libgbm-dev \
   libdrm-dev libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev \
-  libdisplay-info-dev pkg-config xwayland swaybg
+  libdisplay-info-dev libegl-mesa0 pkg-config xwayland swaybg
 cargo build --release
 # The shell is a separate Cargo workspace:
 cargo build --release --manifest-path shell/Cargo.toml
@@ -68,6 +72,12 @@ For a display-manager session install:
 | `resources/lindos-session` | `/usr/bin/` |
 | `resources/lindos.desktop` | `/usr/share/wayland-sessions/` |
 | `resources/lindos-portals.conf` | `/usr/share/xdg-desktop-portal/` |
+
+Avalonia apps: translucent windows work on both backends; to blur behind
+them, add the app to `blur.app-ids` (Avalonia's Wayland backend has no blur
+API). Plain Avalonia windows get the Lindos title bar; apps that draw their
+own chrome should set `SystemDecorations="None"`. See
+[docs/protocols.md](docs/protocols.md).
 
 Configuration lives in `~/.config/lindos/compositor.toml` and
 `~/.config/lindos/shell.toml`; see

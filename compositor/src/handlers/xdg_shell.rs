@@ -312,16 +312,17 @@ pub fn unconstrain_popup(lindos: &Lindos, popup: &PopupSurface) {
 }
 
 impl XdgDecorationHandler for State {
-    // Lindos never draws server-side decorations; every toplevel is told to
-    // decorate itself. Avalonia handles this through its managed
-    // client-side decorations.
+    // Clients get the mode they ask for: server-side decorations are drawn by
+    // `shell::decorations`. Clients that state no preference get the
+    // configured default.
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        let mode = default_decoration_mode(&self.lindos);
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
     }
 
     fn request_mode(&mut self, toplevel: ToplevelSurface, mode: DecorationMode) {
-        trace!(?mode, "Client requested decoration mode; answering client-side");
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        trace!(?mode, "Client requested decoration mode");
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
         if toplevel.is_initial_configure_sent() {
             // Must be answered with a configure even if nothing changed.
             toplevel.send_configure();
@@ -329,10 +330,18 @@ impl XdgDecorationHandler for State {
     }
 
     fn unset_mode(&mut self, toplevel: ToplevelSurface) {
-        toplevel.with_pending_state(|state| state.decoration_mode = Some(DecorationMode::ClientSide));
+        let mode = default_decoration_mode(&self.lindos);
+        toplevel.with_pending_state(|state| state.decoration_mode = Some(mode));
         if toplevel.is_initial_configure_sent() {
             toplevel.send_configure();
         }
+    }
+}
+
+fn default_decoration_mode(lindos: &Lindos) -> DecorationMode {
+    match lindos.config.decorations.default {
+        crate::config::DecorationModeConfig::Server => DecorationMode::ServerSide,
+        crate::config::DecorationModeConfig::Client => DecorationMode::ClientSide,
     }
 }
 

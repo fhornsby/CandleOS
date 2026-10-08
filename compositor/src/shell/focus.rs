@@ -28,6 +28,7 @@ use smithay::{
     xwayland::{X11Surface, xwm::XwmOfferData},
 };
 
+use super::decorations::DecorationTarget;
 use crate::state::State;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,6 +124,8 @@ impl From<PopupKind> for KeyboardFocusTarget {
 pub enum PointerFocusTarget {
     WlSurface(WlSurface),
     X11Surface(X11Surface),
+    /// Server-side decorations of a window (title bar, resize border).
+    Decoration(DecorationTarget),
 }
 
 impl IsAlive for PointerFocusTarget {
@@ -130,6 +133,7 @@ impl IsAlive for PointerFocusTarget {
         match self {
             Self::WlSurface(s) => s.alive(),
             Self::X11Surface(s) => s.alive(),
+            Self::Decoration(d) => d.0.alive(),
         }
     }
 }
@@ -165,6 +169,7 @@ impl WaylandFocus for PointerFocusTarget {
         match self {
             Self::WlSurface(s) => Some(Cow::Borrowed(s)),
             Self::X11Surface(s) => s.wl_surface().map(Cow::Owned),
+            Self::Decoration(_) => None,
         }
     }
 
@@ -172,6 +177,7 @@ impl WaylandFocus for PointerFocusTarget {
         match self {
             Self::WlSurface(s) => s.same_client_as(object_id),
             Self::X11Surface(s) => s.same_client_as(object_id),
+            Self::Decoration(_) => false,
         }
     }
 }
@@ -181,6 +187,7 @@ impl PointerFocusTarget {
         match self {
             Self::WlSurface(s) => s,
             Self::X11Surface(s) => s,
+            Self::Decoration(d) => d,
         }
     }
 
@@ -188,6 +195,7 @@ impl PointerFocusTarget {
         match self {
             Self::WlSurface(s) => s,
             Self::X11Surface(s) => s,
+            Self::Decoration(_) => &NoTarget,
         }
     }
 
@@ -195,6 +203,7 @@ impl PointerFocusTarget {
         match self {
             Self::WlSurface(s) => s,
             Self::X11Surface(s) => s,
+            Self::Decoration(_) => &NoTarget,
         }
     }
 }
@@ -354,6 +363,97 @@ impl TabletToolTarget<State> for PointerFocusTarget {
     }
 }
 
+/// Touch and tablet input on decorations is ignored for now (title bar
+/// dragging is pointer-only).
+#[derive(Debug)]
+struct NoTarget;
+
+impl IsAlive for NoTarget {
+    fn alive(&self) -> bool {
+        true
+    }
+}
+
+impl TouchTarget<State> for NoTarget {
+    fn down(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::DownEvent) {}
+    fn up(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::UpEvent) {}
+    fn motion(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::MotionEvent) {}
+    fn frame(&self, _: &Seat<State>, _: &mut State, _: FrameMarker) {}
+    fn cancel(&self, _: &Seat<State>, _: &mut State, _: FrameMarker) {}
+    fn shape(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::ShapeEvent) {}
+    fn orientation(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::OrientationEvent) {}
+    fn last_frame(&self, _: &Seat<State>, _: &mut State) -> Option<FrameMarker> {
+        None
+    }
+}
+
+impl TabletToolTarget<State> for NoTarget {
+    fn proximity_in(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+        _: &smithay::input::tablet::Tablet,
+        _: Serial,
+    ) {
+    }
+    fn proximity_out(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+    ) {
+    }
+    fn down(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+        _: &smithay::input::tablet::tool::DownEvent,
+    ) {
+    }
+    fn up(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+        _: &smithay::input::tablet::tool::UpEvent,
+    ) {
+    }
+    fn motion(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+        _: &smithay::input::tablet::tool::MotionEvent,
+    ) {
+    }
+    fn button(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+        _: &smithay::input::tablet::tool::ButtonEvent,
+    ) {
+    }
+    fn axis(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+        _: smithay::input::tablet::tool::AxisFrame,
+    ) {
+    }
+    fn frame(
+        &self,
+        _: &Seat<State>,
+        _: &mut State,
+        _: &smithay::backend::input::TabletToolDescriptor,
+        _: InputTime,
+    ) {
+    }
+}
+
 /// Drag-and-drop offer data for either a Wayland or an X11 drop target, so
 /// that DnD works in every direction between Wayland and Xwayland clients.
 pub enum LindosOfferData<S: Source> {
@@ -405,6 +505,8 @@ impl DndFocus<State> for PointerFocusTarget {
             Self::X11Surface(surface) => {
                 DndFocus::enter(surface, data, dh, source, seat, location, serial).map(LindosOfferData::X11)
             }
+            // Nothing can be dropped on a title bar.
+            Self::Decoration(_) => None,
         }
     }
 

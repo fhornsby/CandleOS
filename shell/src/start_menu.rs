@@ -18,7 +18,21 @@ use crate::{
 pub const SEARCH_ID: &str = "start-menu-search";
 
 const PANEL_WIDTH: f32 = 720.0;
-const PANEL_HEIGHT: f32 = 620.0;
+const PANEL_HEIGHT: f32 = 600.0;
+/// Room around the panel for its shadow, inside the surface.
+pub const SHADOW_PAD: f32 = 28.0;
+/// Distance between the panel and the screen edge / taskbar.
+pub const GAP: f32 = 10.0;
+
+/// Size of the panel surface, shadow room included.
+pub fn surface_size() -> (u32, u32) {
+    ((PANEL_WIDTH + 2.0 * SHADOW_PAD) as u32, (PANEL_HEIGHT + 2.0 * SHADOW_PAD) as u32)
+}
+
+/// The transparent surface around the panel: a click there closes the menu.
+pub fn backdrop<'a>() -> Element<'a, Message> {
+    mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(Message::CloseMenu).into()
+}
 const RAIL_WIDTH: f32 = 56.0;
 const LIST_WIDTH: f32 = 272.0;
 const GRID_COLUMNS: usize = 4;
@@ -49,25 +63,8 @@ impl Shell {
                 );
         }
 
-        let panel = container(layers)
-            .width(PANEL_WIDTH)
-            .height(Length::Fill)
-            .max_height(PANEL_HEIGHT)
-            .clip(true)
-            .style(theme::panel);
-
-        // Clicks on the panel stop here; clicks around it close the menu.
-        let panel = mouse_area(panel).on_press(Message::Ignore);
-        let backdrop =
-            mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(Message::CloseMenu);
-        stack![
-            backdrop,
-            container(panel)
-                .padding(Padding { left: 10.0, bottom: 10.0, top: 24.0, right: 10.0 })
-                .align_bottom(Length::Fill)
-                .align_left(Length::Fill),
-        ]
-        .into()
+        let panel = container(layers).width(PANEL_WIDTH).height(PANEL_HEIGHT).clip(true).style(theme::panel);
+        container(panel).padding(SHADOW_PAD).into()
     }
 
     fn rail(&self) -> Element<'_, Message> {

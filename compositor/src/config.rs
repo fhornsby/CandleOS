@@ -31,6 +31,94 @@ pub struct Config {
     /// Lindos shell, which also sets the wallpaper.
     pub spawn_at_startup: StartupCommands,
     pub keybindings: Keybindings,
+    pub blur: BlurConfig,
+    pub decorations: DecorationsConfig,
+}
+
+/// Background blur behind translucent surfaces.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct BlurConfig {
+    pub enable: bool,
+    /// Down/up-sampling passes (1..=6): each one doubles the blur radius.
+    pub passes: u32,
+    /// Sample offset per pass, in pixels (0.5..=10).
+    pub offset: f32,
+    /// Colour saturation of the blurred backdrop (1 = unchanged).
+    pub saturation: f32,
+    /// Brightness of the blurred backdrop (1 = unchanged).
+    pub brightness: f32,
+    /// Dithering noise against banding (0..=0.1).
+    pub noise: f32,
+    /// Layer-shell namespaces that get blur wherever they are translucent,
+    /// without asking for it through a protocol (the Lindos shell).
+    pub layer_namespaces: Vec<String>,
+    /// Window app IDs (Wayland `app_id` or X11 class) treated the same way.
+    /// Avalonia's Wayland backend has no blur API, so this is how Avalonia
+    /// apps get blur behind their translucent parts.
+    pub app_ids: Vec<String>,
+    /// Surface alpha above which blur shows behind `layer-namespaces`
+    /// surfaces; their lower-alpha parts (drop shadows) stay unblurred.
+    pub layer_alpha_threshold: f32,
+    /// The same for `app-ids` windows. Lower, so that light translucent
+    /// sidebars are blurred too; client-side shadows fainter than this stay
+    /// sharp.
+    pub window_alpha_threshold: f32,
+}
+
+impl Default for BlurConfig {
+    fn default() -> Self {
+        Self {
+            enable: true,
+            passes: 3,
+            offset: 3.0,
+            saturation: 1.7,
+            brightness: 1.02,
+            noise: 0.025,
+            layer_namespaces: vec!["lindos-shell".into(), "lindos-start-menu".into()],
+            app_ids: Vec::new(),
+            layer_alpha_threshold: 0.5,
+            window_alpha_threshold: 0.2,
+        }
+    }
+}
+
+/// Server-side window decorations.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct DecorationsConfig {
+    /// Mode for Wayland windows that support xdg-decoration but state no
+    /// preference. Windows that ask for a mode always get it.
+    pub default: DecorationModeConfig,
+    /// Decorate X11 windows unless they opt out through `_MOTIF_WM_HINTS`.
+    pub x11: bool,
+    /// Title bar buttons, left to right, placed at the right end.
+    pub buttons: Vec<TitlebarButton>,
+}
+
+impl Default for DecorationsConfig {
+    fn default() -> Self {
+        Self {
+            default: DecorationModeConfig::Server,
+            x11: true,
+            buttons: vec![TitlebarButton::Minimize, TitlebarButton::Maximize, TitlebarButton::Close],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DecorationModeConfig {
+    Client,
+    Server,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TitlebarButton {
+    Close,
+    Minimize,
+    Maximize,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -429,6 +517,17 @@ impl Config {
 
     pub fn parse(text: &str) -> anyhow::Result<Self> {
         let config: Self = toml::from_str(text)?;
+        let blur = &config.blur;
+        if !(1..=6).contains(&blur.passes) {
+            bail!("blur.passes must be between 1 and 6");
+        }
+        if !(0.5..=10.0).contains(&blur.offset) || !(0.0..=0.1).contains(&blur.noise) {
+            bail!("blur.offset must be in 0.5..=10 and blur.noise in 0..=0.1");
+        }
+        let mut seen = std::collections::HashSet::new();
+        if !config.decorations.buttons.iter().all(|b| seen.insert(*b)) {
+            bail!("decorations.buttons lists a button twice");
+        }
         for output in &config.outputs {
             if let Some(scale) = output.scale
                 && !(0.25..=10.0).contains(&scale)

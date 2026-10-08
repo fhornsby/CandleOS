@@ -17,10 +17,15 @@ public static class Program
     /// instead of the native Wayland backend.
     public static bool UseX11Backend;
 
+    /// Pass --showcase to open a translucent window (for blur and
+    /// server-side decoration screenshots) instead of running the checks.
+    public static bool Showcase;
+
     [STAThread]
     public static int Main(string[] args)
     {
         UseX11Backend = args.Contains("--x11");
+        Showcase = args.Contains("--showcase");
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return ExitCode;
     }
@@ -45,7 +50,7 @@ public class SmokeApp : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new SmokeWindow();
+            Window window = Program.Showcase ? new ShowcaseWindow() : new SmokeWindow();
             desktop.MainWindow = window;
             window.Show();
         }
@@ -151,5 +156,65 @@ public class SmokeWindow : Window
         Program.ExitCode = _failures.Count == 0 ? 0 : 1;
         await Task.Delay(300);
         Close();
+    }
+}
+
+/// A translucent window in the Lindos style: a frosted sidebar and a
+/// lighter content area. Blur behind it comes from the compositor (the
+/// `blur.app-ids` rule; Avalonia's Wayland backend has no blur API).
+public class ShowcaseWindow : Window
+{
+    public ShowcaseWindow()
+    {
+        Title = "Avalonia on Lindos";
+        Width = 720;
+        Height = 440;
+        TransparencyLevelHint = new[] { WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent };
+        Background = Brushes.Transparent;
+
+        var sidebar = new Border
+        {
+            Width = 220,
+            Background = new SolidColorBrush(Color.FromArgb(0x70, 0xF2, 0xF2, 0xF5)),
+            Child = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Spacing = 10,
+                Children =
+                {
+                    new TextBlock { Text = "Sidebar", FontWeight = FontWeight.SemiBold, FontSize = 15 },
+                    new TextBlock { Text = "Wi-Fi" },
+                    new TextBlock { Text = "Bluetooth" },
+                    new TextBlock { Text = "Appearance" },
+                },
+            },
+        };
+        var content = new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(0xC8, 0xFF, 0xFF, 0xFF)),
+            Child = new StackPanel
+            {
+                Margin = new Thickness(24),
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock { Text = "Translucent Avalonia window", FontSize = 20, FontWeight = FontWeight.SemiBold },
+                    new TextBlock { Text = "Server-side title bar and background blur by the Lindos compositor.", TextWrapping = TextWrapping.Wrap },
+                    new Button { Content = "A button" },
+                },
+            },
+        };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        grid.Children.Add(sidebar);
+        Grid.SetColumn(content, 1);
+        grid.Children.Add(content);
+        Content = grid;
+        Opened += async (_, _) =>
+        {
+            Console.WriteLine($"Showcase open, transparency level {ActualTransparencyLevel}");
+            await Task.Delay(TimeSpan.FromSeconds(20));
+            Program.ExitCode = 0;
+            Close();
+        };
     }
 }

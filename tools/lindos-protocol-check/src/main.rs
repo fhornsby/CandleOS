@@ -29,12 +29,17 @@ use wayland_client::{
         wl_compositor::WlCompositor,
         wl_keyboard::{self, WlKeyboard},
         wl_output::{self, WlOutput},
+        wl_region::WlRegion,
         wl_registry::WlRegistry,
         wl_seat::{self, WlSeat},
         wl_shm::{self, WlShm},
         wl_shm_pool::WlShmPool,
         wl_surface::{self, WlSurface},
     },
+};
+use wayland_protocols::ext::background_effect::v1::client::{
+    ext_background_effect_manager_v1::{self, ExtBackgroundEffectManagerV1},
+    ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
 };
 use wayland_protocols::{
     wp::{
@@ -201,8 +206,27 @@ const AVALONIA: &[Requirement] = &[
     },
 ];
 
+/// Height of the compositor's title bar (`shell::decorations::TITLEBAR_HEIGHT`).
+const TITLEBAR_HEIGHT: i32 = 38;
+
 /// Globals the Lindos shell (iced) and session components rely on.
 const SHELL: &[Requirement] = &[
+    Requirement {
+        interface: "ext_background_effect_manager_v1",
+        min: 1,
+        max: 1,
+        required: true,
+        gpu_only: false,
+        why: "blur behind translucent surfaces (standard protocol)",
+    },
+    Requirement {
+        interface: "org_kde_kwin_blur_manager",
+        min: 1,
+        max: 1,
+        required: true,
+        gpu_only: false,
+        why: "blur behind translucent surfaces (KDE/Qt apps)",
+    },
     Requirement {
         interface: "zwlr_layer_shell_v1",
         min: 4,
@@ -321,6 +345,8 @@ const SHELL: &[Requirement] = &[
 
 #[derive(Default)]
 struct App {
+    // ext-background-effect
+    blur_capabilities: Option<u32>,
     // xdg toplevel
     toplevel_configure_serial: Option<u32>,
     toplevel_states: Vec<u32>,
@@ -642,10 +668,29 @@ fn main() {
     if decoration.is_some() {
         let mode = app.decoration_mode;
         checks.check(
-            matches!(mode, Some(WEnum::Value(zxdg_toplevel_decoration_v1::Mode::ClientSide))),
+            matches!(mode, Some(WEnum::Value(zxdg_toplevel_decoration_v1::Mode::ServerSide))),
             "xdg-decoration mode",
-            format!("{mode:?}: Lindos asks clients to draw their own decorations"),
+            format!("{mode:?}: clients get the server-side decorations they ask for"),
         );
+    }
+    // Background blur (ext-background-effect-v1): the capability and a
+    // region on a real surface.
+    let blur_manager: Option<ExtBackgroundEffectManagerV1> = bind(&globals, &qh, 1, 1, ());
+    if let Some(manager) = &blur_manager {
+        queue.roundtrip(&mut app).ok();
+        let blur = ext_background_effect_manager_v1::Capability::Blur.bits();
+        checks.check(
+            app.blur_capabilities.is_some_and(|c| c & blur != 0),
+            "background blur capability",
+            format!("capabilities {:?}", app.blur_capabilities),
+        );
+        let effect = manager.get_background_effect(&surface, &qh, ());
+        let region = compositor.create_region(&qh, ());
+        region.add(0, 0, 200, 100);
+        effect.set_blur_region(Some(&region));
+        region.destroy();
+        surface.commit();
+        checks.check(queue.roundtrip(&mut app).is_ok(), "blur region", "set on the toplevel without error");
     }
     if fractional_manager.is_some() {
         checks.check(
@@ -730,13 +775,16 @@ fn main() {
     popup_xdg.destroy();
     popup_surface.destroy();
 
-    // Maximize: must fill the output minus exclusive zones (the panel).
+    // Maximize: must fill the output minus exclusive zones (the panel) and
+    // the server-side title bar.
     toplevel.set_maximized();
     let ok = wait_for(&mut queue, &mut app, |a| {
         a.toplevel_configure_serial.is_some()
             && a.toplevel_states.contains(&(xdg_toplevel::State::Maximized as u32))
     });
-    let expected = app.xdg_output_logical.map(|(w, h)| (w, h - if panel.is_some() { 40 } else { 0 }));
+    let titlebar = if decoration.is_some() { TITLEBAR_HEIGHT } else { 0 };
+    let expected =
+        app.xdg_output_logical.map(|(w, h)| (w, h - if panel.is_some() { 40 } else { 0 } - titlebar));
     checks.check(
         ok && expected.is_none_or(|e| e == app.toplevel_size),
         "maximize",
@@ -1157,6 +1205,26 @@ delegate_noop!(App: ignore WlShmPool);
 delegate_noop!(App: ignore WlBuffer);
 delegate_noop!(App: XdgPositioner);
 delegate_noop!(App: ZxdgDecorationManagerV1);
+delegate_noop!(App: ExtBackgroundEffectSurfaceV1);
+delegate_noop!(App: WlRegion);
+
+impl Dispatch<ExtBackgroundEffectManagerV1, ()> for App {
+    fn event(
+        app: &mut Self,
+        _: &ExtBackgroundEffectManagerV1,
+        event: ext_background_effect_manager_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let ext_background_effect_manager_v1::Event::Capabilities { flags } = event {
+            app.blur_capabilities = Some(match flags {
+                WEnum::Value(v) => v.bits(),
+                WEnum::Unknown(v) => v,
+            });
+        }
+    }
+}
 delegate_noop!(App: WpFractionalScaleManagerV1);
 delegate_noop!(App: WpViewporter);
 delegate_noop!(App: WpViewport);

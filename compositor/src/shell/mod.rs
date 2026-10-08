@@ -14,6 +14,7 @@
 //! * minimized windows leave the space but stay known to the dock through
 //!   the foreign-toplevel protocols.
 
+pub mod decorations;
 pub mod focus;
 pub mod grabs;
 
@@ -59,6 +60,44 @@ pub struct WindowState {
     /// as new as `serial` (maximize/unmaximize/fullscreen transitions).
     pub pending_location: Option<(Serial, Point<i32, Logical>)>,
     pub resize: ResizeState,
+    /// Blur requested by an X11 window through `_KDE_NET_WM_BLUR_BEHIND_REGION`.
+    pub x11_blur: Option<crate::protocols::blur::BlurRegion>,
+    /// Server-side decoration state (hover, cached title bar and shadow).
+    pub decoration: decorations::DecorationState,
+    /// App ID derived from the client process, for windows without one.
+    pub process_app_id: Option<String>,
+}
+
+/// An app ID for a client that did not set one: the program name, or for
+/// .NET apps started as `dotnet App.dll`, the assembly name.
+fn process_app_id(surface: &WlSurface) -> Option<String> {
+    let handle = surface.handle().upgrade()?;
+    let client = surface.client()?;
+    let handle = smithay::reexports::wayland_server::DisplayHandle::from(handle);
+    let pid = client.get_credentials(&handle).ok()?.pid;
+    app_id_from_cmdline(&std::fs::read(format!("/proc/{pid}/cmdline")).ok()?)
+}
+
+fn app_id_from_cmdline(cmdline: &[u8]) -> Option<String> {
+    let args: Vec<String> = cmdline
+        .split(|b| *b == 0)
+        .filter(|a| !a.is_empty())
+        .map(|a| String::from_utf8_lossy(a).into_owned())
+        .collect();
+    let base = |s: &str| s.rsplit('/').next().unwrap_or(s).to_owned();
+    let program = base(args.first()?);
+    if (program == "dotnet" || program.starts_with("dotnet-"))
+        && let Some(dll) = args.iter().skip(1).find(|a| a.ends_with(".dll"))
+    {
+        return Some(base(dll).trim_end_matches(".dll").to_owned());
+    }
+    Some(program)
+}
+
+/// Blur region an X11 window asked for, if any.
+pub fn x11_blur_region(window: &Window) -> Option<crate::protocols::blur::BlurRegion> {
+    window.x11_surface()?;
+    window_state(window).x11_blur.clone()
 }
 
 pub fn window_state(window: &Window) -> RefMut<'_, WindowState> {
@@ -93,13 +132,26 @@ impl WindowExt for Window {
 
     fn app_id(&self) -> String {
         match self.underlying_surface() {
-            WindowSurface::Wayland(toplevel) => with_states(toplevel.wl_surface(), |states| {
-                states
-                    .data_map
-                    .get::<XdgToplevelSurfaceData>()
-                    .and_then(|d| d.lock().unwrap().app_id.clone())
-                    .unwrap_or_default()
-            }),
+            WindowSurface::Wayland(toplevel) => {
+                let app_id = with_states(toplevel.wl_surface(), |states| {
+                    states
+                        .data_map
+                        .get::<XdgToplevelSurfaceData>()
+                        .and_then(|d| d.lock().unwrap().app_id.clone())
+                        .unwrap_or_default()
+                });
+                if !app_id.is_empty() {
+                    return app_id;
+                }
+                // Some toolkits never set an app_id (Avalonia 12's Wayland
+                // backend among them): derive one from the client process so
+                // the taskbar and window rules can still recognise the app.
+                let mut state = window_state(self);
+                state
+                    .process_app_id
+                    .get_or_insert_with(|| process_app_id(toplevel.wl_surface()).unwrap_or_default())
+                    .clone()
+            }
             WindowSurface::X11(x11) => x11.class(),
         }
     }
@@ -303,22 +355,23 @@ fn send_initial_configure(lindos: &mut Lindos, window: &Window, toplevel: &Tople
     // changes and would never report the window as active. Activation is
     // sent right after the window maps instead.
     toplevel.with_pending_state(|state| {
+        // Leave room for the title bar when the window will get one.
+        let inset = if state.decoration_mode == Some(DecorationMode::ServerSide) {
+            decorations::TITLEBAR_HEIGHT
+        } else {
+            0
+        };
         if let Some(area) = area {
-            state.bounds = Some(area.size);
+            let content = Size::from((area.size.w, (area.size.h - inset).max(1)));
+            state.bounds = Some(content);
             if state.states.contains(xdg_toplevel::State::Maximized) {
-                state.size = Some(area.size);
+                state.size = Some(content);
             }
         }
         if state.states.contains(xdg_toplevel::State::Fullscreen)
             && let Some(output) = &output
         {
             state.size = Some(crate::utils::output_logical_size(output));
-        }
-        // Lindos does not draw server-side decorations: every client (and
-        // in particular Avalonia, which binds zxdg_decoration_manager_v1)
-        // is told to draw its own.
-        if state.decoration_mode.is_some() {
-            state.decoration_mode = Some(DecorationMode::ClientSide);
         }
     });
     toplevel.send_configure();
@@ -385,12 +438,35 @@ pub fn remove_window(lindos: &mut Lindos, window: &Window) {
     lindos.foreign_toplevel_refresh();
 }
 
-/// Where to place a newly mapped window.
+/// Where to place a newly mapped window (its content; the title bar of a
+/// decorated window goes above).
 fn initial_location(lindos: &Lindos, window: &Window) -> Point<i32, Logical> {
-    let size = window.geometry().size;
+    let inset = decoration_inset_for_placement(lindos, window);
+    let frame_loc = initial_frame_location(lindos, window, inset);
+    frame_loc + Point::from((0, inset))
+}
+
+/// Title bar height a window will have once mapped. Wayland windows may not
+/// have acked server-side decorations yet when they are placed.
+fn decoration_inset_for_placement(lindos: &Lindos, window: &Window) -> i32 {
+    let server_side = match window.toplevel() {
+        Some(toplevel) => {
+            toplevel.with_pending_state(|s| s.decoration_mode == Some(DecorationMode::ServerSide))
+        }
+        None => decorations::is_server_side(lindos, window),
+    };
+    if server_side && window_state(window).fullscreen_output.is_none() {
+        decorations::TITLEBAR_HEIGHT
+    } else {
+        0
+    }
+}
+
+fn initial_frame_location(lindos: &Lindos, window: &Window, inset: i32) -> Point<i32, Logical> {
+    let size = window.geometry().size + Size::from((0, inset));
 
     if let Some(parent) = parent_window(lindos, window)
-        && let Some(parent_geo) = lindos.space.element_geometry(&parent)
+        && let Some(parent_geo) = decorations::frame_geometry(lindos, &parent)
     {
         let mut loc = center_in(parent_geo, size);
         // Keep the dialog on the parent's output.
@@ -412,7 +488,7 @@ fn initial_location(lindos: &Lindos, window: &Window) -> Point<i32, Logical> {
             .space
             .elements()
             .filter(|w| *w != window)
-            .any(|w| lindos.space.element_location(w) == Some(loc));
+            .any(|w| decorations::frame_geometry(lindos, w).map(|g| g.loc) == Some(loc));
         if !occupied {
             break;
         }
@@ -496,7 +572,7 @@ pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
             }
             state.maximized = true;
         }
-        let area = lindos.usable_area(&output);
+        let area = maximized_content_area(lindos, window, &output);
         match window.underlying_surface() {
             WindowSurface::Wayland(toplevel) => {
                 toplevel.with_pending_state(|state| {
@@ -535,6 +611,15 @@ pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
         }
     }
     lindos.foreign_toplevel_refresh();
+}
+
+/// The usable area of `output` minus the title bar, if the window has one.
+pub fn maximized_content_area(lindos: &Lindos, window: &Window, output: &Output) -> Rectangle<i32, Logical> {
+    let mut area = lindos.usable_area(output);
+    let inset = if decorations::is_server_side(lindos, window) { decorations::TITLEBAR_HEIGHT } else { 0 };
+    area.loc.y += inset;
+    area.size.h = (area.size.h - inset).max(1);
+    area
 }
 
 pub fn set_fullscreen(lindos: &mut Lindos, window: &Window, fullscreen: bool, output: Option<Output>) {
@@ -719,24 +804,25 @@ pub fn fixup_window_positions(lindos: &mut Lindos) {
         }
         if maximized {
             if let Some(output) = output_for_window(lindos, &window) {
-                let area = lindos.usable_area(&output);
+                let area = maximized_content_area(lindos, &window, &output);
                 if lindos.space.element_geometry(&window) != Some(area) {
                     configure_geometry(lindos, &window, area);
                 }
             }
             continue;
         }
-        let Some(geo) = lindos.space.element_geometry(&window) else {
+        let Some(geo) = decorations::frame_geometry(lindos, &window) else {
             continue;
         };
         // A window is reachable if its title-bar area is on some output.
         let grab_area = Rectangle::new(geo.loc, Size::from((geo.size.w, geo.size.h.min(48))));
         let visible = output_areas.iter().any(|(_, area)| area.overlaps(grab_area));
         if !visible && let Some((_, area)) = output_areas.first() {
-            let loc = center_in(*area, geo.size);
+            let inset = decorations::top_inset(lindos, &window);
+            let loc = center_in(*area, geo.size) + Point::from((0, inset));
             lindos.space.relocate_element(&window, loc);
             if let Some(x11) = window.x11_surface() {
-                let _ = x11.configure(Rectangle::new(loc, geo.size));
+                let _ = x11.configure(Rectangle::new(loc, window.geometry().size));
             }
         }
     }
@@ -751,4 +837,22 @@ pub fn fixup_window_positions(lindos: &mut Lindos) {
 pub fn fullscreen_window_on(lindos: &Lindos, output: &Output) -> Option<Window> {
     let top = lindos.space.elements_for_output(output).last()?;
     is_fullscreen_on(top, output).then(|| top.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::app_id_from_cmdline;
+
+    #[test]
+    fn process_app_ids() {
+        assert_eq!(
+            app_id_from_cmdline(b"/usr/bin/dotnet\0/opt/app/Settings.dll\0--x\0").as_deref(),
+            Some("Settings")
+        );
+        assert_eq!(
+            app_id_from_cmdline(b"/usr/lib/lindos/LindosSettings\0").as_deref(),
+            Some("LindosSettings")
+        );
+        assert_eq!(app_id_from_cmdline(b"").as_deref(), None);
+    }
 }

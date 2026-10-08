@@ -43,6 +43,32 @@ enable = true
 [[spawn-at-startup]]
 command = ["lindos-shell"]
 
+# Blur behind translucent surfaces (OpenGL ES renderers only).
+[blur]
+enable = true
+passes = 3          # 1..=6, each pass doubles the radius
+offset = 3.0
+saturation = 1.7    # vibrancy: colour boost of what shows through
+brightness = 1.02
+noise = 0.025
+# The Lindos shell; these get blur wherever they are translucent.
+layer-namespaces = ["lindos-shell", "lindos-start-menu"]
+# Apps blurred by rule (Wayland app_id or X11 class; for apps without an
+# app_id, the program or .NET assembly name). Avalonia apps need this:
+# Avalonia's Wayland backend has no blur API.
+app-ids = []
+layer-alpha-threshold = 0.5
+window-alpha-threshold = 0.2
+
+[decorations]
+# Mode for windows that support xdg-decoration but state no preference.
+# Windows that ask for a mode always get it.
+default = "server"
+# Title bars for X11 windows (unless they opt out via _MOTIF_WM_HINTS).
+x11 = true
+# Traffic lights, left to right, at the right end of the title bar.
+buttons = ["minimize", "maximize", "close"]
+
 # Key bindings replace the defaults entirely when this table is present.
 [keybindings]
 # Tapping Super on its own.

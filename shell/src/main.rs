@@ -2,7 +2,9 @@
 //!
 //! One iced daemon drives every surface: a taskbar layer surface per output
 //! (created by iced_layershell as outputs appear) and, when open, the start
-//! menu, a transparent full-output overlay that closes on outside clicks.
+//! menu. The menu is two surfaces: the panel itself, which the compositor
+//! blurs behind, and a transparent full-output backdrop that closes the menu
+//! on outside clicks.
 
 mod apps;
 mod config;
@@ -136,7 +138,10 @@ impl Icon {
 }
 
 pub struct Menu {
+    /// The panel surface.
     pub id: Id,
+    /// The click-catching backdrop surface.
+    pub backdrop: Id,
     pub query: String,
     /// Keyboard selection among the search results.
     pub selected: usize,
@@ -294,8 +299,10 @@ impl Shell {
                 }
             }
             Message::WindowClosed(id) => {
-                if self.menu.as_ref().is_some_and(|m| m.id == id) {
-                    self.menu = None;
+                // The compositor closed one half of the menu (output gone):
+                // close the other half too.
+                if self.menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
+                    return self.close_menu();
                 }
                 Task::none()
             }
@@ -399,13 +406,17 @@ impl Shell {
     fn view(&self, id: Id) -> Element<'_, Message> {
         match &self.menu {
             Some(menu) if menu.id == id => self.start_menu(menu),
+            Some(menu) if menu.backdrop == id => start_menu::backdrop(),
             _ => self.taskbar(),
         }
     }
 
     fn open_menu(&mut self) -> Task<Message> {
         let id = Id::unique();
-        self.menu = Some(Menu { id, query: String::new(), selected: 0, power_open: false });
+        let backdrop = Id::unique();
+        self.menu = Some(Menu { id, backdrop, query: String::new(), selected: 0, power_open: false });
+        let (width, height) = start_menu::surface_size();
+        let margin = -(start_menu::SHADOW_PAD as i32) + start_menu::GAP as i32;
         Task::done(Message::NewLayerShell {
             settings: NewLayerShellSettings {
                 size: None,
@@ -414,18 +425,34 @@ impl Shell {
                 // Zero: stay clear of the taskbar so it remains clickable.
                 exclusive_zone: None,
                 margin: None,
+                keyboard_interactivity: KeyboardInteractivity::None,
+                output_option: OutputOption::LastOutput,
+                events_transparent: false,
+                namespace: Some("lindos-start-menu-backdrop".into()),
+            },
+            id: backdrop,
+        })
+        .chain(Task::done(Message::NewLayerShell {
+            settings: NewLayerShellSettings {
+                size: Some((width, height)),
+                layer: Layer::Top,
+                anchor: Anchor::Bottom | Anchor::Left,
+                exclusive_zone: None,
+                // Top, right, bottom, left. The surface includes room for the
+                // shadow, so pull it into the corner by that much.
+                margin: Some((0, 0, margin, margin)),
                 keyboard_interactivity: KeyboardInteractivity::Exclusive,
                 output_option: OutputOption::LastOutput,
                 events_transparent: false,
                 namespace: Some("lindos-start-menu".into()),
             },
             id,
-        })
+        }))
     }
 
     fn close_menu(&mut self) -> Task<Message> {
         match self.menu.take() {
-            Some(menu) => iced::window::close(menu.id),
+            Some(menu) => iced::window::close::<Message>(menu.id).chain(iced::window::close(menu.backdrop)),
             None => Task::none(),
         }
     }

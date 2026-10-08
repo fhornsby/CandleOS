@@ -24,9 +24,12 @@ const fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color {
 pub const TEXT: Color = rgba(0x1d, 0x1d, 0x1f, 1.0);
 pub const TEXT_SECONDARY: Color = rgba(0x6e, 0x6e, 0x73, 1.0);
 pub const ACCENT: Color = rgba(0x00, 0x7a, 0xff, 1.0);
-pub const SURFACE: Color = rgba(0xff, 0xff, 0xff, 1.0);
-pub const SIDEBAR: Color = rgba(0xf5, 0xf5, 0xf7, 1.0);
-pub const TASKBAR: Color = rgba(0xf6, 0xf6, 0xf8, 0.93);
+// Panels are translucent; the compositor blurs and saturates what is behind
+// them (see the compositor's `[blur]` config), like macOS vibrancy. Without
+// blur (software rendering) they still read well over the wallpaper.
+pub const SURFACE: Color = rgba(0xff, 0xff, 0xff, 0.78);
+pub const SIDEBAR: Color = rgba(0xf2, 0xf2, 0xf5, 0.55);
+pub const TASKBAR: Color = rgba(0xf7, 0xf7, 0xf9, 0.70);
 pub const SEPARATOR: Color = rgba(0x00, 0x00, 0x00, 0.08);
 pub const HOVER: Color = rgba(0x00, 0x00, 0x00, 0.055);
 pub const PRESSED: Color = rgba(0x00, 0x00, 0x00, 0.10);
@@ -77,7 +80,7 @@ pub fn taskbar(_: &iced::Theme) -> container::Style {
 pub fn popover(_: &iced::Theme) -> container::Style {
     container::Style {
         text_color: Some(TEXT),
-        background: Some(Background::Color(rgba(0xff, 0xff, 0xff, 0.99))),
+        background: Some(Background::Color(rgba(0xff, 0xff, 0xff, 0.96))),
         border: Border { color: rgba(0, 0, 0, 0.10), width: 1.0, radius: RADIUS_TILE.into() },
         shadow: Shadow { color: rgba(0, 0, 0, 0.18), offset: Vector::new(0.0, 6.0), blur_radius: 24.0 },
         snap: true,

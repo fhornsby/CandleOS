@@ -34,9 +34,11 @@ use smithay::{
         input::InputEvent,
         libinput::{LibinputInputBackend, LibinputSessionInterface},
         renderer::{
-            ImportDma, ImportEgl, ImportMemWl,
-            gles::GlesRenderer,
-            multigpu::{GpuManager, MultiRenderer, gbm::GbmGlesBackend},
+            Color32F, ImportDma, ImportEgl, ImportMemWl, Renderer,
+            damage::OutputDamageTracker,
+            element::RenderElement,
+            gles::{GlesRenderer, GlesTexture},
+            multigpu::{GpuManager, MultiRenderer, MultiTexture, gbm::GbmGlesBackend},
         },
         session::{Event as SessionEvent, Session, libseat::LibSeatSession},
         udev::{UdevBackend, UdevEvent, all_gpus, primary_gpu},
@@ -77,7 +79,7 @@ use tracing::{debug, error, info, trace, warn};
 use super::{Backend, RenderResult};
 use crate::{
     config::{AccelProfile, Config},
-    render::{CLEAR_COLOR, OutputRenderElement, output_elements},
+    render::{CLEAR_COLOR, LindosRenderer, OutputRenderElement, output_elements, render_offscreen_with},
     state::{Lindos, State, SurfaceDmabufFeedback},
     utils::{guess_scale, round_scale},
 };
@@ -89,6 +91,41 @@ const COLOR_FORMATS_8BIT: &[Fourcc] = &[Fourcc::Abgr8888, Fourcc::Argb8888];
 
 type GpuBackend = GbmGlesBackend<GlesRenderer, DrmDeviceFd>;
 type UdevRenderer<'a> = MultiRenderer<'a, 'a, GpuBackend, GpuBackend>;
+
+impl LindosRenderer for MultiRenderer<'_, '_, GpuBackend, GpuBackend> {
+    fn supports_blur(&self) -> bool {
+        // Effects run on the render GPU; when another GPU drives the output
+        // its framebuffers live there, so skip blur for that output.
+        self.target_as_ref().is_none()
+    }
+
+    fn gles(&mut self) -> Option<&mut GlesRenderer> {
+        Some(self.as_mut())
+    }
+
+    fn create_gles_texture(
+        &mut self,
+        size: smithay::utils::Size<i32, smithay::utils::Buffer>,
+    ) -> anyhow::Result<GlesTexture> {
+        crate::blur::create_texture(self.as_mut(), size)
+    }
+
+    fn render_offscreen<E: RenderElement<Self>>(
+        &mut self,
+        target: &mut GlesTexture,
+        tracker: &mut OutputDamageTracker,
+        age: usize,
+        elements: &[E],
+        clear: Color32F,
+    ) -> anyhow::Result<bool> {
+        render_offscreen_with(self, target, tracker, age, elements, clear)
+    }
+
+    fn import_gles_texture(&mut self, texture: GlesTexture) -> Option<MultiTexture> {
+        let context = self.as_mut().context_id();
+        MultiTexture::from_native_texture::<GpuBackend>(&context, texture)
+    }
+}
 type LindosDrmOutputManager = DrmOutputManager<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,

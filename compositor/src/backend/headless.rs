@@ -1,9 +1,13 @@
-//! Headless backend: virtual outputs rendered with Pixman into memory.
+//! Headless backend: virtual outputs rendered into memory.
 //!
 //! Used for automated tests and CI. It exercises the same protocol, window
 //! management and render-element code as the real backends; only buffer
-//! import is limited to shared memory. Set `LINDOS_HEADLESS_DUMP_DIR` to
-//! have the latest frame of every output written there as a PNG.
+//! import is limited to shared memory. Rendering uses OpenGL ES on an EGL
+//! device (a software rasterizer such as llvmpipe is fine), so effects like
+//! blur are exercised too; without EGL it falls back to Pixman. Set
+//! `LINDOS_HEADLESS_RENDERER=pixman` to force the fallback, and
+//! `LINDOS_HEADLESS_DUMP_DIR` to have the latest frame of every output written
+//! there as a PNG.
 
 use std::{collections::HashMap, path::PathBuf, time::Duration};
 
@@ -11,8 +15,11 @@ use anyhow::{Context, bail};
 use smithay::{
     backend::{
         allocator::{Fourcc, dmabuf::Dmabuf},
+        egl::{EGLContext, EGLDevice, EGLDisplay},
         renderer::{
-            Bind, ExportMem, ImportDma, ImportMemWl, Offscreen, damage::OutputDamageTracker,
+            Bind, ExportMem, ImportDma, ImportMemWl, Offscreen, Texture,
+            damage::OutputDamageTracker,
+            gles::{GlesRenderer, GlesTexture},
             pixman::PixmanRenderer,
         },
     },
@@ -22,7 +29,7 @@ use smithay::{
         pixman::Image,
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
     },
-    utils::{Physical, Rectangle, Size, Transform},
+    utils::{Buffer, Physical, Rectangle, Size, Transform},
     wayland::presentation::Refresh,
 };
 use tracing::{info, warn};
@@ -30,21 +37,42 @@ use tracing::{info, warn};
 use super::RenderResult;
 use crate::{
     Cli,
-    render::{CLEAR_COLOR, output_elements},
+    render::{CLEAR_COLOR, LindosRenderer, output_elements},
     state::Lindos,
 };
 
 const REFRESH_MHZ: i32 = 60_000;
 
+// One renderer for the lifetime of the backend; boxing buys nothing.
+#[allow(clippy::large_enum_variant)]
+enum HeadlessRenderer {
+    Gles(GlesRenderer),
+    Pixman(PixmanRenderer),
+}
+
+enum Target {
+    Gles(GlesTexture),
+    Pixman(Image<'static, 'static>),
+}
+
+impl Target {
+    fn size(&self) -> Size<i32, Buffer> {
+        match self {
+            Self::Gles(t) => t.size(),
+            Self::Pixman(i) => (i.width() as i32, i.height() as i32).into(),
+        }
+    }
+}
+
 struct HeadlessOutput {
     output: Output,
-    buffer: Option<Image<'static, 'static>>,
+    target: Option<Target>,
     damage_tracker: OutputDamageTracker,
     rendered_once: bool,
 }
 
 pub struct Headless {
-    renderer: PixmanRenderer,
+    renderer: HeadlessRenderer,
     outputs: HashMap<String, HeadlessOutput>,
     dump_dir: Option<PathBuf>,
 }
@@ -58,10 +86,46 @@ fn parse_size(s: &str) -> anyhow::Result<Size<i32, Physical>> {
     Ok((w, h).into())
 }
 
+/// An OpenGL ES renderer on the first EGL device that works, preferring
+/// hardware over software rasterizers.
+fn gles_renderer() -> anyhow::Result<GlesRenderer> {
+    let mut devices: Vec<EGLDevice> = EGLDevice::enumerate().context("enumerating EGL devices")?.collect();
+    devices.sort_by_key(EGLDevice::is_software);
+    let mut last_err = anyhow::anyhow!("no EGL device");
+    for device in devices {
+        // SAFETY: the display and context are owned by the renderer, which
+        // outlives every use of them.
+        let attempt = unsafe { EGLDisplay::new(device) }
+            .context("creating EGL display")
+            .and_then(|display| EGLContext::new(&display).context("creating EGL context"))
+            .and_then(|context| unsafe { GlesRenderer::new(context) }.context("creating GLES renderer"));
+        match attempt {
+            Ok(renderer) => return Ok(renderer),
+            Err(err) => last_err = err,
+        }
+    }
+    Err(last_err)
+}
+
 impl Headless {
     pub fn new(cli: &Cli) -> anyhow::Result<Self> {
         let size = parse_size(&cli.headless_size)?;
-        let renderer = PixmanRenderer::new().context("failed to create the Pixman renderer")?;
+        let forced = std::env::var("LINDOS_HEADLESS_RENDERER").unwrap_or_default();
+        let renderer = match forced.as_str() {
+            "pixman" => HeadlessRenderer::Pixman(PixmanRenderer::new().context("creating Pixman renderer")?),
+            "gles" => HeadlessRenderer::Gles(gles_renderer()?),
+            _ => match gles_renderer() {
+                Ok(renderer) => HeadlessRenderer::Gles(renderer),
+                Err(err) => {
+                    info!("OpenGL ES unavailable ({err:#}); rendering with Pixman, without effects");
+                    HeadlessRenderer::Pixman(PixmanRenderer::new().context("creating Pixman renderer")?)
+                }
+            },
+        };
+        info!(
+            renderer = if matches!(renderer, HeadlessRenderer::Gles(_)) { "gles" } else { "pixman" },
+            "Headless renderer"
+        );
         let mut outputs = HashMap::new();
         for idx in 1..=cli.headless_outputs.max(1) {
             let name = format!("HEADLESS-{idx}");
@@ -81,7 +145,7 @@ impl Headless {
             output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), None);
             let damage_tracker = OutputDamageTracker::from_output(&output);
             outputs
-                .insert(name, HeadlessOutput { output, buffer: None, damage_tracker, rendered_once: false });
+                .insert(name, HeadlessOutput { output, target: None, damage_tracker, rendered_once: false });
         }
         let dump_dir = std::env::var_os("LINDOS_HEADLESS_DUMP_DIR").map(PathBuf::from);
         if let Some(dir) = &dump_dir {
@@ -91,7 +155,11 @@ impl Headless {
     }
 
     pub fn init(&mut self, lindos: &mut Lindos) -> anyhow::Result<()> {
-        lindos.shm_state.update_formats(self.renderer.shm_formats());
+        let formats: Vec<_> = match &self.renderer {
+            HeadlessRenderer::Gles(r) => r.shm_formats().collect(),
+            HeadlessRenderer::Pixman(r) => r.shm_formats().collect(),
+        };
+        lindos.shm_state.update_formats(formats);
         let mut names: Vec<_> = self.outputs.keys().cloned().collect();
         names.sort();
         for name in names {
@@ -116,14 +184,20 @@ impl Headless {
         };
 
         let buffer_size = mode.size.to_logical(1).to_buffer(1, Transform::Normal);
-        let stale = target
-            .buffer
-            .as_ref()
-            .is_none_or(|b| b.width() as i32 != buffer_size.w || b.height() as i32 != buffer_size.h);
-        if stale {
-            match self.renderer.create_buffer(Fourcc::Xrgb8888, buffer_size) {
+        if target.target.as_ref().is_none_or(|t| t.size() != buffer_size) {
+            let created = match &mut self.renderer {
+                HeadlessRenderer::Gles(r) => r
+                    .create_buffer(Fourcc::Abgr8888, buffer_size)
+                    .map(Target::Gles)
+                    .map_err(|e| e.to_string()),
+                HeadlessRenderer::Pixman(r) => r
+                    .create_buffer(Fourcc::Xrgb8888, buffer_size)
+                    .map(Target::Pixman)
+                    .map_err(|e| e.to_string()),
+            };
+            match created {
                 Ok(buffer) => {
-                    target.buffer = Some(buffer);
+                    target.target = Some(buffer);
                     target.rendered_once = false;
                 }
                 Err(err) => {
@@ -132,46 +206,34 @@ impl Headless {
                 }
             }
         }
-        let buffer = target.buffer.as_mut().unwrap();
-        let mut framebuffer = match self.renderer.bind(buffer) {
-            Ok(fb) => fb,
-            Err(err) => {
-                warn!("Failed to bind headless buffer: {err}");
-                return RenderResult::Skipped;
-            }
-        };
 
-        let elements = output_elements(lindos, &mut self.renderer, output, true);
-        // The buffer keeps its contents between frames.
-        let age = if target.rendered_once { 1 } else { 0 };
-        let result = match target.damage_tracker.render_output(
-            &mut self.renderer,
-            &mut framebuffer,
-            age,
-            &elements,
-            CLEAR_COLOR,
-        ) {
-            Ok(result) => result,
-            Err(err) => {
-                warn!("Headless render failed: {err:?}");
-                return RenderResult::Skipped;
-            }
+        let dump_path = self.dump_dir.as_ref().map(|dir| dir.join(format!("{}.png", output.name())));
+        let result = match (&mut self.renderer, target.target.as_mut().unwrap()) {
+            (HeadlessRenderer::Gles(renderer), Target::Gles(buffer)) => render_to(
+                renderer,
+                buffer,
+                &mut target.damage_tracker,
+                &mut target.rendered_once,
+                lindos,
+                output,
+                buffer_size,
+                dump_path.as_deref(),
+            ),
+            (HeadlessRenderer::Pixman(renderer), Target::Pixman(buffer)) => render_to(
+                renderer,
+                buffer,
+                &mut target.damage_tracker,
+                &mut target.rendered_once,
+                lindos,
+                output,
+                buffer_size,
+                dump_path.as_deref(),
+            ),
+            _ => unreachable!("target type always matches the renderer"),
         };
-        target.rendered_once = true;
-        let damaged = result.damage.is_some();
-        let states = result.states;
-        lindos.update_primary_scanout_output(output, &states);
-        if !damaged {
+        let Some(states) = result else {
             return RenderResult::NoDamage;
-        }
-
-        if let Some(dir) = &self.dump_dir {
-            let path = dir.join(format!("{}.png", output.name()));
-            if let Err(err) = dump_png(&mut self.renderer, &framebuffer, buffer_size, &path) {
-                warn!("Failed to write {}: {err:#}", path.display());
-            }
-        }
-        drop(framebuffer);
+        };
 
         let mut feedback = lindos.take_presentation_feedback(output, &states);
         feedback.presented(
@@ -191,18 +253,72 @@ impl Headless {
     }
 
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
-        self.renderer.import_dmabuf(dmabuf, None).is_ok()
+        match &mut self.renderer {
+            HeadlessRenderer::Gles(r) => r.import_dmabuf(dmabuf, None).is_ok(),
+            HeadlessRenderer::Pixman(r) => r.import_dmabuf(dmabuf, None).is_ok(),
+        }
     }
 }
 
-fn dump_png(
-    renderer: &mut PixmanRenderer,
-    framebuffer: &<PixmanRenderer as smithay::backend::renderer::RendererSuper>::Framebuffer<'_>,
-    size: Size<i32, smithay::utils::Buffer>,
+/// Render one frame of `output` into `buffer`. Returns the element states
+/// when something was drawn, `None` when nothing changed.
+#[allow(clippy::too_many_arguments)]
+fn render_to<R, T>(
+    renderer: &mut R,
+    buffer: &mut T,
+    damage_tracker: &mut OutputDamageTracker,
+    rendered_once: &mut bool,
+    lindos: &mut Lindos,
+    output: &Output,
+    buffer_size: Size<i32, Buffer>,
+    dump_path: Option<&std::path::Path>,
+) -> Option<smithay::backend::renderer::element::RenderElementStates>
+where
+    R: LindosRenderer + Bind<T> + ExportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let elements = output_elements(lindos, renderer, output, true);
+    let mut framebuffer = match renderer.bind(buffer) {
+        Ok(fb) => fb,
+        Err(err) => {
+            warn!("Failed to bind headless buffer: {err}");
+            return None;
+        }
+    };
+    // The buffer keeps its contents between frames.
+    let age = if *rendered_once { 1 } else { 0 };
+    let result = match damage_tracker.render_output(renderer, &mut framebuffer, age, &elements, CLEAR_COLOR) {
+        Ok(result) => result,
+        Err(err) => {
+            warn!("Headless render failed: {err:?}");
+            return None;
+        }
+    };
+    *rendered_once = true;
+    let damaged = result.damage.is_some();
+    let states = result.states;
+    lindos.update_primary_scanout_output(output, &states);
+    if !damaged {
+        return None;
+    }
+    if let Some(path) = dump_path
+        && let Err(err) = dump_png(renderer, &framebuffer, buffer_size, path)
+    {
+        warn!("Failed to write {}: {err:#}", path.display());
+    }
+    Some(states)
+}
+
+fn dump_png<R: ExportMem>(
+    renderer: &mut R,
+    framebuffer: &R::Framebuffer<'_>,
+    size: Size<i32, Buffer>,
     path: &std::path::Path,
 ) -> anyhow::Result<()> {
-    let mapping = renderer.copy_framebuffer(framebuffer, Rectangle::from_size(size), Fourcc::Abgr8888)?;
-    let pixels = renderer.map_texture(&mapping)?;
+    let mapping = renderer
+        .copy_framebuffer(framebuffer, Rectangle::from_size(size), Fourcc::Abgr8888)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let pixels = renderer.map_texture(&mapping).map_err(|e| anyhow::anyhow!("{e}"))?;
     let tmp = path.with_extension("png.tmp");
     {
         let file = std::fs::File::create(&tmp)?;

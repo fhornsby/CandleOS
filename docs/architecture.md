@@ -23,16 +23,20 @@ compositor/src/
                        transient stacking
     grabs.rs           interactive move/resize (pointer and touch)
     focus.rs           keyboard/pointer focus targets, Wayland<->X11 DnD
+    decorations.rs     server-side title bars, resize borders, shadows
   protocols/         protocols Smithay does not implement
     foreign_toplevel.rs  wlr-foreign-toplevel-management (dock)
+    blur.rs              ext-background-effect-v1, org_kde_kwin_blur
   input.rs           key bindings, pointer, touch, tablet, gestures
-  render.rs          render element list per output
+  render.rs          render element list per output, renderer trait
+  blur.rs            background blur (offscreen dual Kawase)
   cursor.rs          XCursor themes, cursor-shape-v1
   xwayland.rs        Xwayland, X11 window manager, selection bridge, scaling
+  xwayland_blur.rs   _KDE_NET_WM_BLUR_BEHIND_REGION watcher
   backend/
     udev.rs            DRM/KMS + libseat + libinput (real sessions)
     winit.rs           nested in another session (development)
-    headless.rs        Pixman, no hardware (tests/CI)
+    headless.rs        GLES on an EGL device or Pixman, no display (tests/CI)
 ```
 
 `State` is what Wayland requests are dispatched to. It is split into
@@ -119,6 +123,48 @@ output keeps repainting while commit-timing deadlines are still pending.
 Without this, a Vulkan client (Mesa WSI uses both protocols) on an otherwise
 idle screen would stall after its first frame.
 
+## Background blur
+
+`blur.rs` blurs what lies behind translucent surfaces, the way macOS
+vibrancy does: dual Kawase blur (down- then up-sampling), a saturation
+boost, a little noise against banding. It runs *before* a frame is drawn:
+the elements below a blurred surface are rendered offscreen (through a
+damage tracker, so an unchanged background costs nothing), blurred with GL
+shaders, masked and turned into an ordinary texture element placed right
+under the surface. Doing it outside the frame keeps it independent of the
+renderer type, so it works the same through Smithay's multi-GPU renderer
+(udev), the nested GLES renderer and headless. Pixman has no shaders and
+draws no blur.
+
+The mask is the surface's own alpha: blur shows where the surface is
+translucent and stops where it is transparent, which gives exact rounded
+corners and keeps drop shadows (lower alpha) sharp. Clients ask for blur
+through `ext-background-effect-v1` or `org_kde_kwin_blur` (a region), X11
+clients through `_KDE_NET_WM_BLUR_BEHIND_REGION` (followed by a watcher
+thread with its own X connection, `xwayland_blur.rs`), and the shell and
+apps listed in `[blur]` get it by rule.
+
+## Server-side decorations
+
+`shell/decorations.rs` draws title bars for windows that negotiate
+server-side decorations (and for X11 windows unless `_MOTIF_WM_HINTS` opts
+out): the macOS traffic lights at the top right, in the order of
+`decorations.buttons`, the title centred, rounded top corners, and a soft
+shadow made of eight stretched pieces. Everything is rasterised on the CPU
+with tiny-skia and cosmic-text and cached until the title, size, scale,
+focus or hover state changes. A window's position in the space stays the
+position of its content; the title bar sits above it, which placement,
+maximize (content area = usable area minus the title bar) and the
+"reachable" check account for.
+
+Title bars and the invisible resize border around decorated windows are a
+pointer focus target of their own (`PointerFocusTarget::Decoration`), so
+Smithay delivers enter/motion/button/leave like for any surface: hovering
+the lights shows their glyphs, clicking them closes, minimizes or
+maximizes, dragging the bar moves the window (through the same grab as
+client-initiated moves), double-clicking it toggles maximize, and the
+border resizes.
+
 ## Shell
 
 `lindos-shell` (`shell/`, its own Cargo workspace because iced_layershell
@@ -146,4 +192,7 @@ needs a different winit pre-release than Smithay) is one iced daemon:
 * `tests/avalonia-smoke` — a real Avalonia 12.1 app on the native Wayland
   backend.
 * `LINDOS_HEADLESS_DUMP_DIR=dir` makes the headless backend write the latest
-  frame of each output as a PNG.
+  frame of each output as a PNG. The headless backend renders with OpenGL
+  ES when an EGL device is available (llvmpipe is enough), so blur is
+  exercised too; `LINDOS_HEADLESS_RENDERER=pixman` forces the software
+  fallback.

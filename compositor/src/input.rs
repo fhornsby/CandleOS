@@ -424,12 +424,47 @@ pub fn surface_under(
     if let Some(hit) = layer_under(Layer::Top) {
         return Some(hit);
     }
-    if let Some((window, render_loc)) = element
-        && let Some(hit) = window_under(window, render_loc)
-    {
-        return Some(hit);
+    if let Some((window, part)) = window_under_with_frame(lindos, pos) {
+        if part.is_some() {
+            let origin = shell::decorations::frame_geometry(lindos, &window)?.loc.to_f64();
+            return Some((
+                PointerFocusTarget::Decoration(shell::decorations::DecorationTarget(window)),
+                origin,
+            ));
+        }
+        let render_loc = lindos.space.element_location(&window)? - window.geometry().loc;
+        if let Some(hit) = window_under(&window, render_loc) {
+            return Some(hit);
+        }
     }
     layer_under(Layer::Bottom).or_else(|| layer_under(Layer::Background))
+}
+
+/// The topmost regular window under `pos`, counting its server-side
+/// decorations (title bar, resize border) as part of it. The second value
+/// says which decoration part was hit, `None` for the content.
+pub fn window_under_with_frame(
+    lindos: &Lindos,
+    pos: Point<f64, Logical>,
+) -> Option<(Window, Option<shell::decorations::Part>)> {
+    use smithay::desktop::space::{RenderZindex, SpaceElement};
+    for window in lindos.space.elements().rev() {
+        if SpaceElement::z_index(window) > RenderZindex::Top as u8 {
+            continue;
+        }
+        if let Some(part) = shell::decorations::hit_test(lindos, window, pos) {
+            return Some((window.clone(), Some(part)));
+        }
+        let Some(location) = lindos.space.element_location(window) else {
+            continue;
+        };
+        let render_loc = location - window.geometry().loc;
+        let local = pos - render_loc.to_f64();
+        if window.bbox().to_f64().contains(local) && window.is_in_input_region(&local) {
+            return Some((window.clone(), None));
+        }
+    }
+    None
 }
 
 /// Global location of a surface's origin, for windows, popups and layer
@@ -666,12 +701,7 @@ fn focus_under(lindos: &mut Lindos, location: Point<f64, Logical>) {
         return;
     }
 
-    if let Some((window, _)) = lindos.space.element_under(location) {
-        let window = window.clone();
-        // Override-redirect X11 windows never take focus.
-        if window.x11_surface().is_some_and(|x| x.is_override_redirect()) {
-            return;
-        }
+    if let Some((window, _)) = window_under_with_frame(lindos, location) {
         lindos.focus_window(&window);
         return;
     }

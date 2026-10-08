@@ -9,6 +9,7 @@
 #![allow(clippy::mutable_key_type)]
 
 mod backend;
+mod blur;
 mod config;
 mod cursor;
 mod handlers;
@@ -19,6 +20,7 @@ mod shell;
 mod state;
 mod utils;
 mod xwayland;
+mod xwayland_blur;
 
 use std::path::PathBuf;
 
@@ -122,6 +124,7 @@ fn main() -> anyhow::Result<()> {
     let kind = pick_backend(&cli);
     info!(backend = ?kind, version = env!("CARGO_PKG_VERSION"), "Starting Lindos compositor");
 
+    shell::decorations::preload_fonts();
     let mut event_loop: EventLoop<'static, State> =
         EventLoop::try_new().context("failed to create the event loop")?;
     let display: Display<State> = Display::new().context("failed to create the Wayland display")?;

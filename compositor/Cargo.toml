@@ -25,6 +25,10 @@ toml = "0.8"
 x11rb = { version = "0.13", default-features = false, features = ["composite"] }
 xcursor = "0.3.8"
 smithay-drm-extras.workspace = true
+cosmic-text = "0.15"
+tiny-skia = "0.11.4"
+wayland-protocols = { version = "0.32.13", features = ["server", "staging"] }
+wayland-protocols-plasma = { version = "0.3.12", features = ["server"] }
 
 [dependencies.smithay]
 workspace = true

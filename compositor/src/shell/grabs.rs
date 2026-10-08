@@ -277,6 +277,9 @@ fn grab_focus_matches(focus: &Option<(PointerFocusTarget, Point<f64, Logical>)>,
     let Some((target, _)) = focus else {
         return false;
     };
+    if let PointerFocusTarget::Decoration(decoration) = target {
+        return decoration.0 == *window;
+    }
     match (target, window.wl_surface()) {
         (_, Some(surface)) => target.same_client_as(&surface.id()),
         _ => matches!(target, PointerFocusTarget::X11Surface(x) if Some(x) == window.x11_surface()),
@@ -331,8 +334,14 @@ impl PointerGrab<State> for PointerMoveGrab {
             return;
         }
         let delta = event.location - self.start_data.location;
-        let location = (self.initial_location.to_f64() + delta).to_i32_round();
+        let mut location: Point<i32, Logical> = (self.initial_location.to_f64() + delta).to_i32_round();
         let lindos = &mut data.lindos;
+        // Keep the title bar reachable: never above the top of the layout.
+        if let Some(top) =
+            lindos.space.outputs().filter_map(|o| lindos.space.output_geometry(o)).map(|g| g.loc.y).min()
+        {
+            location.y = location.y.max(top + super::decorations::top_inset(lindos, &self.window));
+        }
         lindos.space.relocate_element(&self.window, location);
         if let Some(x11) = self.window.x11_surface() {
             let _ = x11.configure(Rectangle::new(location, self.window.geometry().size));

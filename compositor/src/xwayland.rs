@@ -60,6 +60,8 @@ pub struct XwaylandState {
     /// Command line session command waiting for Xwayland to be ready, so
     /// that it inherits DISPLAY.
     pending_command: Option<Vec<String>>,
+    /// Follows `_KDE_NET_WM_BLUR_BEHIND_REGION` on X11 windows.
+    blur_watcher: Option<crate::xwayland_blur::BlurWatcher>,
 }
 
 impl XwaylandState {
@@ -137,6 +139,8 @@ pub fn start(state: &mut State) {
                     }
                     lindos.xwayland.xwm = Some(wm);
                     lindos.xwayland.display = Some(display_number);
+                    lindos.xwayland.blur_watcher =
+                        crate::xwayland_blur::BlurWatcher::start(display_number, &lindos.loop_handle);
                     lindos.xwayland.scale_applied = false;
                     info!(display = format!(":{display_number}"), "Xwayland ready");
                     update_scale(lindos);
@@ -350,6 +354,9 @@ impl XwmHandler for State {
         }
         let wants_fullscreen = window.is_fullscreen();
         let wants_maximized = window.is_maximized();
+        if let Some(watcher) = &self.lindos.xwayland.blur_watcher {
+            watcher.watch(window.window_id());
+        }
         let window = Window::new_x11_window(window);
         window_state(&window);
         shell::map_x11_window(&mut self.lindos, window.clone());

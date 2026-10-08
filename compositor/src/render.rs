@@ -11,27 +11,135 @@
 //! 6. regular windows, topmost first
 //! 7. bottom and background layer surfaces (wallpaper)
 
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    ops::Range,
+};
+
 use smithay::{
     backend::renderer::{
-        Color32F, ImportAll, ImportMem, Renderer, Texture,
+        Bind, Color32F, ImportAll, ImportMem, Renderer, RendererSuper, Texture,
+        damage::OutputDamageTracker,
         element::{
-            AsRenderElements, Kind,
+            AsRenderElements, Kind, RenderElement,
             memory::MemoryRenderBufferRenderElement,
             solid::SolidColorRenderElement,
             surface::{WaylandSurfaceRenderElement, render_elements_from_surface_tree},
         },
+        gles::{GlesRenderer, GlesTexture},
+        pixman::PixmanRenderer,
     },
     desktop::{
-        Window, layer_map_for_output,
+        LayerSurface, Window, layer_map_for_output,
         space::{RenderZindex, SpaceElement},
     },
     output::Output,
+    reexports::wayland_server::{Resource, protocol::wl_surface::WlSurface},
     render_elements,
-    utils::{Logical, Physical, Point, Scale},
-    wayland::shell::wlr_layer::Layer,
+    utils::{Buffer as BufferCoords, Logical, Physical, Point, Rectangle, Scale, Size},
+    wayland::{seat::WaylandFocus, shell::wlr_layer::Layer},
 };
 
-use crate::{cursor::RenderCursor, shell, state::Lindos};
+use crate::{
+    blur::{BlurElement, BlurMask, BlurRequest},
+    cursor::RenderCursor,
+    protocols::blur::BlurRegion,
+    shell::{self, WindowExt},
+    state::Lindos,
+};
+
+/// What the render code needs from a renderer beyond Smithay's traits:
+/// OpenGL ES access for effects. Pixman has none and draws no blur.
+pub trait LindosRenderer: Renderer + ImportAll + ImportMem + Sized {
+    /// Whether blur can be rendered right now.
+    fn supports_blur(&self) -> bool;
+    /// The OpenGL ES renderer that runs effect shaders.
+    fn gles(&mut self) -> Option<&mut GlesRenderer>;
+    fn create_gles_texture(&mut self, size: Size<i32, BufferCoords>) -> anyhow::Result<GlesTexture>;
+    /// Render `elements` into `target` through `tracker`; returns whether
+    /// anything changed.
+    fn render_offscreen<E: RenderElement<Self>>(
+        &mut self,
+        target: &mut GlesTexture,
+        tracker: &mut OutputDamageTracker,
+        age: usize,
+        elements: &[E],
+        clear: Color32F,
+    ) -> anyhow::Result<bool>;
+    /// Use a texture rendered by [`Self::gles`] in this renderer's elements.
+    fn import_gles_texture(&mut self, texture: GlesTexture) -> Option<<Self as RendererSuper>::TextureId>;
+}
+
+/// Shared implementation of [`LindosRenderer::render_offscreen`].
+pub fn render_offscreen_with<R, E>(
+    renderer: &mut R,
+    target: &mut GlesTexture,
+    tracker: &mut OutputDamageTracker,
+    age: usize,
+    elements: &[E],
+    clear: Color32F,
+) -> anyhow::Result<bool>
+where
+    R: Renderer + Bind<GlesTexture>,
+    R::TextureId: Texture,
+    E: RenderElement<R>,
+{
+    let mut framebuffer = renderer.bind(target).map_err(|e| anyhow::anyhow!("binding blur target: {e}"))?;
+    let result = tracker
+        .render_output(renderer, &mut framebuffer, age, elements, clear)
+        .map_err(|e| anyhow::anyhow!("rendering blur source: {e:?}"))?;
+    Ok(result.damage.is_some())
+}
+
+impl LindosRenderer for GlesRenderer {
+    fn supports_blur(&self) -> bool {
+        true
+    }
+    fn gles(&mut self) -> Option<&mut GlesRenderer> {
+        Some(self)
+    }
+    fn create_gles_texture(&mut self, size: Size<i32, BufferCoords>) -> anyhow::Result<GlesTexture> {
+        crate::blur::create_texture(self, size)
+    }
+    fn render_offscreen<E: RenderElement<Self>>(
+        &mut self,
+        target: &mut GlesTexture,
+        tracker: &mut OutputDamageTracker,
+        age: usize,
+        elements: &[E],
+        clear: Color32F,
+    ) -> anyhow::Result<bool> {
+        render_offscreen_with(self, target, tracker, age, elements, clear)
+    }
+    fn import_gles_texture(&mut self, texture: GlesTexture) -> Option<GlesTexture> {
+        Some(texture)
+    }
+}
+
+impl LindosRenderer for PixmanRenderer {
+    fn supports_blur(&self) -> bool {
+        false
+    }
+    fn gles(&mut self) -> Option<&mut GlesRenderer> {
+        None
+    }
+    fn create_gles_texture(&mut self, _size: Size<i32, BufferCoords>) -> anyhow::Result<GlesTexture> {
+        anyhow::bail!("Pixman has no OpenGL ES")
+    }
+    fn render_offscreen<E: RenderElement<Self>>(
+        &mut self,
+        _target: &mut GlesTexture,
+        _tracker: &mut OutputDamageTracker,
+        _age: usize,
+        _elements: &[E],
+        _clear: Color32F,
+    ) -> anyhow::Result<bool> {
+        anyhow::bail!("Pixman has no OpenGL ES")
+    }
+    fn import_gles_texture(&mut self, _texture: GlesTexture) -> Option<<Self as RendererSuper>::TextureId> {
+        None
+    }
+}
 
 /// Background colour where no wallpaper covers the output.
 pub const CLEAR_COLOR: Color32F = Color32F::new(0.11, 0.12, 0.14, 1.0);
@@ -42,6 +150,7 @@ render_elements! {
     Surface = WaylandSurfaceRenderElement<R>,
     Memory = MemoryRenderBufferRenderElement<R>,
     Solid = SolidColorRenderElement,
+    Blur = BlurElement<<R as RendererSuper>::TextureId>,
 }
 
 impl<R: Renderer> std::fmt::Debug for OutputRenderElement<R> {
@@ -50,9 +159,19 @@ impl<R: Renderer> std::fmt::Debug for OutputRenderElement<R> {
             Self::Surface(e) => f.debug_tuple("Surface").field(e).finish(),
             Self::Memory(e) => f.debug_tuple("Memory").field(e).finish(),
             Self::Solid(e) => f.debug_tuple("Solid").field(e).finish(),
+            Self::Blur(_) => f.write_str("Blur"),
             Self::_GenericCatcher(_) => f.write_str("_GenericCatcher"),
         }
     }
+}
+
+/// A blur waiting to be computed once everything below it is known.
+struct PendingBlur {
+    /// Index in the element list right below the surface's elements.
+    insert_at: usize,
+    /// The surface's own elements (the mask).
+    surface: Range<usize>,
+    request: BlurRequest,
 }
 
 /// Build the element list for `output`.
@@ -67,7 +186,7 @@ pub fn output_elements<R>(
     include_cursor: bool,
 ) -> Vec<OutputRenderElement<R>>
 where
-    R: Renderer + ImportAll + ImportMem,
+    R: LindosRenderer,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut elements = Vec::new();
@@ -111,73 +230,235 @@ where
         return elements;
     }
 
-    let map = layer_map_for_output(output);
-    let layer_elements = |renderer: &mut R, layer: Layer, out: &mut Vec<OutputRenderElement<R>>| {
-        for surface in map.layers_on(layer).rev() {
-            let Some(geo) = map.layer_geometry(surface) else {
-                continue;
+    let mut blurs: Vec<PendingBlur> = Vec::new();
+    {
+        let map = layer_map_for_output(output);
+        let layer_elements = |renderer: &mut R,
+                              layer: Layer,
+                              out: &mut Vec<OutputRenderElement<R>>,
+                              blurs: &mut Vec<PendingBlur>| {
+            for surface in map.layers_on(layer).rev() {
+                let Some(geo) = map.layer_geometry(surface) else {
+                    continue;
+                };
+                let start = out.len();
+                out.extend(
+                    AsRenderElements::<R>::render_elements::<WaylandSurfaceRenderElement<R>>(
+                        surface,
+                        renderer,
+                        geo.loc.to_physical_precise_round(scale),
+                        scale,
+                        1.0,
+                    )
+                    .into_iter()
+                    .map(OutputRenderElement::Surface),
+                );
+                if let Some(request) = layer_blur(lindos, surface, geo, scale) {
+                    blurs.push(PendingBlur { insert_at: out.len(), surface: start..out.len(), request });
+                }
+            }
+        };
+
+        let window_elements = |renderer: &mut R,
+                               window: &Window,
+                               out: &mut Vec<OutputRenderElement<R>>,
+                               blurs: &mut Vec<PendingBlur>| {
+            let Some(location) = lindos.space.element_location(window) else {
+                return;
             };
+            let render_loc: Point<i32, Logical> = location - window.geometry().loc - output_geo.loc;
+            let start = out.len();
             out.extend(
                 AsRenderElements::<R>::render_elements::<WaylandSurfaceRenderElement<R>>(
-                    surface,
+                    window,
                     renderer,
-                    geo.loc.to_physical_precise_round(scale),
+                    render_loc.to_physical_precise_round(scale),
                     scale,
                     1.0,
                 )
                 .into_iter()
                 .map(OutputRenderElement::Surface),
             );
-        }
-    };
-
-    let window_elements = |renderer: &mut R, window: &Window, out: &mut Vec<OutputRenderElement<R>>| {
-        let Some(location) = lindos.space.element_location(window) else {
-            return;
-        };
-        let render_loc: Point<i32, Logical> = location - window.geometry().loc - output_geo.loc;
-        out.extend(
-            AsRenderElements::<R>::render_elements::<WaylandSurfaceRenderElement<R>>(
-                window,
+            let surface = start..out.len();
+            // Front to back: window, title bar, blur, shadow.
+            let decorations = shell::decorations::elements(
+                lindos,
                 renderer,
-                render_loc.to_physical_precise_round(scale),
+                window,
+                location - output_geo.loc,
                 scale,
-                1.0,
-            )
-            .into_iter()
-            .map(OutputRenderElement::Surface),
-        );
-    };
+                &window.title(),
+                window.is_activated(),
+            );
+            let mut shadow = Vec::new();
+            if let Some(decorations) = decorations {
+                out.extend(decorations.titlebar.into_iter().map(OutputRenderElement::Memory));
+                shadow = decorations.shadow;
+            }
+            if let Some(request) = window_blur(lindos, window, render_loc, scale) {
+                blurs.push(PendingBlur { insert_at: out.len(), surface, request });
+            }
+            out.extend(shadow.into_iter().map(OutputRenderElement::Memory));
+        };
 
-    // Windows on this output, topmost first.
-    let windows: Vec<Window> = lindos.space.elements_for_output(output).rev().cloned().collect();
-    let (above_layers, normal): (Vec<Window>, Vec<Window>) =
-        windows.into_iter().partition(|w| SpaceElement::z_index(w) > RenderZindex::Top as u8);
+        // Windows on this output, topmost first.
+        let windows: Vec<Window> = lindos.space.elements_for_output(output).rev().cloned().collect();
+        let (above_layers, normal): (Vec<Window>, Vec<Window>) =
+            windows.into_iter().partition(|w| SpaceElement::z_index(w) > RenderZindex::Top as u8);
 
-    layer_elements(renderer, Layer::Overlay, &mut elements);
-    for window in &above_layers {
-        window_elements(renderer, window, &mut elements);
-    }
-
-    let fullscreen = shell::fullscreen_window_on(lindos, output);
-    let mut normal = normal.into_iter();
-    if let Some(fullscreen) = &fullscreen {
-        // The topmost window covers the whole output: draw it above the
-        // panels and skip everything it hides.
-        if let Some(top) = normal.next() {
-            debug_assert!(&top == fullscreen);
-            window_elements(renderer, &top, &mut elements);
+        layer_elements(renderer, Layer::Overlay, &mut elements, &mut blurs);
+        for window in &above_layers {
+            window_elements(renderer, window, &mut elements, &mut blurs);
         }
-        return elements;
+
+        let fullscreen = shell::fullscreen_window_on(lindos, output);
+        let mut normal = normal.into_iter();
+        if let Some(fullscreen) = &fullscreen {
+            // The topmost window covers the whole output: draw it above the
+            // panels and skip everything it hides.
+            if let Some(top) = normal.next() {
+                debug_assert!(&top == fullscreen);
+                window_elements(renderer, &top, &mut elements, &mut blurs);
+            }
+        } else {
+            layer_elements(renderer, Layer::Top, &mut elements, &mut blurs);
+            for window in normal {
+                window_elements(renderer, &window, &mut elements, &mut blurs);
+            }
+            layer_elements(renderer, Layer::Bottom, &mut elements, &mut blurs);
+            layer_elements(renderer, Layer::Background, &mut elements, &mut blurs);
+        }
     }
 
-    layer_elements(renderer, Layer::Top, &mut elements);
-    for window in normal {
-        window_elements(renderer, &window, &mut elements);
-    }
-    layer_elements(renderer, Layer::Bottom, &mut elements);
-    layer_elements(renderer, Layer::Background, &mut elements);
+    apply_blurs(lindos, renderer, output, &mut elements, blurs);
     elements
+}
+
+/// Compute the pending blurs, bottom-most first so that blurs higher up see
+/// the ones below them, and insert them under their surfaces.
+fn apply_blurs<R>(
+    lindos: &mut Lindos,
+    renderer: &mut R,
+    output: &Output,
+    elements: &mut Vec<OutputRenderElement<R>>,
+    mut blurs: Vec<PendingBlur>,
+) where
+    R: LindosRenderer,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let Some(mode) = output.current_mode() else {
+        return;
+    };
+    let output_size = output.current_transform().transform_size(mode.size);
+    let scale = Scale::from(output.current_scale().fractional_scale());
+    let config = lindos.config.blur.clone();
+    let Some(state) = lindos.output_state.get_mut(output) else {
+        return;
+    };
+    state.blur.begin_frame();
+    blurs.sort_by_key(|b| std::cmp::Reverse(b.insert_at));
+    for blur in blurs {
+        let (above, below) = elements.split_at(blur.insert_at);
+        let element = crate::blur::blur_element(
+            renderer,
+            &mut state.blur,
+            &config,
+            &blur.request,
+            below,
+            &above[blur.surface.clone()],
+            output_size,
+            scale,
+        );
+        if let Some(element) = element {
+            elements.insert(blur.insert_at, element);
+        }
+    }
+    state.blur.end_frame();
+}
+
+fn surface_key(surface: &WlSurface) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    surface.id().hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Blur for a surface drawn with its origin at `origin` (output-local,
+/// logical) and bounding box `bbox` (relative to the origin): the region it
+/// asked for through a protocol, else policy blur with the alpha threshold
+/// in `policy`, if set.
+fn surface_blur(
+    lindos: &Lindos,
+    surface: &WlSurface,
+    region: Option<BlurRegion>,
+    origin: Point<i32, Logical>,
+    bbox: Rectangle<i32, Logical>,
+    scale: Scale<f64>,
+    policy: Option<f32>,
+) -> Option<BlurRequest> {
+    let config = &lindos.config.blur;
+    if !config.enable {
+        return None;
+    }
+    let to_output = |r: Rectangle<i32, Logical>| -> Rectangle<i32, Physical> {
+        Rectangle::new(origin + r.loc, r.size).to_physical_precise_round(scale)
+    };
+    let area = to_output(bbox);
+    let (area, mask) = match region {
+        Some(BlurRegion::Whole) => (area, BlurMask { alpha_low: 0.0, alpha_high: 0.004, rects: Vec::new() }),
+        Some(BlurRegion::Rects(rects)) => {
+            let rects: Vec<_> =
+                rects.into_iter().filter_map(|r| r.intersection(bbox)).map(to_output).collect();
+            let bounds = rects.iter().copied().reduce(|a, b| a.merge(b))?;
+            (bounds, BlurMask { alpha_low: 0.0, alpha_high: 0.004, rects })
+        }
+        None => {
+            let t = policy?;
+            (
+                area,
+                BlurMask { alpha_low: (t - 0.1).max(0.0), alpha_high: (t + 0.1).min(1.0), rects: Vec::new() },
+            )
+        }
+    };
+    Some(BlurRequest { key: surface_key(surface), area, mask })
+}
+
+fn layer_blur(
+    lindos: &Lindos,
+    layer: &LayerSurface,
+    geo: Rectangle<i32, Logical>,
+    scale: Scale<f64>,
+) -> Option<BlurRequest> {
+    let surface = layer.wl_surface();
+    let config = &lindos.config.blur;
+    let policy = config
+        .layer_namespaces
+        .iter()
+        .any(|n| n == layer.namespace())
+        .then_some(config.layer_alpha_threshold);
+    let bbox = Rectangle::from_size(geo.size);
+    surface_blur(lindos, surface, crate::protocols::blur::current(surface), geo.loc, bbox, scale, policy)
+}
+
+fn window_blur(
+    lindos: &Lindos,
+    window: &Window,
+    origin: Point<i32, Logical>,
+    scale: Scale<f64>,
+) -> Option<BlurRequest> {
+    let surface = window.wl_surface()?;
+    let app_id = window.app_id();
+    let config = &lindos.config.blur;
+    let policy = (!app_id.is_empty() && config.app_ids.iter().any(|a| a.eq_ignore_ascii_case(&app_id)))
+        .then_some(config.window_alpha_threshold);
+    let region = crate::protocols::blur::current(&surface).or_else(|| shell::x11_blur_region(window));
+    // The surface itself, without popups or subsurfaces sticking out.
+    let size = smithay::wayland::compositor::with_states(&surface, |states| {
+        states
+            .data_map
+            .get::<smithay::backend::renderer::utils::RendererSurfaceStateUserData>()
+            .and_then(|d| d.lock().unwrap().surface_size())
+    })?;
+    surface_blur(lindos, &surface, region, origin, Rectangle::from_size(size), scale, policy)
 }
 
 fn cursor_elements<R>(lindos: &Lindos, renderer: &mut R, output: &Output) -> Vec<OutputRenderElement<R>>

@@ -43,10 +43,23 @@ Lindos advertises all of them at or above the version Avalonia asks for.
 
 Behaviour Avalonia relies on, all covered by `lindos-protocol-check`:
 
-* **Decorations:** Avalonia requests server-side decorations. Lindos always
-  answers `client_side`, and Avalonia draws its own title bar and borders
-  (its "managed" decorations). Lindos never draws server-side decorations;
-  this keeps window chrome consistent with the Avalonia theme of the distro.
+* **Decorations:** clients get the mode they ask for. Avalonia asks for
+  `server_side` unless the app sets `SystemDecorations` to anything but
+  `Full` (then it draws its own chrome), so a plain Avalonia window gets the
+  Lindos title bar: traffic lights at the top right, drawn by the
+  compositor. Apps with custom chrome (like Lindos Settings, which draws its
+  own traffic lights in its toolbar) should set
+  `SystemDecorations="None"` (or `BorderOnly`) to keep client-side
+  decorations. Note that while server-side decorated, Avalonia ignores
+  `ExtendClientAreaToDecorationsHint`.
+* **Transparency and blur:** Avalonia windows can be translucent on both
+  backends. Avalonia's Wayland backend has no blur API (it ignores
+  `TransparencyLevelHint = Blur`) and never sets an `app_id`; its X11
+  backend only asks for blur when the window manager is KWin. Lindos
+  therefore blurs Avalonia apps by rule: list them in `blur.app-ids` in
+  `compositor.toml`. Windows without an `app_id` get one derived from their
+  process (`dotnet App.dll` gives `App`), which the rule and the taskbar
+  use.
 * **Scale:** `wp_fractional_scale_v1.preferred_scale` and (for
   `wl_compositor` v6) `wl_surface.preferred_buffer_scale` are sent *before*
   the first buffer, so the first frame is rendered at the right size.
@@ -88,7 +101,9 @@ environments so the portal can connect.
 | `wl_data_device_manager` | 3 | bridged to X11 `CLIPBOARD` and XDND |
 | `zwp_primary_selection_device_manager_v1` | 1 | bridged to X11 `PRIMARY` |
 | `xdg_wm_base` | 7 | |
-| `zxdg_decoration_manager_v1` | 1 | always client-side |
+| `zxdg_decoration_manager_v1` | 1 | the requested mode; `decorations.default` when unset |
+| `ext_background_effect_manager_v1` | 1 | background blur (standard) |
+| `org_kde_kwin_blur_manager` | 1 | background blur (KDE/Qt apps) |
 | `xdg_wm_dialog_v1` | 1 | modal dialogs |
 | `xdg_activation_v1` | 1 | tokens only activate when created from recent input on a focused surface |
 | `zxdg_exporter_v2`, `zxdg_importer_v2` | 1 | |
@@ -162,12 +177,8 @@ These are known gaps, not oversights; each needs its own design work.
 * **DPMS** (`wlr-output-power-management-unstable-v1`) for blanking screens
   when idle.
 * **Workspaces** (`ext-workspace-v1`): Lindos currently has a single space.
-* **Server-side decorations**: by design Wayland clients draw their own
-  (see above). The catch is **X11 windows**, which expect the window
-  manager to draw their frame: under Xwayland they currently have no title
-  bar, including Avalonia apps on the default X11 backend. Distro apps
-  should call `UseWayland()`; third-party X11 apps need compositor-drawn
-  frames, which are the main open item for X11 support.
+* **Touch on server-side decorations**: title bars react to the pointer
+  only; touch and tablet input on them is ignored for now.
 * **Socket survival across compositor crashes**: Avalonia can reconnect, but
   the Wayland socket is owned by the compositor process. A small supervisor
   that owns the listening socket and hands it to a restarted compositor

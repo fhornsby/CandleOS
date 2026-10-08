@@ -166,6 +166,8 @@ pub struct OutputState {
     pub lock_surface: Option<LockSurface>,
     /// dmabuf feedback for surfaces on this output (render vs scan-out tranches).
     pub dmabuf_feedback: Option<SurfaceDmabufFeedback>,
+    /// Cached blur results for surfaces on this output.
+    pub blur: crate::blur::BlurCaches,
     /// Opaque backdrop drawn behind the lock surface (or alone, if the lock
     /// client has not provided a surface for this output yet).
     pub lock_backdrop: SolidColorBuffer,
@@ -276,6 +278,7 @@ pub struct Lindos {
     pub idle_notifier_state: IdleNotifierState<State>,
     pub foreign_toplevel_list_state: ForeignToplevelListState,
     pub foreign_toplevel_manager_state: ForeignToplevelManagerState,
+    pub _blur_protocol_state: crate::protocols::blur::BlurProtocolState,
     pub xwayland_shell_state: XWaylandShellState,
 
     #[allow(dead_code)]
@@ -393,6 +396,7 @@ impl Lindos {
         let viewporter_state = ViewporterState::new::<State>(&dh);
         let foreign_toplevel_list_state =
             ForeignToplevelListState::new_with_filter::<State>(&dh, is_privileged_client);
+        let blur_protocol_state = crate::protocols::blur::BlurProtocolState::new::<State>(&dh);
         let foreign_toplevel_manager_state =
             ForeignToplevelManagerState::new::<State, _>(&dh, is_privileged_client);
         let xwayland_shell_state = XWaylandShellState::new::<State>(&dh);
@@ -485,6 +489,7 @@ impl Lindos {
             idle_notifier_state,
             foreign_toplevel_list_state,
             foreign_toplevel_manager_state,
+            _blur_protocol_state: blur_protocol_state,
             xwayland_shell_state,
 
             globals: PassiveGlobals {
@@ -573,6 +578,7 @@ impl Lindos {
                 lock_render_state: LockRenderState::Unlocked,
                 lock_surface: None,
                 dmabuf_feedback: None,
+                blur: Default::default(),
                 lock_backdrop: SolidColorBuffer::default(),
             },
         );
