@@ -254,6 +254,7 @@ struct TitlebarKey {
     pressed: Option<TitlebarButton>,
     rounded: bool,
     buttons: Vec<TitlebarButton>,
+    dark: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -310,6 +311,7 @@ where
             pressed: state.decoration.pressed,
             rounded: !maximized,
             buttons: lindos.config.decorations.buttons.clone(),
+            dark: lindos.dark,
         }
     };
 
@@ -402,6 +404,35 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgba8(r, g, b, 255)
 }
 
+/// Title bar colours for light or dark mode.
+struct TitlebarColors {
+    /// Background when active, when not.
+    background: (Color, Color),
+    hairline: Color,
+    /// Fill and rim of the buttons in a window that is not active.
+    idle_button: (Color, Color),
+    /// Title when active, when not.
+    title: (Color, Color),
+}
+
+fn titlebar_colors(dark: bool) -> TitlebarColors {
+    if dark {
+        TitlebarColors {
+            background: (rgb(0x30, 0x30, 0x33), rgb(0x26, 0x26, 0x29)),
+            hairline: Color::from_rgba8(0, 0, 0, 0x66),
+            idle_button: (rgb(0x4a, 0x4a, 0x4e), rgb(0x3e, 0x3e, 0x42)),
+            title: (rgb(0xe5, 0xe5, 0xea), rgb(0x8e, 0x8e, 0x93)),
+        }
+    } else {
+        TitlebarColors {
+            background: (rgb(0xf6, 0xf6, 0xf8), rgb(0xee, 0xee, 0xf1)),
+            hairline: Color::from_rgba8(0, 0, 0, 26),
+            idle_button: (rgb(0xd5, 0xd5, 0xd8), rgb(0xc4, 0xc4, 0xc8)),
+            title: (rgb(0x3a, 0x3a, 0x3c), rgb(0xa1, 0xa1, 0xa6)),
+        }
+    }
+}
+
 fn button_colors(button: TitlebarButton) -> (Color, Color, Color) {
     // (fill, rim, glyph) as on macOS.
     match button {
@@ -419,8 +450,9 @@ fn draw_titlebar(lindos: &Lindos, key: &TitlebarKey, scale: f32) -> Pixmap {
     let lh = h as f32 / scale;
 
     // Background with rounded top corners and a hairline at the bottom.
+    let colors = titlebar_colors(key.dark);
     let radius = if key.rounded { CORNER_RADIUS } else { 0.0 };
-    let background = if key.active { rgb(0xf6, 0xf6, 0xf8) } else { rgb(0xee, 0xee, 0xf1) };
+    let background = if key.active { colors.background.0 } else { colors.background.1 };
     if let Some(path) = top_rounded_rect(0.0, 0.0, lw, lh, radius) {
         let mut paint = Paint::default();
         paint.set_color(background);
@@ -429,7 +461,7 @@ fn draw_titlebar(lindos: &Lindos, key: &TitlebarKey, scale: f32) -> Pixmap {
     }
     {
         let mut paint = Paint::default();
-        paint.set_color(Color::from_rgba8(0, 0, 0, 26));
+        paint.set_color(colors.hairline);
         let hairline = 1.0 / scale;
         if let Some(rect) = Rect::from_xywh(0.0, lh - hairline, lw, hairline) {
             pixmap.fill_rect(rect, &paint, s, None);
@@ -443,7 +475,7 @@ fn draw_titlebar(lindos: &Lindos, key: &TitlebarKey, scale: f32) -> Pixmap {
         let (mut fill, rim) = if key.active || key.hover {
             (fill, rim)
         } else {
-            (rgb(0xd5, 0xd5, 0xd8), rgb(0xc4, 0xc4, 0xc8))
+            colors.idle_button
         };
         if key.pressed == Some(*button) {
             fill = Color::from_rgba(fill.red() * 0.82, fill.green() * 0.82, fill.blue() * 0.82, 1.0)
@@ -496,7 +528,7 @@ fn draw_titlebar(lindos: &Lindos, key: &TitlebarKey, scale: f32) -> Pixmap {
     let reserved = centers.first().map(|(_, c)| lw - c.x as f32 + BUTTON_DIAMETER).unwrap_or(BUTTON_MARGIN);
     let max_width = (lw - 2.0 * reserved).max(0.0);
     if max_width > 20.0 && !key.title.is_empty() {
-        let color = if key.active { rgb(0x3a, 0x3a, 0x3c) } else { rgb(0xa1, 0xa1, 0xa6) };
+        let color = if key.active { colors.title.0 } else { colors.title.1 };
         draw_text(&mut pixmap, &key.title, max_width, lw, lh, scale, color);
     }
     pixmap

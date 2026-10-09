@@ -244,18 +244,26 @@ fn set_xft_dpi(display: u32, dpi: i32) {
 /// user services and D-Bus activated programs, most importantly
 /// xdg-desktop-portal, which Avalonia uses for file dialogs and settings.
 pub fn export_session_environment(lindos: &mut Lindos, with_display: bool) {
+    for command in session_environment_commands(lindos, with_display) {
+        lindos.spawn(&command);
+    }
+}
+
+/// The commands that do the export, to run with `lindos.spawn_env`; none
+/// when it is skipped.
+pub fn session_environment_commands(lindos: &mut Lindos, with_display: bool) -> Vec<Vec<String>> {
     if lindos.xwayland.display.is_none() && with_display {
-        return;
+        return Vec::new();
     }
     if with_display && let Some(display) = lindos.xwayland.display {
         lindos.spawn_env.vars.insert("DISPLAY".into(), format!(":{display}").into());
     }
     if std::env::var_os("LINDOS_NO_SESSION_ENV").is_some() {
-        return;
+        return Vec::new();
     }
     // Only meaningful for real sessions; nested/headless runs skip this.
     if !lindos.export_session_env {
-        return;
+        return Vec::new();
     }
     let mut vars = vec!["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"];
     if with_display {
@@ -265,8 +273,7 @@ pub fn export_session_environment(lindos: &mut Lindos, with_display: bool) {
     systemctl.extend(vars.iter().map(|v| v.to_string()));
     let mut dbus = vec!["dbus-update-activation-environment".to_owned()];
     dbus.extend(vars.iter().map(|v| v.to_string()));
-    lindos.spawn(&systemctl);
-    lindos.spawn(&dbus);
+    vec![systemctl, dbus]
 }
 
 /// Run the command given on the command line once Xwayland is up (if it

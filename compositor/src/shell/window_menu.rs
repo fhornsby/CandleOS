@@ -78,6 +78,7 @@ pub struct WindowMenu {
 #[derive(Debug, Clone, PartialEq)]
 struct CacheKey {
     hover: Option<usize>,
+    dark: bool,
     scale_milli: i32,
     items: Vec<Item>,
 }
@@ -283,11 +284,12 @@ where
     let physical = local.to_physical_precise_round(scale);
     let key = CacheKey {
         hover: menu.hover,
+        dark: lindos.dark,
         scale_milli: (scale.x * 1000.0).round() as i32,
         items: menu.items.clone(),
     };
     if menu.cache.as_ref().is_none_or(|(k, _)| *k != key) {
-        let pixmap = draw(&menu.items, menu.hover, physical.size, scale.x as f32);
+        let pixmap = draw(&menu.items, menu.hover, key.dark, physical.size, scale.x as f32);
         let buffer = MemoryRenderBuffer::from_slice(
             pixmap.data(),
             Fourcc::Abgr8888,
@@ -314,6 +316,7 @@ where
 fn draw(
     items: &[Item],
     hover: Option<usize>,
+    dark: bool,
     size: Size<i32, smithay::utils::Physical>,
     scale: f32,
 ) -> Pixmap {
@@ -323,16 +326,24 @@ fn draw(
     // Translucent like the shell panels; the compositor blurs behind it.
     if let Some(path) = rounded_rect(0.5, 0.5, w - 1.0, h - 1.0, RADIUS) {
         let mut paint = Paint { anti_alias: true, ..Paint::default() };
-        paint.set_color(Color::from_rgba8(0xfb, 0xfb, 0xfd, 0xe0));
+        paint.set_color(if dark {
+            Color::from_rgba8(0x2a, 0x2a, 0x2d, 0xe6)
+        } else {
+            Color::from_rgba8(0xfb, 0xfb, 0xfd, 0xe0)
+        });
         pixmap.fill_path(&path, &paint, FillRule::Winding, s, None);
-        paint.set_color(Color::from_rgba8(0, 0, 0, 0x26));
+        paint.set_color(if dark { Color::from_rgba8(0xff, 0xff, 0xff, 0x26) } else { Color::from_rgba8(0, 0, 0, 0x26) });
         pixmap.stroke_path(&path, &paint, &Stroke { width: 1.0 / scale, ..Stroke::default() }, s, None);
     }
     let tops = item_tops(items);
     for (i, (item, top)) in items.iter().zip(&tops).enumerate() {
         if item.separator_before {
             let mut paint = Paint::default();
-            paint.set_color(Color::from_rgba8(0, 0, 0, 0x1a));
+            paint.set_color(if dark {
+                Color::from_rgba8(0xff, 0xff, 0xff, 0x1a)
+            } else {
+                Color::from_rgba8(0, 0, 0, 0x1a)
+            });
             let y = top - SEPARATOR_HEIGHT / 2.0;
             if let Some(rect) = Rect::from_xywh(PADDING + 8.0, y, w - 2.0 * (PADDING + 8.0), 1.0 / scale) {
                 pixmap.fill_rect(rect, &paint, s, None);
@@ -341,10 +352,18 @@ fn draw(
         let hovered = hover == Some(i);
         if hovered && let Some(path) = rounded_rect(PADDING, *top, w - 2.0 * PADDING, ITEM_HEIGHT, 6.0) {
             let mut paint = Paint { anti_alias: true, ..Paint::default() };
-            paint.set_color(Color::from_rgba8(0x00, 0x7a, 0xff, 0xff));
+            paint.set_color(if dark {
+                Color::from_rgba8(0x0a, 0x84, 0xff, 0xff)
+            } else {
+                Color::from_rgba8(0x00, 0x7a, 0xff, 0xff)
+            });
             pixmap.fill_path(&path, &paint, FillRule::Winding, s, None);
         }
-        let color = if hovered { Color::WHITE } else { Color::from_rgba8(0x1d, 0x1d, 0x1f, 0xff) };
+        let color = match (hovered, dark) {
+            (true, _) => Color::WHITE,
+            (false, true) => Color::from_rgba8(0xf5, 0xf5, 0xf7, 0xff),
+            (false, false) => Color::from_rgba8(0x1d, 0x1d, 0x1f, 0xff),
+        };
         let center_y = top + ITEM_HEIGHT / 2.0;
         if item.checked == Some(true) {
             let mut pb = PathBuilder::new();

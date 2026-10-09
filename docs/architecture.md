@@ -12,6 +12,7 @@ compositor/src/
   state.rs           State = Backend + Lindos; globals, outputs, redraw
                      state machine, focus policy, session lock state
   config.rs          compositor.toml
+  appearance.rs      light or dark, from the settings portal
   handlers/          Smithay handler traits, one file per area
     compositor.rs      wl_compositor commits, dmabuf, explicit sync
     xdg_shell.rs       xdg-shell, decoration, dialog, activation, foreign
@@ -167,7 +168,10 @@ out): the macOS traffic lights at the top right, in the order of
 `decorations.buttons`, the title centred, rounded top corners, and a soft
 shadow made of eight stretched pieces. Everything is rasterised on the CPU
 with tiny-skia and cosmic-text and cached until the title, size, scale,
-focus or hover state changes. A window's position in the space stays the
+focus, hover state or colour scheme changes. Title bars and the window menu
+are light or dark with the desktop: `appearance.rs` reads `color-scheme`
+from the settings portal (where GTK, Qt and Avalonia apps read it) and
+follows its `SettingChanged` signal on a thread of its own. A window's position in the space stays the
 position of its content; the title bar sits above it, which placement,
 maximize (content area = usable area minus the title bar) and the
 "reachable" check account for.

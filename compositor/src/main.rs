@@ -8,6 +8,7 @@
 // interior mutability clippy sees is the object's user data.
 #![allow(clippy::mutable_key_type)]
 
+mod appearance;
 mod backend;
 mod blur;
 mod config;

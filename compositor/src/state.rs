@@ -324,6 +324,8 @@ pub struct Lindos {
     pub pending_unblock: Vec<Client>,
     /// The "translucency" desktop setting; blur only runs while it is on.
     pub translucency: bool,
+    /// Dark title bars and menus, following the desktop colour scheme.
+    pub dark: bool,
     /// Hands finished screenshots back for the clipboard.
     pub screenshot_clipboard: smithay::reexports::calloop::channel::Sender<Arc<Vec<u8>>>,
 }
@@ -554,6 +556,7 @@ impl Lindos {
             pending_unblock: Vec::new(),
             screenshot_clipboard,
             translucency: crate::desktop_settings::translucency(),
+            dark: false,
         })
     }
 
@@ -1245,7 +1248,10 @@ impl State {
     /// Called once the backend created its outputs.
     pub fn post_backend_init(&mut self, cli: &Cli) {
         let lindos = &mut self.lindos;
-        crate::xwayland::export_session_environment(lindos, false);
+        // The colour scheme comes from the portal, which must not start
+        // before it can see the display: the watcher exports first.
+        let export = crate::xwayland::session_environment_commands(lindos, false);
+        crate::appearance::watch(&lindos.loop_handle, export, lindos.spawn_env.clone());
         if lindos.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);
         }
