@@ -195,7 +195,12 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
 
 /// A key press or release, through the compositor's key bindings and on to
 /// the focused client.
-fn handle_key(state: &mut State, keycode: Keycode, key_state: KeyState, time: smithay::backend::input::InputTime) {
+fn handle_key(
+    state: &mut State,
+    keycode: Keycode,
+    key_state: KeyState,
+    time: smithay::backend::input::InputTime,
+) {
     let serial = SERIAL_COUNTER.next_serial();
     let keyboard = state.lindos.keyboard.clone();
 

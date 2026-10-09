@@ -1096,8 +1096,11 @@ impl Lindos {
         // Windows not on any output (minimized/unmapped) get slow callbacks
         // from whichever output renders first.
         if self.space.outputs().next() == Some(output) {
-            for window in
-                self.minimized_windows.iter().chain(self.unmapped_windows.iter()).chain(self.hidden_windows.iter())
+            for window in self
+                .minimized_windows
+                .iter()
+                .chain(self.unmapped_windows.iter())
+                .chain(self.hidden_windows.iter())
             {
                 window.send_frame(output, now, throttle, |_, _| None);
             }

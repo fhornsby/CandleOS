@@ -74,7 +74,8 @@ fn candidates(lindos: &Lindos) -> Vec<Window> {
 pub fn advance(lindos: &mut Lindos, forward: bool) {
     if let Some(switcher) = &mut lindos.switcher {
         let n = switcher.windows.len();
-        switcher.selected = if forward { (switcher.selected + 1) % n } else { (switcher.selected + n - 1) % n };
+        switcher.selected =
+            if forward { (switcher.selected + 1) % n } else { (switcher.selected + n - 1) % n };
     } else {
         let windows = candidates(lindos);
         if windows.len() < 2 {
@@ -108,7 +109,10 @@ pub fn cancel(lindos: &mut Lindos) {
 
 impl Switcher {
     /// The card and the cells, in logical coordinates relative to the output.
-    fn layout(&self, output_size: Size<i32, Logical>) -> (Rectangle<i32, Logical>, Vec<Rectangle<i32, Logical>>) {
+    fn layout(
+        &self,
+        output_size: Size<i32, Logical>,
+    ) -> (Rectangle<i32, Logical>, Vec<Rectangle<i32, Logical>>) {
         let n = self.windows.len() as i32;
         let cell = Size::from((THUMB_W, THUMB_H + LABEL_H));
         let max_cols = ((output_size.w - 2 * PAD - 80 + GAP) / (cell.w + GAP)).max(1);
@@ -170,13 +174,15 @@ where
         if geometry.size.w <= 0 || geometry.size.h <= 0 {
             continue;
         }
-        let fit = (THUMB_W as f64 / geometry.size.w as f64).min(THUMB_H as f64 / geometry.size.h as f64).min(1.0);
+        let fit =
+            (THUMB_W as f64 / geometry.size.w as f64).min(THUMB_H as f64 / geometry.size.h as f64).min(1.0);
         let shown = geometry.size.to_f64().upscale(fit);
         let thumb_loc = cell.loc.to_f64()
             + Point::from(((THUMB_W as f64 - shown.w) / 2.0, (THUMB_H as f64 - shown.h) / 2.0));
         let target: Point<i32, Physical> = thumb_loc.to_physical(scale).to_i32_round();
         // Render at the origin, shrink around it, then move into the cell.
-        let origin: Point<i32, Physical> = (Point::from((0, 0)) - geometry.loc).to_physical_precise_round(scale);
+        let origin: Point<i32, Physical> =
+            (Point::from((0, 0)) - geometry.loc).to_physical_precise_round(scale);
         let elements: Vec<WaylandSurfaceRenderElement<R>> =
             AsRenderElements::<R>::render_elements(window, renderer, origin, scale, 1.0);
         thumbnails.extend(elements.into_iter().map(|element| {
@@ -200,8 +206,14 @@ where
         let local_cells: Vec<Rectangle<i32, Logical>> =
             cells.iter().map(|c| Rectangle::new(c.loc - card.loc, c.size)).collect();
         let pixmap = draw_card(&key, &local_cells, scale.x as f32);
-        let buffer =
-            MemoryRenderBuffer::from_slice(pixmap.data(), Fourcc::Abgr8888, key.size, 1, Transform::Normal, None);
+        let buffer = MemoryRenderBuffer::from_slice(
+            pixmap.data(),
+            Fourcc::Abgr8888,
+            key.size,
+            1,
+            Transform::Normal,
+            None,
+        );
         switcher.cache = Some((key, buffer));
     }
     let (key, buffer) = switcher.cache.as_ref()?;
@@ -247,7 +259,8 @@ fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> P
     for (i, cell) in cells.iter().enumerate() {
         let (x, y) = (cell.loc.x as f32, cell.loc.y as f32);
         if i == key.selected
-            && let Some(path) = rect(x - 6.0, y - 6.0, THUMB_W as f32 + 12.0, (THUMB_H + LABEL_H) as f32 + 8.0, 12.0)
+            && let Some(path) =
+                rect(x - 6.0, y - 6.0, THUMB_W as f32 + 12.0, (THUMB_H + LABEL_H) as f32 + 8.0, 12.0)
         {
             let mut paint = Paint { anti_alias: true, ..Paint::default() };
             paint.set_color(if key.dark {
@@ -259,14 +272,22 @@ fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> P
             paint.set_color(Color::from_rgba8(0x0a, 0x84, 0xff, 0xff));
             pixmap.stroke_path(&path, &paint, &Stroke { width: 2.5, ..Stroke::default() }, s, None);
         }
-        let color = if key.dark { Color::from_rgba8(0xf5, 0xf5, 0xf7, 0xff) } else { Color::from_rgba8(0x1d, 0x1d, 0x1f, 0xff) };
+        let color = if key.dark {
+            Color::from_rgba8(0xf5, 0xf5, 0xf7, 0xff)
+        } else {
+            Color::from_rgba8(0x1d, 0x1d, 0x1f, 0xff)
+        };
         draw_label(
             &mut pixmap,
             scale,
             &Label {
                 text: &key.titles[i],
                 size: 12.5,
-                weight: if i == key.selected { cosmic_text::Weight::SEMIBOLD } else { cosmic_text::Weight::NORMAL },
+                weight: if i == key.selected {
+                    cosmic_text::Weight::SEMIBOLD
+                } else {
+                    cosmic_text::Weight::NORMAL
+                },
                 color,
                 max_width: THUMB_W as f32 - 8.0,
                 x: x + THUMB_W as f32 / 2.0,

@@ -76,10 +76,11 @@ impl DesktopSettings {
 
     fn from_table(table: toml::Table) -> Self {
         let translucency = table.get("translucency").and_then(toml::Value::as_bool).unwrap_or(true);
-        let screen_off_after =
-            crate::screen_power::from_minutes(table.get("screen-off-minutes").and_then(|v| {
-                v.as_float().or_else(|| v.as_integer().map(|m| m as f64))
-            }));
+        let screen_off_after = crate::screen_power::from_minutes(
+            table
+                .get("screen-off-minutes")
+                .and_then(|v| v.as_float().or_else(|| v.as_integer().map(|m| m as f64))),
+        );
         let night_shift = crate::night_shift::NightShift::from_table(&table);
         Self { translucency, screen_off_after, night_shift, table }
     }
@@ -114,7 +115,8 @@ impl DesktopSettings {
         let options = keyboard.options.clone().unwrap_or_default();
         if keyboard.layout.contains(',') && !options.contains("grp:") {
             let toggle = "grp:win_space_toggle";
-            keyboard.options = Some(if options.is_empty() { toggle.to_owned() } else { format!("{options},{toggle}") });
+            keyboard.options =
+                Some(if options.is_empty() { toggle.to_owned() } else { format!("{options},{toggle}") });
         }
         if let Some(delay) = self.int("repeat-delay") {
             keyboard.repeat_delay = delay.clamp(100, 2000);
@@ -131,7 +133,8 @@ impl DesktopSettings {
         set(&mut mouse.natural_scroll, self.bool("mouse-natural-scroll"));
         set(&mut mouse.accel_speed, self.float("mouse-speed"));
         if let Some(acceleration) = self.bool("mouse-acceleration") {
-            mouse.accel_profile = Some(if acceleration { AccelProfile::Adaptive } else { AccelProfile::Flat });
+            mouse.accel_profile =
+                Some(if acceleration { AccelProfile::Adaptive } else { AccelProfile::Flat });
         }
         if let Some(left_handed) = self.bool("left-handed") {
             input.touchpad.left_handed = left_handed;
@@ -194,7 +197,8 @@ fn apply(state: &mut State, settings: DesktopSettings) {
             warn!("Invalid keyboard layout: {err:?}");
         }
     }
-    if (old.keyboard.repeat_rate, old.keyboard.repeat_delay) != (input.keyboard.repeat_rate, input.keyboard.repeat_delay)
+    if (old.keyboard.repeat_rate, old.keyboard.repeat_delay)
+        != (input.keyboard.repeat_rate, input.keyboard.repeat_delay)
     {
         keyboard.change_repeat_info(input.keyboard.repeat_rate, input.keyboard.repeat_delay);
     }

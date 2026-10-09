@@ -173,12 +173,24 @@ fn set_tiled_states(window: &Window, zone: Option<Zone>, was_maximized: bool) {
             }
             let edges: &[State] = match zone {
                 None => &[],
-                Some(Zone::Left) => &[State::TiledRight, State::TiledTop, State::TiledBottom, State::TiledLeft],
-                Some(Zone::Right) => &[State::TiledLeft, State::TiledTop, State::TiledBottom, State::TiledRight],
-                Some(Zone::TopLeft) => &[State::TiledTop, State::TiledLeft, State::TiledRight, State::TiledBottom],
-                Some(Zone::TopRight) => &[State::TiledTop, State::TiledRight, State::TiledLeft, State::TiledBottom],
-                Some(Zone::BottomLeft) => &[State::TiledBottom, State::TiledLeft, State::TiledRight, State::TiledTop],
-                Some(Zone::BottomRight) => &[State::TiledBottom, State::TiledRight, State::TiledLeft, State::TiledTop],
+                Some(Zone::Left) => {
+                    &[State::TiledRight, State::TiledTop, State::TiledBottom, State::TiledLeft]
+                }
+                Some(Zone::Right) => {
+                    &[State::TiledLeft, State::TiledTop, State::TiledBottom, State::TiledRight]
+                }
+                Some(Zone::TopLeft) => {
+                    &[State::TiledTop, State::TiledLeft, State::TiledRight, State::TiledBottom]
+                }
+                Some(Zone::TopRight) => {
+                    &[State::TiledTop, State::TiledRight, State::TiledLeft, State::TiledBottom]
+                }
+                Some(Zone::BottomLeft) => {
+                    &[State::TiledBottom, State::TiledLeft, State::TiledRight, State::TiledTop]
+                }
+                Some(Zone::BottomRight) => {
+                    &[State::TiledBottom, State::TiledRight, State::TiledLeft, State::TiledTop]
+                }
             };
             for edge in edges {
                 state.states.set(*edge);
@@ -270,7 +282,8 @@ where
 {
     let preview = lindos.snap_preview.as_mut()?;
     // Inset a little, so the windows around it show.
-    let frame = Rectangle::new(preview.frame.loc + Point::from((6, 6)), preview.frame.size - Size::from((12, 12)));
+    let frame =
+        Rectangle::new(preview.frame.loc + Point::from((6, 6)), preview.frame.size - Size::from((12, 12)));
     let local = Rectangle::new(frame.loc - output_loc, frame.size);
     let physical = local.to_physical_precise_round(scale);
     if physical.size.w <= 0 || physical.size.h <= 0 {

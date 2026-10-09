@@ -624,7 +624,9 @@ impl Udev {
         for mode in connector.modes() {
             output.add_mode(WlMode::from(*mode));
         }
-        if let Some(preferred) = connector.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)) {
+        if let Some(preferred) =
+            connector.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED))
+        {
             output.set_preferred(WlMode::from(*preferred));
         }
         output.change_current_state(Some(wl_mode), Some(transform), Some(Scale::Fractional(scale)), None);
@@ -993,7 +995,8 @@ impl Udev {
                     continue;
                 }
                 // Turned off: what the monitor offers.
-                let info = display_info::for_connector(device.drm_output_manager.device(), connector.handle());
+                let info =
+                    display_info::for_connector(device.drm_output_manager.device(), connector.handle());
                 let (width_mm, height_mm) = connector.size().unwrap_or((0, 0));
                 infos.push(OutputInfo {
                     name: connector_name(connector),
@@ -1006,7 +1009,9 @@ impl Udev {
                     modes: connector
                         .modes()
                         .iter()
-                        .map(|m| ModeInfo::new(WlMode::from(*m), m.mode_type().contains(ModeTypeFlags::PREFERRED)))
+                        .map(|m| {
+                            ModeInfo::new(WlMode::from(*m), m.mode_type().contains(ModeTypeFlags::PREFERRED))
+                        })
                         .collect(),
                     current_mode: None,
                     scale: 1.0,
@@ -1037,7 +1042,9 @@ impl Udev {
                     continue;
                 }
                 let ramp = |factor: f64| -> Vec<u16> {
-                    (0..size).map(|i| (i as f64 / (size - 1) as f64 * factor * 65535.0).round() as u16).collect()
+                    (0..size)
+                        .map(|i| (i as f64 / (size - 1) as f64 * factor * 65535.0).round() as u16)
+                        .collect()
                 };
                 if let Err(err) = drm.set_gamma(*crtc, &ramp(r), &ramp(g), &ramp(b)) {
                     debug!("Cannot set gamma: {err}");

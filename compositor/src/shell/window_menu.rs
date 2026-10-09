@@ -332,7 +332,11 @@ fn draw(
             Color::from_rgba8(0xfb, 0xfb, 0xfd, 0xe0)
         });
         pixmap.fill_path(&path, &paint, FillRule::Winding, s, None);
-        paint.set_color(if dark { Color::from_rgba8(0xff, 0xff, 0xff, 0x26) } else { Color::from_rgba8(0, 0, 0, 0x26) });
+        paint.set_color(if dark {
+            Color::from_rgba8(0xff, 0xff, 0xff, 0x26)
+        } else {
+            Color::from_rgba8(0, 0, 0, 0x26)
+        });
         pixmap.stroke_path(&path, &paint, &Stroke { width: 1.0 / scale, ..Stroke::default() }, s, None);
     }
     let tops = item_tops(items);

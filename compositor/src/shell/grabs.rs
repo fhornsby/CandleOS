@@ -2,7 +2,6 @@
 
 use smithay::{
     desktop::{Window, WindowSurface},
-    output::Output,
     input::{
         Seat,
         pointer::{
@@ -13,6 +12,7 @@ use smithay::{
         },
         touch::{GrabStartData as TouchGrabStartData, TouchGrab, TouchInnerHandle},
     },
+    output::Output,
     reexports::{wayland_protocols::xdg::shell::server::xdg_toplevel, wayland_server::Resource},
     utils::{IsAlive, Logical, Point, Rectangle, Serial, Size},
     wayland::seat::WaylandFocus,

@@ -257,7 +257,9 @@ impl Dispatch2<ExtWorkspaceManagerV1, State> for ManagerData {
 }
 
 fn queue(state: &mut State, manager: &ExtWorkspaceManagerV1, request: Pending) {
-    if let Some(instance) = state.lindos.workspace_manager_state.instances.iter_mut().find(|i| i.manager == *manager) {
+    if let Some(instance) =
+        state.lindos.workspace_manager_state.instances.iter_mut().find(|i| i.manager == *manager)
+    {
         instance.pending.push(request);
     }
 }
@@ -289,7 +291,9 @@ impl Dispatch2<ExtWorkspaceHandleV1, State> for WorkspaceData {
         _data_init: &mut DataInit<'_, State>,
     ) {
         match request {
-            ext_workspace_handle_v1::Request::Activate => queue(state, &self.manager, Pending::Activate(self.id)),
+            ext_workspace_handle_v1::Request::Activate => {
+                queue(state, &self.manager, Pending::Activate(self.id))
+            }
             ext_workspace_handle_v1::Request::Remove => queue(state, &self.manager, Pending::Remove(self.id)),
             // One group, and switching away is done by activating another.
             _ => {}

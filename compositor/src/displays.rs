@@ -86,14 +86,15 @@ pub fn merged(from_file: &[OutputConfig], displays: Vec<OutputConfig>) -> Vec<Ou
 
 pub fn watch(loop_handle: &LoopHandle<'static, State>) {
     let mut last = modified();
-    let result = loop_handle.insert_source(Timer::from_duration(Duration::from_secs(1)), move |_, _, state| {
-        let now = modified();
-        if now != last {
-            last = now;
-            apply(state);
-        }
-        TimeoutAction::ToDuration(Duration::from_secs(1))
-    });
+    let result =
+        loop_handle.insert_source(Timer::from_duration(Duration::from_secs(1)), move |_, _, state| {
+            let now = modified();
+            if now != last {
+                last = now;
+                apply(state);
+            }
+            TimeoutAction::ToDuration(Duration::from_secs(1))
+        });
     if let Err(err) = result {
         warn!("Cannot watch the display settings: {err}");
     }
@@ -118,7 +119,8 @@ fn apply(state: &mut State) {
             // Without a configured position a reconnected display would
             // go after all the others; keep it where it was.
             let find = |lindos: &Lindos| lindos.space.outputs().find(|o| o.name() == name).cloned();
-            let before = find(&state.lindos).and_then(|o| state.lindos.space.output_geometry(&o)).map(|g| g.loc);
+            let before =
+                find(&state.lindos).and_then(|o| state.lindos.space.output_geometry(&o)).map(|g| g.loc);
             state.backend.reconnect_output(&mut state.lindos, &name);
             let configured = state.lindos.config.output(&name).and_then(|c| c.position).is_some();
             if let (Some(position), Some(output), false) = (before, find(&state.lindos), configured) {
@@ -141,10 +143,11 @@ impl Lindos {
     pub fn reconfigure_output(&mut self, output: &Output) {
         let config = self.config.output(&output.name()).cloned();
         let transform = config.as_ref().map(|c| Transform::from(c.transform)).unwrap_or(Transform::Normal);
-        let scale = config.as_ref().and_then(|c| c.scale).map(crate::utils::round_scale).unwrap_or_else(|| {
-            let size = output.current_mode().map(|m| m.size).unwrap_or_default();
-            crate::utils::guess_scale(size, output.physical_properties().size)
-        });
+        let scale =
+            config.as_ref().and_then(|c| c.scale).map(crate::utils::round_scale).unwrap_or_else(|| {
+                let size = output.current_mode().map(|m| m.size).unwrap_or_default();
+                crate::utils::guess_scale(size, output.physical_properties().size)
+            });
         let position = config.as_ref().and_then(|c| c.position).map(|p| Point::from((p.x, p.y)));
         output.change_current_state(None, Some(transform), Some(Scale::Fractional(scale)), position);
         if let Some(position) = position {
@@ -261,13 +264,13 @@ pub fn write_status_if_dirty(state: &mut State) {
     };
     let mut outputs = state.backend.output_infos(&state.lindos);
     outputs.sort_by(|a, b| a.name.cmp(&b.name));
-    let result = serde_json::to_vec_pretty(&Status { outputs: &outputs }).map_err(std::io::Error::other).and_then(
-        |json| {
+    let result = serde_json::to_vec_pretty(&Status { outputs: &outputs })
+        .map_err(std::io::Error::other)
+        .and_then(|json| {
             let temp = path.with_extension("json.tmp");
             std::fs::write(&temp, json)?;
             std::fs::rename(&temp, &path)
-        },
-    );
+        });
     if let Err(err) = result {
         warn!("Cannot write {}: {err}", path.display());
     }
@@ -284,7 +287,8 @@ mod tests {
         )
         .unwrap();
         let config: crate::config::Config =
-            toml::from_str("[[output]]\nname = \"HDMI-A-1\"\nscale = 1.0\n[[output]]\nname = \"eDP-1\"\n").unwrap();
+            toml::from_str("[[output]]\nname = \"HDMI-A-1\"\nscale = 1.0\n[[output]]\nname = \"eDP-1\"\n")
+                .unwrap();
         let outputs = merged(&config.outputs, file.outputs);
         assert_eq!(outputs.len(), 3);
         assert_eq!(outputs.iter().find(|o| o.name == "HDMI-A-1").unwrap().scale, Some(2.0));

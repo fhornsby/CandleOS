@@ -19,8 +19,8 @@ pub mod focus;
 pub mod grabs;
 pub mod snap;
 pub mod switcher;
-pub mod workspaces;
 pub mod window_menu;
+pub mod workspaces;
 
 use std::cell::{RefCell, RefMut};
 
@@ -848,13 +848,12 @@ pub fn is_fullscreen_on(window: &Window, output: &Output) -> bool {
 /// Send configures that accumulated during this loop iteration (activation
 /// changes, size changes). Runs last, after focus was updated.
 pub fn send_pending_configures(lindos: &Lindos) {
-    for window in
-        lindos
-            .space
-            .elements()
-            .chain(lindos.minimized_windows.iter())
-            .chain(lindos.unmapped_windows.iter())
-            .chain(lindos.hidden_windows.iter())
+    for window in lindos
+        .space
+        .elements()
+        .chain(lindos.minimized_windows.iter())
+        .chain(lindos.unmapped_windows.iter())
+        .chain(lindos.hidden_windows.iter())
     {
         if let Some(toplevel) = window.toplevel()
             && toplevel.is_initial_configure_sent()

@@ -207,7 +207,8 @@ fn sync(lindos: &mut Lindos) {
     super::sync_window_layers(lindos);
 
     // Focus the topmost window of the desktop, if any.
-    let focused_here = lindos.focused_window.as_ref().is_some_and(|w| lindos.space.elements().any(|e| e == w));
+    let focused_here =
+        lindos.focused_window.as_ref().is_some_and(|w| lindos.space.elements().any(|e| e == w));
     if !focused_here {
         let top = lindos
             .space

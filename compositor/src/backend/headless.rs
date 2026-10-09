@@ -176,7 +176,10 @@ impl Headless {
             .as_ref()
             .and_then(|c| c.mode)
             .and_then(|wanted| {
-                output.modes().into_iter().find(|m| m.size == (wanted.width as i32, wanted.height as i32).into())
+                output
+                    .modes()
+                    .into_iter()
+                    .find(|m| m.size == (wanted.width as i32, wanted.height as i32).into())
             })
             .or(output.preferred_mode());
         let transform = config.as_ref().map(|c| c.transform.into());
@@ -205,7 +208,11 @@ impl Headless {
                     width_mm: props.size.w,
                     height_mm: props.size.h,
                     enabled: false,
-                    modes: output.modes().into_iter().map(|m| ModeInfo::new(m, Some(m) == preferred)).collect(),
+                    modes: output
+                        .modes()
+                        .into_iter()
+                        .map(|m| ModeInfo::new(m, Some(m) == preferred))
+                        .collect(),
                     current_mode: None,
                     scale: 1.0,
                     transform: "normal",

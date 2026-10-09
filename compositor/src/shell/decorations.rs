@@ -472,11 +472,7 @@ fn draw_titlebar(lindos: &Lindos, key: &TitlebarKey, scale: f32) -> Pixmap {
     let centers = button_centers(lindos, lw);
     for (button, center) in &centers {
         let (fill, rim, glyph) = button_colors(*button);
-        let (mut fill, rim) = if key.active || key.hover {
-            (fill, rim)
-        } else {
-            colors.idle_button
-        };
+        let (mut fill, rim) = if key.active || key.hover { (fill, rim) } else { colors.idle_button };
         if key.pressed == Some(*button) {
             fill = Color::from_rgba(fill.red() * 0.82, fill.green() * 0.82, fill.blue() * 0.82, 1.0)
                 .unwrap_or(fill);
