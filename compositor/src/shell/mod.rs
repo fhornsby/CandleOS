@@ -18,6 +18,7 @@ pub mod decorations;
 pub mod focus;
 pub mod grabs;
 pub mod snap;
+pub mod switcher;
 pub mod window_menu;
 
 use std::cell::{RefCell, RefMut};

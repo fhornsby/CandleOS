@@ -151,6 +151,7 @@ render_elements! {
     Memory = MemoryRenderBufferRenderElement<R>,
     Solid = SolidColorRenderElement,
     Blur = BlurElement<<R as RendererSuper>::TextureId>,
+    Thumbnail = crate::shell::switcher::ThumbnailElement<R>,
 }
 
 impl<R: Renderer> std::fmt::Debug for OutputRenderElement<R> {
@@ -160,6 +161,7 @@ impl<R: Renderer> std::fmt::Debug for OutputRenderElement<R> {
             Self::Memory(e) => f.debug_tuple("Memory").field(e).finish(),
             Self::Solid(e) => f.debug_tuple("Solid").field(e).finish(),
             Self::Blur(_) => f.write_str("Blur"),
+            Self::Thumbnail(_) => f.write_str("Thumbnail"),
             Self::_GenericCatcher(_) => f.write_str("_GenericCatcher"),
         }
     }
@@ -249,6 +251,24 @@ where
             blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
         }
     }
+    // The Alt+Tab switcher, above the windows and panels, blurred behind.
+    let card_area = crate::shell::switcher::card_area(lindos, output);
+    if let Some((thumbnails, card)) = crate::shell::switcher::elements(lindos, renderer, output, scale) {
+        elements.extend(thumbnails.into_iter().map(OutputRenderElement::Thumbnail));
+        let start = elements.len();
+        elements.push(OutputRenderElement::Memory(card));
+        if lindos.blur_enabled()
+            && let Some(area) = card_area
+        {
+            let request = BlurRequest {
+                key: u64::MAX - 1,
+                area: area.to_physical_precise_round(scale),
+                mask: BlurMask { alpha_low: 0.5, alpha_high: 0.7, rects: Vec::new() },
+            };
+            blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
+        }
+    }
+
     // Where a dragged window would snap: under the dragged (topmost)
     // window, over the others.
     let snap_preview = lindos

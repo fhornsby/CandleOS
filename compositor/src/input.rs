@@ -46,6 +46,11 @@ enum KeyAction {
     VtSwitch(i32),
     /// Navigation in the open window menu.
     WindowMenu(Keysym),
+    /// Move along in the Alt+Tab switcher (forward or back), switch, or
+    /// close it.
+    SwitcherMove(bool),
+    SwitcherCommit,
+    SwitcherCancel,
 }
 
 pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent<B>) {
@@ -185,16 +190,25 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
         state.lindos.keymap_overridden = false;
         restore_keymap(state);
     }
-    let keycode = event.key_code();
-    let key_state = event.state();
-    let time = Event::time(&event);
+    handle_key(state, event.key_code(), event.state(), Event::time(&event));
+}
+
+/// A key press or release, through the compositor's key bindings and on to
+/// the focused client.
+fn handle_key(state: &mut State, keycode: Keycode, key_state: KeyState, time: smithay::backend::input::InputTime) {
     let serial = SERIAL_COUNTER.next_serial();
     let keyboard = state.lindos.keyboard.clone();
 
     let mut tapped = None;
     let mut repeat = None;
+    let mut switch_now = false;
     let action = keyboard.input(state, keycode, key_state, serial, time, |state, mods, handle| {
         let lindos = &mut state.lindos;
+        // Letting go of Alt picks the window in the switcher; the release
+        // itself still goes to the client that saw the press.
+        if lindos.switcher.is_some() && !mods.alt {
+            switch_now = true;
+        }
         if key_state == KeyState::Released {
             if lindos.super_tap.take_if(|k| *k == keycode).is_some()
                 && let Some(action) = lindos.config.keybindings.super_tap()
@@ -236,6 +250,20 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
             return FilterResult::Forward;
         }
 
+        // The switcher takes the keyboard while Alt is held.
+        if lindos.switcher.is_some() {
+            lindos.suppressed_keys.insert(keycode);
+            let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
+            return FilterResult::Intercept(Some(match sym {
+                Keysym::Tab | Keysym::ISO_Left_Tab => KeyAction::SwitcherMove(!mods.shift),
+                Keysym::Right | Keysym::Down => KeyAction::SwitcherMove(true),
+                Keysym::Left | Keysym::Up => KeyAction::SwitcherMove(false),
+                Keysym::Return | Keysym::KP_Enter | Keysym::space => KeyAction::SwitcherCommit,
+                Keysym::Escape => KeyAction::SwitcherCancel,
+                _ => return FilterResult::Intercept(None),
+            }));
+        }
+
         // The window menu takes the keyboard while it is open.
         if lindos.window_menu.is_some() {
             lindos.suppressed_keys.insert(keycode);
@@ -260,6 +288,9 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
     }
     if let Some(Some(action)) = action {
         run_action(state, action);
+    }
+    if switch_now {
+        shell::switcher::commit(&mut state.lindos);
     }
     if let Some(action) = tapped {
         run_action(state, KeyAction::Bound(action));
@@ -338,6 +369,9 @@ fn run_action(state: &mut State, action: KeyAction) {
         KeyAction::WindowMenu(keysym) => {
             crate::shell::window_menu::handle_key(state, keysym);
         }
+        KeyAction::SwitcherMove(forward) => shell::switcher::advance(lindos, forward),
+        KeyAction::SwitcherCommit => shell::switcher::commit(lindos),
+        KeyAction::SwitcherCancel => shell::switcher::cancel(lindos),
         KeyAction::VtSwitch(vt) => {
             info!(vt, "Switching VT");
             state.backend.change_vt(vt);
@@ -379,8 +413,8 @@ fn run_action(state: &mut State, action: KeyAction) {
                     }
                 }
             }
-            Action::FocusNextWindow => cycle_focus(lindos, true),
-            Action::FocusPreviousWindow => cycle_focus(lindos, false),
+            Action::FocusNextWindow => shell::switcher::advance(lindos, true),
+            Action::FocusPreviousWindow => shell::switcher::advance(lindos, false),
             Action::Screenshot => crate::screenshot::take(state, false),
             Action::ScreenshotWindow => crate::screenshot::take(state, true),
             Action::Terminal => match crate::utils::find_terminal(&lindos.spawn_env) {
@@ -392,30 +426,11 @@ fn run_action(state: &mut State, action: KeyAction) {
     }
 }
 
-/// Alt-Tab style focus cycling through mapped and minimized windows.
-fn cycle_focus(lindos: &mut Lindos, forward: bool) {
-    // Topmost first.
-    let mut windows: Vec<Window> = lindos
-        .space
-        .elements()
-        .rev()
-        .filter(|w| !w.is_x11() || w.x11_surface().is_some_and(|x| !x.is_override_redirect()))
-        .cloned()
-        .collect();
-    windows.extend(lindos.minimized_windows.iter().cloned());
-    if windows.len() < 2 {
-        return;
-    }
-    let target = if forward { windows[1].clone() } else { windows[windows.len() - 1].clone() };
-    if forward {
-        // Send the current window to the bottom so repeated presses walk
-        // through the whole stack.
-        if let Some(current) = windows.first() {
-            lindos.space.lower_element(current);
-        }
-    }
-    shell::activate_window(lindos, &target);
-}
+/// `LINDOS_TEST_VIRTUAL_KEYS=1` lets virtual keyboards (wtype) trigger key
+/// bindings, so automated tests can press Alt+Tab. Never set it otherwise:
+/// any client could then drive the compositor.
+static TEST_VIRTUAL_KEYS: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("LINDOS_TEST_VIRTUAL_KEYS").is_some_and(|v| v == "1"));
 
 pub fn process_virtual_keyboard_event(state: &mut State, event: InputEvent<VirtualKeyboardBackend>) {
     let keyboard = state.lindos.keyboard.clone();
@@ -430,6 +445,10 @@ pub fn process_virtual_keyboard_event(state: &mut State, event: InputEvent<Virtu
                     Err(err) => warn!("Failed to apply virtual keyboard keymap: {err:?}"),
                 }
             }
+        }
+        InputEvent::Keyboard { event } if *TEST_VIRTUAL_KEYS => {
+            // For automated tests only: let virtual keys reach the bindings.
+            handle_key(state, event.key_code(), event.state(), Event::time(&event));
         }
         InputEvent::Keyboard { event } => {
             // Virtual keyboards (on-screen keyboards, remote input) type
@@ -450,6 +469,10 @@ pub fn process_virtual_keyboard_event(state: &mut State, event: InputEvent<Virtu
             keyboard.with_xkb_state(state, |mut context| {
                 context.set_modifier_mask(mods_depressed, mods_latched, mods_locked, group)
             });
+            // An on-screen keyboard letting go of Alt picks the window.
+            if state.lindos.switcher.is_some() && !keyboard.modifier_state().alt {
+                shell::switcher::commit(&mut state.lindos);
+            }
         }
         _ => {}
     }

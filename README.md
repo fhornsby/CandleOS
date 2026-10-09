@@ -27,7 +27,8 @@ lights at the top right for apps that ask for them (including X11 apps).
 Windows snap like on Windows: drag one to the left or right edge of the
 screen to fill that half, into a corner for a quarter, or to the top to
 maximize (a preview shows where it goes); Super+Left/Right/Up/Down do the
-same from the keyboard.
+same from the keyboard. Alt+Tab shows live thumbnails of the open windows,
+most recently used first; let go of Alt to switch.
 
 Like Windows, right-click an app in the start menu or on the taskbar to pin
 or unpin it, drag taskbar apps to reorder them, and hover one to see its
