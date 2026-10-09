@@ -243,6 +243,11 @@ pub struct Lindos {
     /// `[input]` as `compositor.toml` has it; `config.input` adds the
     /// desktop settings on top.
     pub input_from_file: crate::config::InputConfig,
+    /// `[[output]]` as `compositor.toml` has it; `config.outputs` adds
+    /// displays.toml (the settings app) on top.
+    pub outputs_from_file: Vec<crate::config::OutputConfig>,
+    /// The displays changed: rewrite the status file for settings apps.
+    pub outputs_status_dirty: bool,
     pub display_handle: DisplayHandle,
     pub loop_handle: LoopHandle<'static, State>,
     pub loop_signal: LoopSignal,
@@ -336,6 +341,10 @@ pub struct Lindos {
     /// Idle time before the screens go off; `None` for never.
     pub screen_off_after: Option<std::time::Duration>,
     pub screens_off: bool,
+    pub night_shift: crate::night_shift::NightShift,
+    /// The temperature last set, and whether the gamma is not neutral.
+    pub night_shift_applied: u32,
+    pub night_shift_was_on: bool,
     /// A visible surface keeps the screen awake (idle inhibitor).
     pub idle_inhibited: bool,
     /// Hands finished screenshots back for the clipboard.
@@ -355,9 +364,13 @@ impl Lindos {
         let screenshot_clipboard = crate::screenshot::clipboard_channel(&loop_handle)?;
         crate::desktop_settings::watch(&loop_handle);
         crate::screen_power::watch(&loop_handle);
+        crate::night_shift::watch(&loop_handle);
         let desktop_settings = crate::desktop_settings::DesktopSettings::load();
         let input_from_file = config.input.clone();
         config.input = desktop_settings.input(&input_from_file);
+        let outputs_from_file = config.outputs.clone();
+        config.outputs = crate::displays::merged(&outputs_from_file, crate::displays::load());
+        crate::displays::watch(&loop_handle);
         let clock = Clock::<Monotonic>::new();
 
         // Listen on the Wayland socket.
@@ -574,10 +587,15 @@ impl Lindos {
             screenshot_clipboard,
             translucency: desktop_settings.translucency,
             input_from_file,
+            outputs_from_file,
+            outputs_status_dirty: true,
             dark: false,
             last_activity: std::time::Instant::now(),
             screen_off_after: desktop_settings.screen_off_after,
             screens_off: false,
+            night_shift: desktop_settings.night_shift.clone(),
+            night_shift_applied: crate::night_shift::NEUTRAL,
+            night_shift_was_on: false,
             idle_inhibited: false,
         })
     }
@@ -667,6 +685,7 @@ impl Lindos {
     /// Called whenever an output was added, removed or changed mode, scale
     /// or transform.
     pub fn on_outputs_changed(&mut self) {
+        self.outputs_status_dirty = true;
         // Re-map outputs at their (possibly new) logical size.
         let outputs: Vec<_> = self.space.outputs().cloned().collect();
         for output in &outputs {
@@ -1303,6 +1322,7 @@ impl State {
 
     pub fn refresh_and_flush(&mut self) {
         self.lindos.refresh();
+        crate::displays::write_status_if_dirty(self);
         crate::shell::window_menu::refresh(self);
         self.update_keyboard_focus();
         crate::shell::send_pending_configures(&self.lindos);

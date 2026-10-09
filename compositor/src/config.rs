@@ -307,7 +307,7 @@ pub struct CursorConfig {
     pub size: Option<u32>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct OutputConfig {
     /// Connector name, e.g. `eDP-1` or `HDMI-A-1`.

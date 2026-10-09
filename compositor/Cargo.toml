@@ -22,6 +22,7 @@ libc = "0.2"
 png = "0.17"
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
+serde_json = "1"
 x11rb = { version = "0.13", default-features = false, features = ["composite"] }
 xcursor = "0.3.8"
 smithay-drm-extras.workspace = true

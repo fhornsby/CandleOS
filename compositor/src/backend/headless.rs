@@ -141,6 +141,12 @@ impl Headless {
                 },
             );
             let mode = Mode { size, refresh: REFRESH_MHZ };
+            // A few smaller modes too, so mode changes can be tried.
+            for (w, h) in [(1600, 900), (1280, 720)] {
+                if (w, h) < (size.w, size.h) {
+                    output.add_mode(Mode { size: (w, h).into(), refresh: REFRESH_MHZ });
+                }
+            }
             output.set_preferred(mode);
             output.change_current_state(Some(mode), Some(Transform::Normal), Some(Scale::Integer(1)), None);
             let damage_tracker = OutputDamageTracker::from_output(&output);
@@ -152,6 +158,62 @@ impl Headless {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         Ok(Self { renderer, outputs, dump_dir })
+    }
+
+    pub fn reconnect_output(&mut self, lindos: &mut Lindos, name: &str) {
+        let Some(target) = self.outputs.get_mut(name) else {
+            return;
+        };
+        let output = target.output.clone();
+        if lindos.output_state.contains_key(&output) {
+            lindos.remove_output(&output);
+        }
+        let config = lindos.config.output(name).cloned();
+        if config.as_ref().is_some_and(|c| !c.enable) {
+            return;
+        }
+        let mode = config
+            .as_ref()
+            .and_then(|c| c.mode)
+            .and_then(|wanted| {
+                output.modes().into_iter().find(|m| m.size == (wanted.width as i32, wanted.height as i32).into())
+            })
+            .or(output.preferred_mode());
+        let transform = config.as_ref().map(|c| c.transform.into());
+        let scale = config.as_ref().and_then(|c| c.scale).map(Scale::Fractional);
+        output.change_current_state(mode, transform, scale, None);
+        target.damage_tracker = OutputDamageTracker::from_output(&output);
+        lindos.add_output(output, Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
+    }
+
+    pub fn output_infos(&self, lindos: &Lindos) -> Vec<crate::displays::OutputInfo> {
+        use crate::displays::{ModeInfo, OutputInfo};
+        self.outputs
+            .values()
+            .map(|target| {
+                let output = &target.output;
+                if lindos.output_state.contains_key(output) {
+                    return OutputInfo::from_output(output, lindos);
+                }
+                let props = output.physical_properties();
+                let preferred = output.preferred_mode();
+                OutputInfo {
+                    name: output.name(),
+                    make: props.make,
+                    model: props.model,
+                    serial: props.serial_number,
+                    width_mm: props.size.w,
+                    height_mm: props.size.h,
+                    enabled: false,
+                    modes: output.modes().into_iter().map(|m| ModeInfo::new(m, Some(m) == preferred)).collect(),
+                    current_mode: None,
+                    scale: 1.0,
+                    transform: "normal",
+                    x: 0,
+                    y: 0,
+                }
+            })
+            .collect()
     }
 
     pub fn init(&mut self, lindos: &mut Lindos) -> anyhow::Result<()> {

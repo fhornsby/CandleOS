@@ -57,6 +57,39 @@ impl Backend {
         }
     }
 
+    /// Turn an output off and on again so its configuration (mode, on or
+    /// off) applies anew.
+    pub fn reconnect_output(&mut self, lindos: &mut Lindos, name: &str) {
+        match self {
+            Self::Udev(b) => b.reconnect_output(lindos, name),
+            Self::Headless(b) => b.reconnect_output(lindos, name),
+            Self::Winit(_) => {
+                let output = lindos.space.outputs().find(|o| o.name() == name).cloned();
+                if let Some(output) = output {
+                    lindos.reconfigure_output(&output);
+                }
+            }
+        }
+    }
+
+    /// Every connected display, on or off, for the settings app.
+    pub fn output_infos(&self, lindos: &Lindos) -> Vec<crate::displays::OutputInfo> {
+        match self {
+            Self::Udev(b) => b.output_infos(lindos),
+            Self::Headless(b) => b.output_infos(lindos),
+            Self::Winit(_) => {
+                lindos.space.outputs().map(|o| crate::displays::OutputInfo::from_output(o, lindos)).collect()
+            }
+        }
+    }
+
+    /// Tint every display for Night Shift (only real screens have gamma).
+    pub fn set_color_temperature(&mut self, kelvin: u32) {
+        if let Self::Udev(b) = self {
+            b.set_color_temperature(kelvin);
+        }
+    }
+
     /// Switch every output off (DPMS) or back on. Only real screens can;
     /// elsewhere rendering just stops while they are "off".
     pub fn set_screens_on(&mut self, on: bool) {

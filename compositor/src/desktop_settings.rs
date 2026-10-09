@@ -5,6 +5,7 @@
 //! ```toml
 //! translucency = true            # blur behind panels and windows
 //! screen-off-minutes = 10        # idle time before the screens go off; 0: never
+//! night-shift = false            # and the other night-shift-* keys, see night_shift.rs
 //! keyboard-layout = "gb,us"      # XKB layouts, the first is used at start
 //! keyboard-variant = ","         # one per layout, may be empty
 //! repeat-delay = 600             # ms before a held key repeats
@@ -64,6 +65,7 @@ fn read() -> toml::Table {
 pub struct DesktopSettings {
     pub translucency: bool,
     pub screen_off_after: Option<std::time::Duration>,
+    pub night_shift: crate::night_shift::NightShift,
     table: toml::Table,
 }
 
@@ -78,7 +80,8 @@ impl DesktopSettings {
             crate::screen_power::from_minutes(table.get("screen-off-minutes").and_then(|v| {
                 v.as_float().or_else(|| v.as_integer().map(|m| m as f64))
             }));
-        Self { translucency, screen_off_after, table }
+        let night_shift = crate::night_shift::NightShift::from_table(&table);
+        Self { translucency, screen_off_after, night_shift, table }
     }
 
     fn bool(&self, key: &str) -> Option<bool> {
@@ -168,6 +171,12 @@ fn apply(state: &mut State, settings: DesktopSettings) {
         lindos.queue_redraw_all();
     }
 
+    if settings.night_shift != lindos.night_shift {
+        info!(night_shift = ?settings.night_shift, "Night Shift settings changed");
+        lindos.night_shift = settings.night_shift.clone();
+        crate::night_shift::update(state);
+    }
+    let lindos = &mut state.lindos;
     if settings.screen_off_after != lindos.screen_off_after {
         info!(after = ?settings.screen_off_after, "Screen off time changed");
         lindos.screen_off_after = settings.screen_off_after;

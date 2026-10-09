@@ -540,7 +540,7 @@ impl Udev {
         let Some(device) = self.devices.get_mut(&node) else {
             return;
         };
-        let name = format!("{}-{}", connector.interface().as_str(), connector.interface_id());
+        let name = connector_name(&connector);
         let drm = device.drm_output_manager.device();
 
         let non_desktop = drm
@@ -619,7 +619,14 @@ impl Udev {
             .map(round_scale)
             .unwrap_or_else(|| guess_scale(wl_mode.size, (phys_w as i32, phys_h as i32).into()));
         let transform = config.as_ref().map(|c| c.transform.into()).unwrap_or_default();
-        output.set_preferred(wl_mode);
+        // Every mode, for clients and the settings app; the preferred one
+        // is the monitor's own.
+        for mode in connector.modes() {
+            output.add_mode(WlMode::from(*mode));
+        }
+        if let Some(preferred) = connector.modes().iter().find(|m| m.mode_type().contains(ModeTypeFlags::PREFERRED)) {
+            output.set_preferred(WlMode::from(*preferred));
+        }
         output.change_current_state(Some(wl_mode), Some(transform), Some(Scale::Fractional(scale)), None);
         output.user_data().insert_if_missing(|| UdevOutputId { node, crtc });
 
@@ -952,7 +959,93 @@ fn surface_feedback(
     Some(SurfaceDmabufFeedback { render, scanout })
 }
 
+/// `HDMI-A-1`, `eDP-1`: the kernel's connector name.
+fn connector_name(connector: &connector::Info) -> String {
+    format!("{}-{}", connector.interface().as_str(), connector.interface_id())
+}
+
 impl Udev {
+    pub fn reconnect_output(&mut self, lindos: &mut Lindos, name: &str) {
+        let mut found = Vec::new();
+        for (node, device) in &self.devices {
+            for (connector, crtc) in device.drm_scanner.crtcs() {
+                if connector_name(connector) == name {
+                    found.push((*node, connector.clone(), crtc));
+                }
+            }
+        }
+        for (node, connector, crtc) in found {
+            self.connector_disconnected(lindos, node, connector.clone(), crtc);
+            self.connector_connected(lindos, node, connector, crtc);
+        }
+    }
+
+    pub fn output_infos(&self, lindos: &Lindos) -> Vec<crate::displays::OutputInfo> {
+        use crate::displays::{ModeInfo, OutputInfo};
+        let mut infos = Vec::new();
+        for device in self.devices.values() {
+            for (connector, crtc) in device.drm_scanner.crtcs() {
+                if device.non_desktop_connectors.iter().any(|(c, _)| *c == connector.handle()) {
+                    continue;
+                }
+                if let Some(surface) = device.surfaces.get(&crtc) {
+                    infos.push(OutputInfo::from_output(&surface.output, lindos));
+                    continue;
+                }
+                // Turned off: what the monitor offers.
+                let info = display_info::for_connector(device.drm_output_manager.device(), connector.handle());
+                let (width_mm, height_mm) = connector.size().unwrap_or((0, 0));
+                infos.push(OutputInfo {
+                    name: connector_name(connector),
+                    make: info.as_ref().and_then(|i| i.make()).unwrap_or_else(|| "Unknown".into()),
+                    model: info.as_ref().and_then(|i| i.model()).unwrap_or_else(|| "Unknown".into()),
+                    serial: info.as_ref().and_then(|i| i.serial()).unwrap_or_default(),
+                    width_mm: width_mm as i32,
+                    height_mm: height_mm as i32,
+                    enabled: false,
+                    modes: connector
+                        .modes()
+                        .iter()
+                        .map(|m| ModeInfo::new(WlMode::from(*m), m.mode_type().contains(ModeTypeFlags::PREFERRED)))
+                        .collect(),
+                    current_mode: None,
+                    scale: 1.0,
+                    transform: "normal",
+                    x: 0,
+                    y: 0,
+                });
+            }
+        }
+        infos
+    }
+
+    /// Load gamma ramps that warm the colours to `kelvin` (6500: neutral).
+    pub fn set_color_temperature(&mut self, kelvin: u32) {
+        use smithay::reexports::drm::control::Device as _;
+        if !self.session.is_active() {
+            return;
+        }
+        let (r, g, b) = crate::night_shift::white_point(kelvin);
+        for device in self.devices.values() {
+            let drm = device.drm_output_manager.device();
+            for crtc in device.surfaces.keys() {
+                let Ok(info) = drm.get_crtc(*crtc) else {
+                    continue;
+                };
+                let size = info.gamma_length() as usize;
+                if size < 2 {
+                    continue;
+                }
+                let ramp = |factor: f64| -> Vec<u16> {
+                    (0..size).map(|i| (i as f64 / (size - 1) as f64 * factor * 65535.0).round() as u16).collect()
+                };
+                if let Err(err) = drm.set_gamma(*crtc, &ramp(r), &ramp(g), &ramp(b)) {
+                    debug!("Cannot set gamma: {err}");
+                }
+            }
+        }
+    }
+
     /// Switch every CRTC off; the next frame queued on one switches it on.
     pub fn set_screens_on(&mut self, on: bool) {
         if on {
