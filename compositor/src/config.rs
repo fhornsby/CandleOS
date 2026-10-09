@@ -466,6 +466,14 @@ pub enum Action {
     /// Super+Down: a half becomes a quarter, maximized goes back to its
     /// size, and a plain window is minimized.
     SnapDown,
+    /// Virtual desktops: go to the next or previous one, add one (and go
+    /// there), close the current one, or take the focused window along.
+    WorkspaceNext,
+    WorkspacePrevious,
+    WorkspaceNew,
+    WorkspaceClose,
+    MoveToWorkspaceNext,
+    MoveToWorkspacePrevious,
     /// Nothing: unbinds a default binding.
     None,
 }
@@ -566,6 +574,13 @@ impl Default for Keybindings {
             ("Super+Right", Action::SnapRight),
             ("Super+F", Action::ToggleFullscreen),
             ("Super+Down", Action::SnapDown),
+            // Desktops, with the Windows keys.
+            ("Ctrl+Super+Right", Action::WorkspaceNext),
+            ("Ctrl+Super+Left", Action::WorkspacePrevious),
+            ("Ctrl+Super+D", Action::WorkspaceNew),
+            ("Ctrl+Super+F4", Action::WorkspaceClose),
+            ("Ctrl+Super+Shift+Right", Action::MoveToWorkspaceNext),
+            ("Ctrl+Super+Shift+Left", Action::MoveToWorkspacePrevious),
             ("Super+L", Action::Spawn(vec!["lindos-shell".into(), "lock".into()])),
             ("Super+Return", Action::Terminal),
             ("Print", Action::Screenshot),

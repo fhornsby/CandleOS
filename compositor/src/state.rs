@@ -264,6 +264,10 @@ pub struct Lindos {
     pub unmapped_windows: Vec<Window>,
     /// Minimized windows; not part of the space while minimized.
     pub minimized_windows: Vec<Window>,
+    /// Windows on desktops other than the active one.
+    pub hidden_windows: Vec<Window>,
+    pub workspaces: crate::shell::workspaces::Workspaces,
+    pub workspace_manager_state: crate::protocols::workspace::WorkspaceManagerState,
     pub output_state: HashMap<Output, OutputState>,
 
     // Protocol state.
@@ -442,6 +446,8 @@ impl Lindos {
         let blur_protocol_state = crate::protocols::blur::BlurProtocolState::new::<State>(&dh);
         let foreign_toplevel_manager_state =
             ForeignToplevelManagerState::new::<State, _>(&dh, is_privileged_client);
+        let workspace_manager_state =
+            crate::protocols::workspace::WorkspaceManagerState::new::<State, _>(&dh, is_privileged_client);
         let xwayland_shell_state = XWaylandShellState::new::<State>(&dh);
         let xdg_toplevel_icon_manager = XdgToplevelIconManager::new::<State>(&dh);
         let xdg_toplevel_tag_manager = XdgToplevelTagManager::new::<State>(&dh);
@@ -511,6 +517,9 @@ impl Lindos {
             popups: PopupManager::default(),
             unmapped_windows: Vec::new(),
             minimized_windows: Vec::new(),
+            hidden_windows: Vec::new(),
+            workspaces: Default::default(),
+            workspace_manager_state,
             output_state: HashMap::new(),
 
             compositor_state,
@@ -703,6 +712,7 @@ impl Lindos {
         }
         crate::shell::fixup_window_positions(self);
         crate::xwayland::update_scale(self);
+        crate::protocols::workspace::refresh(self);
         self.queue_redraw_all();
     }
 
@@ -1086,7 +1096,9 @@ impl Lindos {
         // Windows not on any output (minimized/unmapped) get slow callbacks
         // from whichever output renders first.
         if self.space.outputs().next() == Some(output) {
-            for window in self.minimized_windows.iter().chain(self.unmapped_windows.iter()) {
+            for window in
+                self.minimized_windows.iter().chain(self.unmapped_windows.iter()).chain(self.hidden_windows.iter())
+            {
                 window.send_frame(output, now, throttle, |_, _| None);
             }
         }
@@ -1165,6 +1177,7 @@ impl Lindos {
             .elements()
             .chain(self.minimized_windows.iter())
             .chain(self.unmapped_windows.iter())
+            .chain(self.hidden_windows.iter())
             .find(|w| w.wl_surface().as_deref() == Some(surface))
             .cloned()
     }

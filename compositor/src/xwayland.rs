@@ -342,6 +342,7 @@ fn find_window(lindos: &Lindos, window: &X11Surface) -> Option<Window> {
         .space
         .elements()
         .chain(lindos.minimized_windows.iter())
+        .chain(lindos.hidden_windows.iter())
         .find(|w| w.x11_surface() == Some(window))
         .cloned()
 }
@@ -622,6 +623,7 @@ impl XwmHandler for State {
             .space
             .elements()
             .chain(lindos.minimized_windows.iter())
+            .chain(lindos.hidden_windows.iter())
             .filter(|w| w.is_x11())
             .cloned()
             .collect();

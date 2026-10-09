@@ -19,6 +19,7 @@ pub mod focus;
 pub mod grabs;
 pub mod snap;
 pub mod switcher;
+pub mod workspaces;
 pub mod window_menu;
 
 use std::cell::{RefCell, RefMut};
@@ -73,6 +74,11 @@ pub struct WindowState {
     pub above: bool,
     /// Snapped to half or a quarter of the screen.
     pub snapped: Option<snap::Zone>,
+    /// The desktop the window is on; `None` for windows shown on all
+    /// (X11 menus and tooltips).
+    pub workspace: Option<u32>,
+    /// Where it was when its desktop was hidden.
+    pub workspace_location: Option<Point<i32, Logical>>,
 }
 
 /// Z-index of always-on-top windows: above normal windows (`Shell`), below
@@ -293,6 +299,7 @@ pub fn parent_window(lindos: &Lindos, window: &Window) -> Option<Window> {
                 .space
                 .elements()
                 .chain(lindos.minimized_windows.iter())
+                .chain(lindos.hidden_windows.iter())
                 .find(|w| w.x11_surface().is_some_and(|x| x.window_id() == parent_id))
                 .cloned()
         }
@@ -387,6 +394,7 @@ pub fn toplevel_commit(lindos: &mut Lindos, surface: &WlSurface) {
         debug!(title = window.title(), "Toplevel unmapped by client");
         lindos.space.unmap_elem(&window);
         lindos.minimized_windows.retain(|w| w != &window);
+        lindos.hidden_windows.retain(|w| w != &window);
         lindos.unmapped_windows.push(window.clone());
         {
             let mut state = window_state(&window);
@@ -447,6 +455,7 @@ fn map_new_window(lindos: &mut Lindos, window: Window) {
 
     let location = initial_location(lindos, &window);
     debug!(title = window.title(), app_id = window.app_id(), ?location, "Mapping window");
+    workspaces::adopt(lindos, &window);
     lindos.space.map_element(window.clone(), location, false);
 
     if wants_fullscreen {
@@ -470,6 +479,7 @@ fn map_new_window(lindos: &mut Lindos, window: Window) {
 /// Map an X11 window that asked to be mapped.
 pub fn map_x11_window(lindos: &mut Lindos, window: Window) {
     let location = initial_location(lindos, &window);
+    workspaces::adopt(lindos, &window);
     lindos.space.map_element(window.clone(), location, false);
     if let Some(x11) = window.x11_surface() {
         let geo = Rectangle::new(location, window.geometry().size);
@@ -487,6 +497,7 @@ pub fn remove_window(lindos: &mut Lindos, window: &Window) {
     lindos.space.unmap_elem(window);
     lindos.minimized_windows.retain(|w| w != window);
     lindos.unmapped_windows.retain(|w| w != window);
+    lindos.hidden_windows.retain(|w| w != window);
     if lindos.focused_window.as_ref() == Some(window) {
         lindos.focused_window = None;
         // Give focus back to the parent of a closed dialog.
@@ -792,6 +803,12 @@ pub fn minimize(lindos: &mut Lindos, window: &Window) {
 
 /// Bring a window to the front, restoring it if it was minimized.
 pub fn activate_window(lindos: &mut Lindos, window: &Window) {
+    // A window on another desktop: go there, as Windows does.
+    if lindos.hidden_windows.contains(window)
+        && let Some(index) = workspaces::desktop_of(lindos, window)
+    {
+        workspaces::switch_to(lindos, index);
+    }
     if let Some(index) = lindos.minimized_windows.iter().position(|w| w == window) {
         lindos.minimized_windows.remove(index);
         let location = {
@@ -832,7 +849,12 @@ pub fn is_fullscreen_on(window: &Window, output: &Output) -> bool {
 /// changes, size changes). Runs last, after focus was updated.
 pub fn send_pending_configures(lindos: &Lindos) {
     for window in
-        lindos.space.elements().chain(lindos.minimized_windows.iter()).chain(lindos.unmapped_windows.iter())
+        lindos
+            .space
+            .elements()
+            .chain(lindos.minimized_windows.iter())
+            .chain(lindos.unmapped_windows.iter())
+            .chain(lindos.hidden_windows.iter())
     {
         if let Some(toplevel) = window.toplevel()
             && toplevel.is_initial_configure_sent()
@@ -846,6 +868,7 @@ pub fn send_pending_configures(lindos: &Lindos) {
 pub fn refresh_windows(lindos: &mut Lindos) {
     lindos.minimized_windows.retain(IsAlive::alive);
     lindos.unmapped_windows.retain(IsAlive::alive);
+    lindos.hidden_windows.retain(IsAlive::alive);
     if lindos.focused_window.as_ref().is_some_and(|w| !w.alive()) {
         lindos.focused_window = None;
     }

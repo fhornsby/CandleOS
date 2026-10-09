@@ -116,6 +116,7 @@ fn apply(state: &mut State, id: u32, region: Option<Vec<[u32; 4]>>) {
         .space
         .elements()
         .chain(lindos.minimized_windows.iter())
+        .chain(lindos.hidden_windows.iter())
         .find(|w| w.x11_surface().is_some_and(|x| x.window_id() == id))
         .cloned()
     else {

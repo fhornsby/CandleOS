@@ -413,6 +413,19 @@ fn run_action(state: &mut State, action: KeyAction) {
                     }
                 }
             }
+            Action::WorkspaceNext => shell::workspaces::switch_by(lindos, 1),
+            Action::WorkspacePrevious => shell::workspaces::switch_by(lindos, -1),
+            Action::WorkspaceNew => shell::workspaces::add(lindos),
+            Action::WorkspaceClose => {
+                let index = lindos.workspaces.active();
+                shell::workspaces::remove(lindos, index);
+            }
+            Action::MoveToWorkspaceNext | Action::MoveToWorkspacePrevious => {
+                if let Some(window) = lindos.focused_window.clone() {
+                    let delta = if matches!(action, Action::MoveToWorkspaceNext) { 1 } else { -1 };
+                    shell::workspaces::move_window_by(lindos, &window, delta);
+                }
+            }
             Action::FocusNextWindow => shell::switcher::advance(lindos, true),
             Action::FocusPreviousWindow => shell::switcher::advance(lindos, false),
             Action::Screenshot => crate::screenshot::take(state, false),
