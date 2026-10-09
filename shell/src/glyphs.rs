@@ -88,6 +88,19 @@ glyph!(
     r#"<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M8 9V6h8v3M8 16v-3M12 16v-3M16 16v-3"/>"#
 );
 
+/// Microphone, struck through when muted.
+pub fn microphone(muted: bool) -> Handle {
+    cached(format!("microphone-{muted}"), || {
+        let mut body = String::from(
+            r#"<rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/>"#,
+        );
+        if muted {
+            body.push_str(r#"<path d="M4.5 4.5l15 15"/>"#);
+        }
+        body
+    })
+}
+
 /// Glyphs whose shape depends on a value, built once per value.
 fn cached(key: String, build: impl FnOnce() -> String) -> Handle {
     use std::{collections::HashMap, sync::Mutex};

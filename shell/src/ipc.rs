@@ -1,5 +1,5 @@
 //! Control socket, so key bindings can drive the shell:
-//! `lindos-shell toggle-start-menu`.
+//! `lindos-shell toggle-start-menu`, `lindos-shell volume-up` and so on.
 
 use std::{
     io::{BufRead, BufReader, Write},
@@ -16,14 +16,37 @@ use tracing::warn;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     ToggleStartMenu,
+    /// Media keys, which the compositor binds to these commands.
+    VolumeUp,
+    VolumeDown,
+    VolumeMute,
+    MicMute,
+    BrightnessUp,
+    BrightnessDown,
+    PlayPause,
+    Next,
+    Previous,
+    Stop,
 }
 
 impl Command {
+    pub const ALL: &[(&str, Command)] = &[
+        ("toggle-start-menu", Self::ToggleStartMenu),
+        ("volume-up", Self::VolumeUp),
+        ("volume-down", Self::VolumeDown),
+        ("volume-mute", Self::VolumeMute),
+        ("mic-mute", Self::MicMute),
+        ("brightness-up", Self::BrightnessUp),
+        ("brightness-down", Self::BrightnessDown),
+        ("play-pause", Self::PlayPause),
+        ("next", Self::Next),
+        ("previous", Self::Previous),
+        ("stop", Self::Stop),
+    ];
+
     pub fn parse(s: &str) -> Option<Self> {
-        match s.trim() {
-            "toggle-start-menu" => Some(Self::ToggleStartMenu),
-            _ => None,
-        }
+        let s = s.trim();
+        Self::ALL.iter().find(|(name, _)| *name == s).map(|(_, command)| *command)
     }
 }
 

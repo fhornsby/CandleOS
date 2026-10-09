@@ -302,6 +302,12 @@ pub async fn toggle_mute() {
     refresh_soon();
 }
 
+/// Mute or unmute the default microphone; its new state, if there is one.
+pub async fn toggle_mic() -> Option<bool> {
+    pactl(&["set-source-mute", "@DEFAULT_SOURCE@", "toggle"]).await?;
+    Some(pactl(&["get-source-mute", "@DEFAULT_SOURCE@"]).await?.contains("yes"))
+}
+
 pub async fn set_brightness(device: String, value: u32) {
     let result = async {
         let conn = zbus::Connection::system().await?;

@@ -295,6 +295,8 @@ pub struct Lindos {
     pub suppressed_keys: HashSet<Keycode>,
     /// Super key pressed on its own, waiting to see whether it is a tap.
     pub super_tap: Option<Keycode>,
+    /// A held volume or brightness key and the timer repeating its action.
+    pub binding_repeat: Option<(Keycode, smithay::reexports::calloop::RegistrationToken)>,
     /// The open window menu, if any.
     pub window_menu: Option<crate::shell::window_menu::WindowMenu>,
     /// Layer surface with on-demand keyboard interactivity the user clicked.
@@ -540,6 +542,7 @@ impl Lindos {
             dnd_icon: None,
             suppressed_keys: HashSet::new(),
             super_tap: None,
+            binding_repeat: None,
             window_menu: None,
             layer_focus: None,
             focused_window: None,

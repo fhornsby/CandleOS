@@ -10,7 +10,7 @@ use smithay::{
     },
     desktop::{Window, WindowSurfaceType, layer_map_for_output},
     input::{
-        keyboard::{FilterResult, Keysym, keysyms},
+        keyboard::{FilterResult, Keycode, Keysym, keysyms},
         pointer::{
             AxisFrame, ButtonEvent, GestureHoldBeginEvent, GestureHoldEndEvent, GesturePinchBeginEvent,
             GesturePinchEndEvent, GesturePinchUpdateEvent, GestureSwipeBeginEvent, GestureSwipeEndEvent,
@@ -191,6 +191,7 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
     let keyboard = state.lindos.keyboard.clone();
 
     let mut tapped = None;
+    let mut repeat = None;
     let action = keyboard.input(state, keycode, key_state, serial, time, |state, mods, handle| {
         let lindos = &mut state.lindos;
         if key_state == KeyState::Released {
@@ -217,6 +218,19 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
             return FilterResult::Intercept(Some(KeyAction::VtSwitch(vt)));
         }
 
+        // Volume, brightness and playback keys work everywhere, the lock
+        // screen and fullscreen games included.
+        let sym: Keysym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
+        if is_media_key(sym)
+            && let Some(action) = lindos.config.keybindings.action_for(mods, sym)
+        {
+            lindos.suppressed_keys.insert(keycode);
+            if repeats(sym) {
+                repeat = Some(action.clone());
+            }
+            return FilterResult::Intercept(Some(KeyAction::Bound(action.clone())));
+        }
+
         if lindos.lock_state.is_locked() || shortcuts_inhibited(lindos) {
             return FilterResult::Forward;
         }
@@ -227,7 +241,6 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
             return FilterResult::Intercept(Some(KeyAction::WindowMenu(handle.modified_sym())));
         }
 
-        let sym: Keysym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
         if matches!(sym, Keysym::Super_L | Keysym::Super_R) && !mods.ctrl && !mods.alt && !mods.shift {
             lindos.super_tap = Some(keycode);
             return FilterResult::Forward;
@@ -239,11 +252,73 @@ fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
         FilterResult::Forward
     });
 
+    if key_state == KeyState::Released
+        && let Some((_, token)) = state.lindos.binding_repeat.take_if(|(k, _)| *k == keycode)
+    {
+        state.lindos.loop_handle.remove(token);
+    }
     if let Some(Some(action)) = action {
         run_action(state, action);
     }
     if let Some(action) = tapped {
         run_action(state, KeyAction::Bound(action));
+    }
+    if let Some(action) = repeat {
+        start_binding_repeat(state, keycode, action);
+    }
+}
+
+/// Keys for the volume, brightness and the music player.
+fn is_media_key(sym: Keysym) -> bool {
+    matches!(
+        sym,
+        Keysym::XF86_AudioRaiseVolume
+            | Keysym::XF86_AudioLowerVolume
+            | Keysym::XF86_AudioMute
+            | Keysym::XF86_AudioMicMute
+            | Keysym::XF86_MonBrightnessUp
+            | Keysym::XF86_MonBrightnessDown
+            | Keysym::XF86_AudioPlay
+            | Keysym::XF86_AudioPause
+            | Keysym::XF86_AudioNext
+            | Keysym::XF86_AudioPrev
+            | Keysym::XF86_AudioStop
+    )
+}
+
+/// Media keys that keep acting while held, at the keyboard repeat rate.
+fn repeats(sym: Keysym) -> bool {
+    matches!(
+        sym,
+        Keysym::XF86_AudioRaiseVolume
+            | Keysym::XF86_AudioLowerVolume
+            | Keysym::XF86_MonBrightnessUp
+            | Keysym::XF86_MonBrightnessDown
+    )
+}
+
+/// Repeat a held key's bound action until the key is released. Clients
+/// repeat keys themselves; bindings never reach them, so the compositor
+/// does it here (more slowly than typing, as each step spawns a command).
+fn start_binding_repeat(state: &mut State, keycode: Keycode, action: Action) {
+    use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+    let lindos = &mut state.lindos;
+    if let Some((_, token)) = lindos.binding_repeat.take() {
+        lindos.loop_handle.remove(token);
+    }
+    let keyboard = &lindos.config.input.keyboard;
+    let delay = std::time::Duration::from_millis(keyboard.repeat_delay.max(100) as u64);
+    let interval = std::time::Duration::from_millis((1000 / keyboard.repeat_rate.clamp(1, 10)) as u64);
+    let timer = lindos.loop_handle.insert_source(Timer::from_duration(delay), move |_, _, state| {
+        if state.lindos.binding_repeat.is_none_or(|(k, _)| k != keycode) {
+            return TimeoutAction::Drop;
+        }
+        run_action(state, KeyAction::Bound(action.clone()));
+        TimeoutAction::ToDuration(interval)
+    });
+    match timer {
+        Ok(token) => lindos.binding_repeat = Some((keycode, token)),
+        Err(err) => warn!("Cannot repeat the key binding: {err}"),
     }
 }
 
@@ -300,6 +375,7 @@ fn run_action(state: &mut State, action: KeyAction) {
                 Some(terminal) => lindos.spawn(&[terminal.to_owned()]),
                 None => warn!(tried = ?crate::utils::TERMINALS, "No terminal installed"),
             },
+            Action::None => {}
         },
     }
 }

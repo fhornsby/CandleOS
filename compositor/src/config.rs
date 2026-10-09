@@ -457,6 +457,8 @@ pub enum Action {
     ScreenshotWindow,
     /// Open the default terminal (see `utils::TERMINALS`).
     Terminal,
+    /// Nothing: unbinds a default binding.
+    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -559,6 +561,18 @@ impl Default for Keybindings {
             ("Alt+Print", Action::ScreenshotWindow),
             ("Alt+Tab", Action::FocusNextWindow),
             ("Alt+Shift+Tab", Action::FocusPreviousWindow),
+            // Media keys: the shell changes the level and shows it.
+            ("XF86AudioRaiseVolume", shell("volume-up")),
+            ("XF86AudioLowerVolume", shell("volume-down")),
+            ("XF86AudioMute", shell("volume-mute")),
+            ("XF86AudioMicMute", shell("mic-mute")),
+            ("XF86MonBrightnessUp", shell("brightness-up")),
+            ("XF86MonBrightnessDown", shell("brightness-down")),
+            ("XF86AudioPlay", shell("play-pause")),
+            ("XF86AudioPause", shell("play-pause")),
+            ("XF86AudioNext", shell("next")),
+            ("XF86AudioPrev", shell("previous")),
+            ("XF86AudioStop", shell("stop")),
         ];
         Self(
             defaults
@@ -569,18 +583,28 @@ impl Default for Keybindings {
     }
 }
 
+/// A command for the shell's control socket.
+fn shell(command: &str) -> Action {
+    Action::Spawn(vec!["lindos-shell".into(), command.into()])
+}
+
 impl<'de> Deserialize<'de> for Keybindings {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // The user table *replaces* the defaults wholesale, which makes it
-        // possible to unbind a default by simply not listing it.
+        // The user table goes over the defaults, so new defaults (and keys
+        // the user never thought of) keep working; `"none"` unbinds one.
         let table = BTreeMap::<String, Action>::deserialize(deserializer)?;
-        let mut bindings = Vec::with_capacity(table.len());
+        let mut seen = Vec::with_capacity(table.len());
+        let mut bindings = Self::default().0;
         for (combo, action) in table {
             let combo: KeyCombo = combo.parse().map_err(de::Error::custom)?;
-            if bindings.iter().any(|(c, _)| *c == combo) {
+            if seen.contains(&combo) {
                 return Err(de::Error::custom(format!("duplicate key binding for {combo:?}")));
             }
-            bindings.push((combo, action));
+            seen.push(combo);
+            bindings.retain(|(c, _)| *c != combo);
+            if action != Action::None {
+                bindings.push((combo, action));
+            }
         }
         Ok(Self(bindings))
     }
@@ -714,7 +738,8 @@ mod tests {
         assert_eq!(output.mode, Some(ModeConfig { width: 2560, height: 1600, refresh: Some(120.0) }));
         assert_eq!(output.transform, TransformConfig::Rotate90);
         assert_eq!(config.cursor_size(), 32);
-        assert_eq!(config.keybindings.0.len(), 2);
+        // Super+Return replaces a default; Ctrl+Alt+Delete is new.
+        assert_eq!(config.keybindings.0.len(), Keybindings::default().0.len() + 1);
         assert!(!config.input.touchpad.tap);
         assert_eq!(config.environment["QT_QPA_PLATFORM"], "wayland");
     }
@@ -741,7 +766,8 @@ mod tests {
     #[test]
     fn example_config_parses() {
         let config = Config::parse(include_str!("../../resources/compositor.example.toml")).unwrap();
-        assert_eq!(config.keybindings.0.len(), 12);
+        // The example repeats defaults; nothing is lost or added.
+        assert_eq!(config.keybindings.0.len(), Keybindings::default().0.len());
         assert_eq!(config.spawn_at_startup.0.len(), 1);
     }
 
@@ -765,6 +791,8 @@ mod tests {
     fn super_tap_binding() {
         assert!(Keybindings::default().super_tap().is_some());
         let config = Config::parse("[keybindings]\n\"Super+Q\" = \"quit\"").unwrap();
+        assert!(config.keybindings.super_tap().is_some(), "user bindings go over the defaults");
+        let config = Config::parse("[keybindings]\nSuper = \"none\"").unwrap();
         assert!(config.keybindings.super_tap().is_none());
         let config = Config::parse("[keybindings]\nSuper = \"quit\"").unwrap();
         assert_eq!(config.keybindings.super_tap(), Some(&Action::Quit));

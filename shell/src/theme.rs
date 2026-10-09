@@ -144,6 +144,10 @@ pub fn hover() -> Color {
 pub fn pressed() -> Color {
     palette().pressed
 }
+/// The unfilled part of a level bar.
+pub fn track() -> Color {
+    palette().fill[2]
+}
 pub fn running_dot() -> Color {
     palette().running_dot
 }

@@ -13,7 +13,9 @@ mod desktop;
 mod glyphs;
 mod ipc;
 mod lock;
+mod media;
 mod notifications;
+mod osd;
 mod pam;
 mod pins;
 mod quick_settings;
@@ -61,7 +63,8 @@ fn main() -> anyhow::Result<()> {
     match args.next().as_deref() {
         None => {}
         Some("-h" | "--help") => {
-            println!("Usage: lindos-shell [toggle-start-menu | lock]");
+            let commands: Vec<&str> = ipc::Command::ALL.iter().map(|(name, _)| *name).collect();
+            println!("Usage: lindos-shell [lock | {}]", commands.join(" | "));
             return Ok(());
         }
         Some("lock") => return lock::run(),
@@ -203,6 +206,8 @@ pub struct Shell {
     pub task_menu: Option<taskbar::TaskMenu>,
     /// Order of running apps that are not pinned (they can be dragged too).
     pub unpinned_order: Vec<String>,
+    /// Volume or brightness indicator after a media key.
+    pub osd: Option<osd::Osd>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,6 +237,8 @@ pub enum Message {
     OutputAdded(String),
     Toplevels(toplevels::Event),
     Ipc(ipc::Command),
+    ShowOsd(osd::Kind),
+    HideOsd(u64),
     Notifications(notifications::Event),
     ToastClose(u32),
     ToastAction(u32, String),
@@ -338,6 +345,7 @@ impl Shell {
             hover: None,
             hover_generation: 0,
             tooltip: None,
+            osd: None,
             press: None,
             task_menu: None,
             unpinned_order: Vec::new(),
@@ -535,6 +543,9 @@ impl Shell {
                     self.open_menu()
                 }
             }
+            Message::Ipc(command) => self.media_key(command),
+            Message::ShowOsd(kind) => self.show_osd(kind),
+            Message::HideOsd(generation) => self.hide_osd(generation),
             Message::CloseMenu => {
                 Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu()])
             }
@@ -561,6 +572,9 @@ impl Shell {
                 }
                 if self.tooltip.as_ref().is_some_and(|t| t.id == id) {
                     self.tooltip = None;
+                }
+                if self.osd.as_ref().is_some_and(|o| o.id == id) {
+                    self.osd = None;
                 }
                 Task::none()
             }
@@ -732,6 +746,7 @@ impl Shell {
             _ if self.tooltip.as_ref().is_some_and(|t| t.id == id) => {
                 self.tooltip_view(self.tooltip.as_ref().unwrap())
             }
+            _ if self.osd.as_ref().is_some_and(|o| o.id == id) => self.osd_view(self.osd.as_ref().unwrap()),
             _ if self.wallpapers.contains_key(&id) => self.wallpaper.view(),
             _ if self.toast_surface == Some(id) => self.toasts_view(),
             _ => self.taskbar(),

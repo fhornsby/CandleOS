@@ -71,7 +71,9 @@ x11 = true
 # Traffic lights, left to right, at the right end of the title bar.
 buttons = ["minimize", "maximize", "close"]
 
-# Key bindings replace the defaults entirely when this table is present.
+# Key bindings. These go over the defaults (listed here); set a key to
+# "none" to unbind it. The volume, brightness and playback keys work even on
+# the lock screen, e.g. "XF86AudioRaiseVolume" = { spawn = ["lindos-shell", "volume-up"] }.
 [keybindings]
 # Tapping Super on its own.
 "Super" = { spawn = ["lindos-shell", "toggle-start-menu"] }
