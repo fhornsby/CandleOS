@@ -57,6 +57,13 @@ impl Backend {
         }
     }
 
+    /// Apply changed input settings (libinput devices exist only on udev).
+    pub fn configure_input_devices(&mut self, config: &crate::config::Config) {
+        if let Self::Udev(b) = self {
+            b.configure_input_devices(config);
+        }
+    }
+
     pub fn seat_name(&self) -> String {
         match self {
             Self::Udev(b) => b.seat_name(),

@@ -110,9 +110,11 @@ own chrome should set `WindowDecorations="BorderOnly"` and
 [docs/protocols.md](docs/protocols.md).
 
 Settings apps (Laurel Settings) write `~/.config/lindos/settings.toml`:
-`wallpaper`, `wallpaper-mode` and `translucency`. The shell and the
-compositor watch it and apply changes straight away; its values win over
-the hand-written files below.
+`wallpaper`, `wallpaper-mode`, `translucency`, the keyboard (layouts, key
+repeat) and the mouse and touchpad (speed, scrolling, tap to click). The
+shell and the compositor watch it and apply changes straight away; its
+values win over the hand-written files below. The keys are listed in
+`compositor/src/desktop_settings.rs` and `shell/src/desktop.rs`.
 
 Configuration lives in `~/.config/lindos/compositor.toml` and
 `~/.config/lindos/shell.toml`; see

@@ -170,6 +170,8 @@ pub struct Udev {
     gpus: GpuManager<GpuBackend>,
     devices: HashMap<DrmNode, GpuDevice>,
     keyboards: Vec<smithay::reexports::input::Device>,
+    /// Every libinput device, to apply changed settings to.
+    input_devices: Vec<smithay::reexports::input::Device>,
     udev_backend: Option<UdevBackend>,
 }
 
@@ -230,6 +232,9 @@ impl Udev {
             .insert_source(libinput_backend, |mut event, _, state| {
                 if let InputEvent::DeviceAdded { device } = &mut event {
                     configure_libinput_device(device, &state.lindos.config);
+                    if let Backend::Udev(udev) = &mut state.backend {
+                        udev.input_devices.push(device.clone());
+                    }
                     if device.has_capability(DeviceCapability::Keyboard) {
                         let leds = state.lindos.keyboard.led_state();
                         device.led_update(leds.into());
@@ -241,6 +246,7 @@ impl Udev {
                     && let Backend::Udev(udev) = &mut state.backend
                 {
                     udev.keyboards.retain(|d| d != device);
+                    udev.input_devices.retain(|d| d != device);
                 }
                 crate::input::process_input_event(state, event);
             })
@@ -262,6 +268,7 @@ impl Udev {
             gpus,
             devices: HashMap::new(),
             keyboards: Vec::new(),
+            input_devices: Vec::new(),
             udev_backend: Some(udev_backend),
         })
     }
@@ -943,6 +950,15 @@ fn surface_feedback(
         .build()
         .ok()?;
     Some(SurfaceDmabufFeedback { render, scanout })
+}
+
+impl Udev {
+    /// Apply changed input settings to every connected device.
+    pub fn configure_input_devices(&mut self, config: &Config) {
+        for device in &mut self.input_devices {
+            configure_libinput_device(device, config);
+        }
+    }
 }
 
 fn configure_libinput_device(device: &mut smithay::reexports::input::Device, config: &Config) {

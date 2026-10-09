@@ -240,6 +240,9 @@ pub struct PassiveGlobals {
 
 pub struct Lindos {
     pub config: Config,
+    /// `[input]` as `compositor.toml` has it; `config.input` adds the
+    /// desktop settings on top.
+    pub input_from_file: crate::config::InputConfig,
     pub display_handle: DisplayHandle,
     pub loop_handle: LoopHandle<'static, State>,
     pub loop_signal: LoopSignal,
@@ -334,7 +337,7 @@ pub struct Lindos {
 
 impl Lindos {
     pub fn new(
-        config: Config,
+        mut config: Config,
         cli: &Cli,
         loop_handle: LoopHandle<'static, State>,
         loop_signal: LoopSignal,
@@ -344,6 +347,9 @@ impl Lindos {
         let dh = display.handle();
         let screenshot_clipboard = crate::screenshot::clipboard_channel(&loop_handle)?;
         crate::desktop_settings::watch(&loop_handle);
+        let desktop_settings = crate::desktop_settings::DesktopSettings::load();
+        let input_from_file = config.input.clone();
+        config.input = desktop_settings.input(&input_from_file);
         let clock = Clock::<Monotonic>::new();
 
         // Listen on the Wayland socket.
@@ -558,7 +564,8 @@ impl Lindos {
             session_command_status: None,
             pending_unblock: Vec::new(),
             screenshot_clipboard,
-            translucency: crate::desktop_settings::translucency(),
+            translucency: desktop_settings.translucency,
+            input_from_file,
             dark: false,
         })
     }
