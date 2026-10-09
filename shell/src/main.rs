@@ -6,6 +6,7 @@
 //! blurs behind, and a transparent full-output backdrop that closes the menu
 //! on outside clicks.
 
+mod appearance;
 mod apps;
 mod config;
 mod glyphs;
@@ -183,6 +184,8 @@ pub struct Shell {
     pub status: status::Status,
     pub quick: Option<quick_settings::QuickSettings>,
     pub do_not_disturb: bool,
+    /// The desktop's dark mode setting; `None` when it can't be changed.
+    pub dark_mode: Option<bool>,
     /// Fingerprint of the application directories `apps` was read from,
     /// and a newer one waiting to settle before rescanning.
     apps_fingerprint: u64,
@@ -238,6 +241,8 @@ pub enum Message {
     ToggleWifi,
     ToggleBluetooth,
     ToggleDnd,
+    Appearance(Option<bool>),
+    ToggleDarkMode,
     Session(session::Event),
     Autostart,
     ToggleMenu,
@@ -318,6 +323,7 @@ impl Shell {
             status: status::Status::default(),
             quick: None,
             do_not_disturb: false,
+            dark_mode: None,
             apps_fingerprint,
             apps_pending: None,
             hover: None,
@@ -349,6 +355,7 @@ impl Shell {
         ];
         subscriptions.push(notifications::subscription().map(Message::Notifications));
         subscriptions.push(status::subscription().map(Message::Status));
+        subscriptions.push(appearance::subscription().map(Message::Appearance));
         subscriptions.push(
             session::idle(session::IdleConfig {
                 lock_after: self.config.idle_lock_minutes,
@@ -458,6 +465,19 @@ impl Shell {
             },
             Message::ToggleBluetooth => match &self.status.bluetooth {
                 Some(bt) => Task::future(status::set_bluetooth(bt.adapter.clone(), !bt.powered)).discard(),
+                None => Task::none(),
+            },
+            Message::Appearance(dark) => {
+                tracing::debug!(?dark, "Colour scheme");
+                self.dark_mode = dark;
+                Task::none()
+            }
+            Message::ToggleDarkMode => match self.dark_mode {
+                Some(dark) => {
+                    // Show it at once; the monitor confirms.
+                    self.dark_mode = Some(!dark);
+                    Task::future(appearance::set_dark(!dark)).discard()
+                }
                 None => Task::none(),
             },
             Message::ToggleDnd => {

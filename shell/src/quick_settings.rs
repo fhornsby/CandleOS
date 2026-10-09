@@ -63,7 +63,7 @@ fn speaker_glyph(audio: &status::Audio) -> iced::widget::svg::Handle {
 }
 
 fn panel_height(status: &Status) -> f32 {
-    // Wi-Fi, Bluetooth and Do Not Disturb: two rows of tiles.
+    // Wi-Fi, Bluetooth, Do Not Disturb and Dark Mode: two rows of tiles.
     let tile_rows = 2.0;
     // Sound always has a row (saying so when there is no audio); display
     // brightness only with a backlight.
@@ -198,6 +198,16 @@ impl Shell {
             self.do_not_disturb,
             Some(Message::ToggleDnd),
         ));
+        tiles.push(match self.dark_mode {
+            Some(dark) => tile(
+                glyphs::appearance(),
+                "Dark Mode",
+                if dark { "On" } else { "Off" }.to_owned(),
+                dark,
+                Some(Message::ToggleDarkMode),
+            ),
+            None => tile(glyphs::appearance(), "Dark Mode", "Unavailable".to_owned(), false, None),
+        });
 
         let mut grid = Column::new().spacing(SPACING);
         let mut tiles = tiles.into_iter();
@@ -288,24 +298,24 @@ fn tile<'a>(
     let badge = container(icon(glyph, 16.0, if on { iced::Color::WHITE } else { foreground }))
         .center(Length::Fixed(32.0))
         .style(theme::tile_badge(on));
-    button(
-        row![
-            badge,
-            column![
-                text(title).size(13).font(theme::FONT_SEMIBOLD).color(foreground),
-                text(detail).size(11).color(theme::TEXT_SECONDARY),
-            ]
-            .spacing(1),
+    let content = row![
+        badge,
+        column![
+            text(title).size(13).font(theme::FONT_SEMIBOLD).color(foreground),
+            text(detail).size(11).color(theme::TEXT_SECONDARY),
         ]
-        .spacing(10)
-        .align_y(Alignment::Center),
-    )
-    .padding(Padding { left: 12.0, right: 8.0, top: 0.0, bottom: 0.0 })
-    .width(Length::Fill)
-    .height(TILE_HEIGHT)
-    .style(theme::quick_tile)
-    .on_press_maybe(message)
-    .into()
+        .spacing(1),
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center);
+    // Centred in the tile's height, not at its top.
+    button(container(content).height(Length::Fill).align_y(Alignment::Center))
+        .padding(Padding { left: 12.0, right: 8.0, top: 0.0, bottom: 0.0 })
+        .width(Length::Fill)
+        .height(TILE_HEIGHT)
+        .style(theme::quick_tile)
+        .on_press_maybe(message)
+        .into()
 }
 
 fn slider_row<'a>(

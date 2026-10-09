@@ -20,6 +20,11 @@ macro_rules! glyph {
     };
 }
 
+// A circle, its right half filled: light and dark.
+glyph!(
+    appearance,
+    r#"<circle cx="12" cy="12" r="8.25"/><path d="M12 3.75a8.25 8.25 0 0 1 0 16.5z" fill="black"/>"#
+);
 glyph!(search, r#"<circle cx="10.5" cy="10.5" r="6.25"/><path d="M15.2 15.2 20 20"/>"#);
 glyph!(power, r#"<path d="M12 3.5v8"/><path d="M7.1 6.6a7.5 7.5 0 1 0 9.8 0"/>"#);
 glyph!(
