@@ -249,6 +249,14 @@ where
             blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
         }
     }
+    // Where a dragged window would snap: under the dragged (topmost)
+    // window, over the others.
+    let snap_preview = lindos
+        .snap_preview
+        .as_ref()
+        .is_some_and(|p| p.frame.overlaps(output_geo))
+        .then(|| crate::shell::snap::preview_element(lindos, renderer, output_geo.loc, scale))
+        .flatten();
     {
         let map = layer_map_for_output(output);
         let layer_elements = |renderer: &mut R,
@@ -340,8 +348,15 @@ where
             }
         } else {
             layer_elements(renderer, Layer::Top, &mut elements, &mut blurs);
+            let mut snap_preview = snap_preview;
             for window in normal {
                 window_elements(renderer, &window, &mut elements, &mut blurs);
+                if let Some(preview) = snap_preview.take() {
+                    elements.push(OutputRenderElement::Memory(preview));
+                }
+            }
+            if let Some(preview) = snap_preview {
+                elements.push(OutputRenderElement::Memory(preview));
             }
             layer_elements(renderer, Layer::Bottom, &mut elements, &mut blurs);
             layer_elements(renderer, Layer::Background, &mut elements, &mut blurs);

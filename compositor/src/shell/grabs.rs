@@ -2,6 +2,7 @@
 
 use smithay::{
     desktop::{Window, WindowSurface},
+    output::Output,
     input::{
         Seat,
         pointer::{
@@ -269,7 +270,7 @@ pub fn start_move(state: &mut State, seat: &Seat<State>, window: &Window, serial
         return;
     }
     let initial_location = prepare_move(&mut state.lindos, window, start_data.location);
-    let grab = PointerMoveGrab { start_data, window: window.clone(), initial_location };
+    let grab = PointerMoveGrab { start_data, window: window.clone(), initial_location, snap: None };
     pointer.set_grab(state, grab, serial, Focus::Clear);
 }
 
@@ -290,11 +291,11 @@ fn grab_focus_matches(focus: &Option<(PointerFocusTarget, Point<f64, Logical>)>,
 /// under the pointer at the same relative position.
 fn prepare_move(lindos: &mut Lindos, window: &Window, pointer: Point<f64, Logical>) -> Point<i32, Logical> {
     let geometry = lindos.space.element_geometry(window).unwrap_or_default();
-    let (maximized, fullscreen, restore) = {
+    let (maximized, snapped, fullscreen, restore) = {
         let state = window_state(window);
-        (state.maximized, state.fullscreen_output.is_some(), state.restore_geometry)
+        (state.maximized, state.snapped.is_some(), state.fullscreen_output.is_some(), state.restore_geometry)
     };
-    if fullscreen || !maximized {
+    if fullscreen || !(maximized || snapped) {
         return geometry.loc;
     }
     let restore_size = restore.map(|r| r.size).unwrap_or(geometry.size);
@@ -306,7 +307,11 @@ fn prepare_move(lindos: &mut Lindos, window: &Window, pointer: Point<f64, Logica
     let new_loc =
         Point::from(((pointer.x - fraction * restore_size.w as f64).round() as i32, geometry.loc.y));
     window_state(window).restore_geometry = Some(Rectangle::new(new_loc, restore_size));
-    super::set_maximized(lindos, window, false);
+    if maximized {
+        super::set_maximized(lindos, window, false);
+    } else {
+        super::snap::set_snapped(lindos, window, None);
+    }
     // The location is applied immediately for the grab; drop the pending
     // move from the unmaximize so it does not snap back later.
     window_state(window).pending_location = None;
@@ -318,6 +323,22 @@ pub struct PointerMoveGrab {
     start_data: PointerGrabStartData<State>,
     window: Window,
     initial_location: Point<i32, Logical>,
+    /// The screen edge under the pointer: where the window snaps on release.
+    snap: Option<(Output, super::snap::Target)>,
+}
+
+impl PointerMoveGrab {
+    fn update_snap(&mut self, lindos: &mut Lindos, pointer: Point<f64, Logical>) {
+        let snap = super::snap::target_at(lindos, pointer);
+        if snap == self.snap {
+            return;
+        }
+        lindos.snap_preview = snap.as_ref().map(|(output, target)| {
+            super::snap::Preview::new(super::snap::preview_frame(lindos, output, *target))
+        });
+        self.snap = snap;
+        lindos.queue_redraw_all();
+    }
 }
 
 impl PointerGrab<State> for PointerMoveGrab {
@@ -347,6 +368,7 @@ impl PointerGrab<State> for PointerMoveGrab {
             let _ = x11.configure(Rectangle::new(location, self.window.geometry().size));
         }
         lindos.queue_redraw_all();
+        self.update_snap(lindos, event.location);
     }
 
     fn relative_motion(
@@ -443,7 +465,23 @@ impl PointerGrab<State> for PointerMoveGrab {
         &self.start_data
     }
 
-    fn unset(&mut self, _data: &mut State) {}
+    /// Released over a screen edge: snap there.
+    fn unset(&mut self, data: &mut State) {
+        let lindos = &mut data.lindos;
+        if lindos.snap_preview.take().is_some() {
+            lindos.queue_redraw_all();
+        }
+        let Some((_, target)) = self.snap.take() else {
+            return;
+        };
+        if !self.window.alive() {
+            return;
+        }
+        match target {
+            super::snap::Target::Maximize => super::set_maximized(lindos, &self.window, true),
+            super::snap::Target::Zone(zone) => super::snap::set_snapped(lindos, &self.window, Some(zone)),
+        }
+    }
 }
 
 pub struct PointerResizeGrab {

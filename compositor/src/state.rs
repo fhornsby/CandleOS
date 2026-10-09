@@ -341,6 +341,8 @@ pub struct Lindos {
     /// Idle time before the screens go off; `None` for never.
     pub screen_off_after: Option<std::time::Duration>,
     pub screens_off: bool,
+    /// Where a dragged window would snap, shown while dragging.
+    pub snap_preview: Option<crate::shell::snap::Preview>,
     pub night_shift: crate::night_shift::NightShift,
     /// The temperature last set, and whether the gamma is not neutral.
     pub night_shift_applied: u32,
@@ -593,6 +595,7 @@ impl Lindos {
             last_activity: std::time::Instant::now(),
             screen_off_after: desktop_settings.screen_off_after,
             screens_off: false,
+            snap_preview: None,
             night_shift: desktop_settings.night_shift.clone(),
             night_shift_applied: crate::night_shift::NEUTRAL,
             night_shift_was_on: false,

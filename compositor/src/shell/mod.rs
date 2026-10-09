@@ -17,6 +17,7 @@
 pub mod decorations;
 pub mod focus;
 pub mod grabs;
+pub mod snap;
 pub mod window_menu;
 
 use std::cell::{RefCell, RefMut};
@@ -69,6 +70,8 @@ pub struct WindowState {
     pub process_app_id: Option<String>,
     /// "Always on top", set from the window menu or by X11 clients.
     pub above: bool,
+    /// Snapped to half or a quarter of the screen.
+    pub snapped: Option<snap::Zone>,
 }
 
 /// Z-index of always-on-top windows: above normal windows (`Shell`), below
@@ -625,10 +628,20 @@ pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
         let current = lindos.space.element_geometry(window);
         {
             let mut state = window_state(window);
-            if !state.maximized {
+            // A snapped window already keeps its size from before.
+            if !state.maximized && state.snapped.is_none() {
                 state.restore_geometry = current.or(state.restore_geometry);
             }
             state.maximized = true;
+            state.snapped = None;
+        }
+        if let Some(toplevel) = window.toplevel() {
+            toplevel.with_pending_state(|state| {
+                use xdg_toplevel::State;
+                for edge in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
+                    state.states.unset(edge);
+                }
+            });
         }
         let area = maximized_content_area(lindos, window, &output);
         match window.underlying_surface() {
@@ -867,6 +880,10 @@ pub fn fixup_window_positions(lindos: &mut Lindos) {
                     configure_geometry(lindos, &window, area);
                 }
             }
+            continue;
+        }
+        if snap::is_snapped(&window) {
+            snap::refit(lindos, &window);
             continue;
         }
         let Some(geo) = decorations::frame_geometry(lindos, &window) else {

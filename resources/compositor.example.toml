@@ -79,9 +79,12 @@ buttons = ["minimize", "maximize", "close"]
 "Super" = { spawn = ["lindos-shell", "toggle-start-menu"] }
 "Super+Shift+E" = "quit"
 "Super+Q" = "close-window"
-"Super+Up" = "toggle-maximize"
+# Snap like Windows: halves, quarters, maximize; down goes back or minimizes.
+"Super+Left" = "snap-left"
+"Super+Right" = "snap-right"
+"Super+Up" = "snap-up"
 "Super+F" = "toggle-fullscreen"
-"Super+Down" = "minimize"
+"Super+Down" = "snap-down"
 "Super+L" = { spawn = ["lindos-shell", "lock"] }
 # Saved to ~/Pictures/Screenshots and copied to the clipboard.
 "Print" = "screenshot"

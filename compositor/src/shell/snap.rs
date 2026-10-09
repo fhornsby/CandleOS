@@ -1,0 +1,335 @@
+//! Window snapping, as on Windows: drag a window to the left or right edge
+//! of a screen to fill that half, into a corner for a quarter, to the top
+//! to maximize; Super+arrows do the same from the keyboard. Dragging a
+//! snapped window away gives it back its old size.
+
+use smithay::{
+    backend::{
+        allocator::Fourcc,
+        renderer::{
+            ImportMem, Renderer, Texture,
+            element::{
+                Kind,
+                memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement},
+            },
+        },
+    },
+    desktop::{Window, WindowSurface},
+    output::Output,
+    reexports::wayland_protocols::xdg::shell::server::xdg_toplevel,
+    utils::{Logical, Point, Rectangle, Scale, Size, Transform},
+};
+use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke, Transform as SkTransform};
+
+use super::{configure_geometry, decorations, output_for_window, window_state};
+use crate::state::Lindos;
+
+/// How close to a screen edge the pointer must be to snap.
+const EDGE: f64 = 6.0;
+/// Along a side edge, this close to the top or bottom gives a quarter.
+const CORNER: f64 = 80.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Zone {
+    Left,
+    Right,
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// Where a dragged window would go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Zone(Zone),
+    Maximize,
+}
+
+/// The part of the usable area a zone covers, title bar included.
+fn zone_frame(area: Rectangle<i32, Logical>, zone: Zone) -> Rectangle<i32, Logical> {
+    let half_w = area.size.w / 2;
+    let half_h = area.size.h / 2;
+    let (x, w) = match zone {
+        Zone::Left | Zone::TopLeft | Zone::BottomLeft => (area.loc.x, half_w),
+        _ => (area.loc.x + half_w, area.size.w - half_w),
+    };
+    let (y, h) = match zone {
+        Zone::Left | Zone::Right => (area.loc.y, area.size.h),
+        Zone::TopLeft | Zone::TopRight => (area.loc.y, half_h),
+        Zone::BottomLeft | Zone::BottomRight => (area.loc.y + half_h, area.size.h - half_h),
+    };
+    Rectangle::new(Point::from((x, y)), Size::from((w, h)))
+}
+
+/// The window's content rectangle in a zone (below its title bar).
+fn zone_content(lindos: &Lindos, window: &Window, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
+    let mut frame = zone_frame(lindos.usable_area(output), zone);
+    if decorations::is_server_side(lindos, window) {
+        frame.loc.y += decorations::TITLEBAR_HEIGHT;
+        frame.size.h = (frame.size.h - decorations::TITLEBAR_HEIGHT).max(1);
+    }
+    frame
+}
+
+/// The snap target for the pointer at `pointer`, if it is at an edge.
+pub fn target_at(lindos: &Lindos, pointer: Point<f64, Logical>) -> Option<(Output, Target)> {
+    let output = lindos.space.output_under(pointer).next()?.clone();
+    let geo = lindos.space.output_geometry(&output)?.to_f64();
+    let (left, top) = (geo.loc.x, geo.loc.y);
+    let (right, bottom) = (left + geo.size.w - 1.0, top + geo.size.h - 1.0);
+    // An edge shared with another screen is not a screen edge.
+    let open = |x: f64, y: f64| lindos.space.output_under(Point::from((x, y))).next().is_none();
+    let at_left = pointer.x <= left + EDGE && open(left - 1.0, pointer.y);
+    let at_right = pointer.x >= right - EDGE && open(right + 1.0, pointer.y);
+    let at_top = pointer.y <= top + EDGE && open(pointer.x, top - 1.0);
+    let near_top = pointer.y <= top + CORNER;
+    let near_bottom = pointer.y >= bottom - CORNER;
+    let target = match (at_left, at_right) {
+        (true, _) if near_top => Target::Zone(Zone::TopLeft),
+        (true, _) if near_bottom => Target::Zone(Zone::BottomLeft),
+        (true, _) => Target::Zone(Zone::Left),
+        (_, true) if near_top => Target::Zone(Zone::TopRight),
+        (_, true) if near_bottom => Target::Zone(Zone::BottomRight),
+        (_, true) => Target::Zone(Zone::Right),
+        _ if at_top => Target::Maximize,
+        _ => return None,
+    };
+    Some((output, target))
+}
+
+/// The outline shown while dragging over a snap target.
+pub fn preview_frame(lindos: &Lindos, output: &Output, target: Target) -> Rectangle<i32, Logical> {
+    let area = lindos.usable_area(output);
+    match target {
+        Target::Zone(zone) => zone_frame(area, zone),
+        Target::Maximize => area,
+    }
+}
+
+pub fn is_snapped(window: &Window) -> bool {
+    window_state(window).snapped.is_some()
+}
+
+/// Snap `window` into `zone`, or (`None`) give it back its size from
+/// before it was snapped.
+pub fn set_snapped(lindos: &mut Lindos, window: &Window, zone: Option<Zone>) {
+    if window_state(window).fullscreen_output.is_some() {
+        return;
+    }
+    let Some(output) = output_for_window(lindos, window) else {
+        return;
+    };
+    match zone {
+        Some(zone) => {
+            let current = lindos.space.element_geometry(window);
+            let was_maximized = {
+                let mut state = window_state(window);
+                // Keep the size from before snapping or maximizing.
+                if state.snapped.is_none() && !state.maximized {
+                    state.restore_geometry = current.or(state.restore_geometry);
+                }
+                state.snapped = Some(zone);
+                std::mem::replace(&mut state.maximized, false)
+            };
+            set_tiled_states(window, Some(zone), was_maximized);
+            let area = zone_content(lindos, window, &output, zone);
+            configure_geometry(lindos, window, area);
+        }
+        None => {
+            let restore = {
+                let mut state = window_state(window);
+                if state.snapped.take().is_none() {
+                    return;
+                }
+                state.restore_geometry.take()
+            };
+            set_tiled_states(window, None, false);
+            match restore {
+                Some(geometry) => configure_geometry(lindos, window, geometry),
+                None => {
+                    if let Some(toplevel) = window.toplevel() {
+                        toplevel.with_pending_state(|state| state.size = None);
+                        toplevel.send_pending_configure();
+                    }
+                }
+            }
+        }
+    }
+    lindos.foreign_toplevel_refresh();
+}
+
+/// Tell the client which of its edges touch others, so it can square off
+/// those corners and drop their shadows.
+fn set_tiled_states(window: &Window, zone: Option<Zone>, was_maximized: bool) {
+    match window.underlying_surface() {
+        WindowSurface::Wayland(toplevel) => toplevel.with_pending_state(|state| {
+            use xdg_toplevel::State;
+            if was_maximized {
+                state.states.unset(State::Maximized);
+            }
+            for edge in [State::TiledLeft, State::TiledRight, State::TiledTop, State::TiledBottom] {
+                state.states.unset(edge);
+            }
+            let edges: &[State] = match zone {
+                None => &[],
+                Some(Zone::Left) => &[State::TiledRight, State::TiledTop, State::TiledBottom, State::TiledLeft],
+                Some(Zone::Right) => &[State::TiledLeft, State::TiledTop, State::TiledBottom, State::TiledRight],
+                Some(Zone::TopLeft) => &[State::TiledTop, State::TiledLeft, State::TiledRight, State::TiledBottom],
+                Some(Zone::TopRight) => &[State::TiledTop, State::TiledRight, State::TiledLeft, State::TiledBottom],
+                Some(Zone::BottomLeft) => &[State::TiledBottom, State::TiledLeft, State::TiledRight, State::TiledTop],
+                Some(Zone::BottomRight) => &[State::TiledBottom, State::TiledRight, State::TiledLeft, State::TiledTop],
+            };
+            for edge in edges {
+                state.states.set(*edge);
+            }
+        }),
+        WindowSurface::X11(x11) => {
+            if was_maximized {
+                let _ = x11.set_maximized(false);
+            }
+        }
+    }
+}
+
+/// Keep a snapped window filling its zone when the screen changes.
+pub fn refit(lindos: &mut Lindos, window: &Window) {
+    let Some(zone) = window_state(window).snapped else {
+        return;
+    };
+    if let Some(output) = output_for_window(lindos, window) {
+        let area = zone_content(lindos, window, &output, zone);
+        if lindos.space.element_geometry(window) != Some(area) {
+            configure_geometry(lindos, window, area);
+        }
+    }
+}
+
+/// Super+Left and Super+Right, like Windows: snap to that half; from the
+/// other half, go back to the old size.
+pub fn snap_side(lindos: &mut Lindos, window: &Window, left: bool) {
+    let current = window_state(window).snapped;
+    let next = match (current, left) {
+        (Some(Zone::Right | Zone::TopRight | Zone::BottomRight), true)
+        | (Some(Zone::Left | Zone::TopLeft | Zone::BottomLeft), false) => None,
+        (_, true) => Some(Zone::Left),
+        (_, false) => Some(Zone::Right),
+    };
+    set_snapped(lindos, window, next);
+}
+
+/// Super+Up: a half becomes the top quarter; anything else maximizes.
+pub fn snap_up(lindos: &mut Lindos, window: &Window) {
+    match window_state(window).snapped {
+        Some(Zone::Left) => set_snapped(lindos, window, Some(Zone::TopLeft)),
+        Some(Zone::Right) => set_snapped(lindos, window, Some(Zone::TopRight)),
+        Some(Zone::BottomLeft) => set_snapped(lindos, window, Some(Zone::Left)),
+        Some(Zone::BottomRight) => set_snapped(lindos, window, Some(Zone::Right)),
+        Some(Zone::TopLeft | Zone::TopRight) => {}
+        None => super::set_maximized(lindos, window, true),
+    }
+}
+
+/// Super+Down: a half becomes the bottom quarter, a maximized window goes
+/// back to its size, and a plain one is minimized.
+pub fn snap_down(lindos: &mut Lindos, window: &Window) {
+    match window_state(window).snapped {
+        Some(Zone::Left) => set_snapped(lindos, window, Some(Zone::BottomLeft)),
+        Some(Zone::Right) => set_snapped(lindos, window, Some(Zone::BottomRight)),
+        Some(Zone::TopLeft) => set_snapped(lindos, window, Some(Zone::Left)),
+        Some(Zone::TopRight) => set_snapped(lindos, window, Some(Zone::Right)),
+        Some(Zone::BottomLeft | Zone::BottomRight) => super::minimize(lindos, window),
+        None if window_state(window).maximized => super::set_maximized(lindos, window, false),
+        None => super::minimize(lindos, window),
+    }
+}
+
+/// The preview while dragging over a snap target: a translucent accent
+/// rectangle with rounded corners.
+pub struct Preview {
+    pub frame: Rectangle<i32, Logical>,
+    cache: Option<((i32, i32, i32), MemoryRenderBuffer)>,
+}
+
+impl Preview {
+    pub fn new(frame: Rectangle<i32, Logical>) -> Self {
+        Self { frame, cache: None }
+    }
+}
+
+/// The preview as a render element for an output at `output_loc`.
+pub fn preview_element<R>(
+    lindos: &mut Lindos,
+    renderer: &mut R,
+    output_loc: Point<i32, Logical>,
+    scale: Scale<f64>,
+) -> Option<MemoryRenderBufferRenderElement<R>>
+where
+    R: Renderer + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let preview = lindos.snap_preview.as_mut()?;
+    // Inset a little, so the windows around it show.
+    let frame = Rectangle::new(preview.frame.loc + Point::from((6, 6)), preview.frame.size - Size::from((12, 12)));
+    let local = Rectangle::new(frame.loc - output_loc, frame.size);
+    let physical = local.to_physical_precise_round(scale);
+    if physical.size.w <= 0 || physical.size.h <= 0 {
+        return None;
+    }
+    let key = (physical.size.w, physical.size.h, (scale.x * 1000.0) as i32);
+    if preview.cache.as_ref().is_none_or(|(k, _)| *k != key) {
+        let pixmap = draw_preview(physical.size.w as u32, physical.size.h as u32, scale.x as f32);
+        let buffer = MemoryRenderBuffer::from_slice(
+            pixmap.data(),
+            Fourcc::Abgr8888,
+            (physical.size.w, physical.size.h),
+            1,
+            Transform::Normal,
+            None,
+        );
+        preview.cache = Some((key, buffer));
+    }
+    let (_, buffer) = preview.cache.as_ref()?;
+    MemoryRenderBufferRenderElement::from_buffer(
+        renderer,
+        physical.loc.to_f64(),
+        buffer,
+        None,
+        Some(Rectangle::from_size(physical.size.to_logical(1).to_f64())),
+        Some(local.size),
+        Kind::Unspecified,
+    )
+    .ok()
+}
+
+fn draw_preview(w: u32, h: u32, scale: f32) -> Pixmap {
+    let mut pixmap = Pixmap::new(w, h).expect("non-empty preview");
+    let s = SkTransform::from_scale(scale, scale);
+    let (lw, lh) = (w as f32 / scale, h as f32 / scale);
+    if let Some(path) = super::window_menu::rounded_rect(1.0, 1.0, lw - 2.0, lh - 2.0, 12.0) {
+        let mut paint = Paint { anti_alias: true, ..Paint::default() };
+        paint.set_color(Color::from_rgba8(0x0a, 0x84, 0xff, 0x38));
+        pixmap.fill_path(&path, &paint, FillRule::Winding, s, None);
+        paint.set_color(Color::from_rgba8(0x0a, 0x84, 0xff, 0xa0));
+        pixmap.stroke_path(&path, &paint, &Stroke { width: 2.0, ..Stroke::default() }, s, None);
+    }
+    pixmap
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zones_split_the_area() {
+        let area = Rectangle::new(Point::from((0, 0)), Size::from((1921, 1029)));
+        let left = zone_frame(area, Zone::Left);
+        let right = zone_frame(area, Zone::Right);
+        assert_eq!(left.size.w + right.size.w, 1921);
+        assert_eq!(right.loc.x, left.size.w);
+        let top = zone_frame(area, Zone::TopRight);
+        let bottom = zone_frame(area, Zone::BottomRight);
+        assert_eq!(top.size.h + bottom.size.h, 1029);
+        assert_eq!(bottom.loc.y, top.size.h);
+    }
+}

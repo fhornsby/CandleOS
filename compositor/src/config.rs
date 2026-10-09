@@ -457,6 +457,15 @@ pub enum Action {
     ScreenshotWindow,
     /// Open the default terminal (see `utils::TERMINALS`).
     Terminal,
+    /// Snap the focused window to the left or right half, the Windows way
+    /// (Super+Left/Right); from the other half it goes back to its size.
+    SnapLeft,
+    SnapRight,
+    /// Super+Up: a half becomes a quarter, anything else maximizes.
+    SnapUp,
+    /// Super+Down: a half becomes a quarter, maximized goes back to its
+    /// size, and a plain window is minimized.
+    SnapDown,
     /// Nothing: unbinds a default binding.
     None,
 }
@@ -552,9 +561,11 @@ impl Default for Keybindings {
             ("Super", Action::Spawn(vec!["lindos-shell".into(), "toggle-start-menu".into()])),
             ("Super+Shift+E", Action::Quit),
             ("Super+Q", Action::CloseWindow),
-            ("Super+Up", Action::ToggleMaximize),
+            ("Super+Up", Action::SnapUp),
+            ("Super+Left", Action::SnapLeft),
+            ("Super+Right", Action::SnapRight),
             ("Super+F", Action::ToggleFullscreen),
-            ("Super+Down", Action::Minimize),
+            ("Super+Down", Action::SnapDown),
             ("Super+L", Action::Spawn(vec!["lindos-shell".into(), "lock".into()])),
             ("Super+Return", Action::Terminal),
             ("Print", Action::Screenshot),

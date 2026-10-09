@@ -368,6 +368,17 @@ fn run_action(state: &mut State, action: KeyAction) {
                     shell::minimize(lindos, &window);
                 }
             }
+            Action::SnapLeft | Action::SnapRight | Action::SnapUp | Action::SnapDown => {
+                if let Some(window) = lindos.focused_window.clone() {
+                    use shell::snap;
+                    match action {
+                        Action::SnapLeft => snap::snap_side(lindos, &window, true),
+                        Action::SnapRight => snap::snap_side(lindos, &window, false),
+                        Action::SnapUp => snap::snap_up(lindos, &window),
+                        _ => snap::snap_down(lindos, &window),
+                    }
+                }
+            }
             Action::FocusNextWindow => cycle_focus(lindos, true),
             Action::FocusPreviousWindow => cycle_focus(lindos, false),
             Action::Screenshot => crate::screenshot::take(state, false),
