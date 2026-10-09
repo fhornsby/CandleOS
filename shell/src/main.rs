@@ -7,6 +7,7 @@
 //! on outside clicks.
 
 mod appearance;
+mod auth;
 mod apps;
 mod config;
 mod desktop;
@@ -18,6 +19,7 @@ mod notifications;
 mod osd;
 mod pam;
 mod pins;
+mod polkit;
 mod quick_settings;
 mod session;
 mod start_menu;
@@ -208,6 +210,9 @@ pub struct Shell {
     pub unpinned_order: Vec<String>,
     /// Volume or brightness indicator after a media key.
     pub osd: Option<osd::Osd>,
+    /// The polkit password dialog, and requests waiting behind it.
+    pub auth: Option<auth::AuthDialog>,
+    pub auth_queue: Vec<polkit::Request>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +243,10 @@ pub enum Message {
     Toplevels(toplevels::Event),
     Ipc(ipc::Command),
     ShowOsd(osd::Kind),
+    Polkit(polkit::Event),
+    AuthInput(String),
+    AuthSubmit,
+    AuthCancel,
     HideOsd(u64),
     Notifications(notifications::Event),
     ToastClose(u32),
@@ -346,6 +355,8 @@ impl Shell {
             hover_generation: 0,
             tooltip: None,
             osd: None,
+            auth: None,
+            auth_queue: Vec::new(),
             press: None,
             task_menu: None,
             unpinned_order: Vec::new(),
@@ -368,6 +379,7 @@ impl Shell {
             iced::time::every(Duration::from_secs(2)).map(|_| Message::CheckApps),
             toplevels::subscription().map(Message::Toplevels),
             ipc::subscription().map(Message::Ipc),
+            polkit::subscription().map(Message::Polkit),
             iced::window::close_events().map(Message::WindowClosed),
         ];
         subscriptions.push(notifications::subscription().map(Message::Notifications));
@@ -396,7 +408,7 @@ impl Shell {
             }
             _ => None,
         }));
-        if self.menu.is_some() || self.quick.is_some() || self.task_menu.is_some() {
+        if self.menu.is_some() || self.quick.is_some() || self.task_menu.is_some() || self.auth.is_some() {
             subscriptions.push(event::listen_with(|event, _status, id| match event {
                 Event::Window(iced::window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
                 Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(named), .. }) => {
@@ -546,12 +558,19 @@ impl Shell {
             Message::Ipc(command) => self.media_key(command),
             Message::ShowOsd(kind) => self.show_osd(kind),
             Message::HideOsd(generation) => self.hide_osd(generation),
+            Message::Polkit(event) => self.polkit_event(event),
+            Message::AuthInput(input) => self.auth_input(input),
+            Message::AuthSubmit => self.auth_submit(),
+            Message::AuthCancel => self.auth_cancel(),
+            Message::Escape if self.auth.is_some() => self.auth_cancel(),
             Message::CloseMenu => {
                 Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu()])
             }
             Message::WindowOpened(id) => {
                 if self.menu.as_ref().is_some_and(|m| m.id == id) {
                     iced::widget::operation::focus(start_menu::SEARCH_ID)
+                } else if self.auth.as_ref().is_some_and(|a| a.surface == id) {
+                    iced::widget::operation::focus(auth::INPUT_ID)
                 } else {
                     Task::none()
                 }
@@ -575,6 +594,10 @@ impl Shell {
                 }
                 if self.osd.as_ref().is_some_and(|o| o.id == id) {
                     self.osd = None;
+                }
+                // The output went away under the dialog: open it again.
+                if let Some(auth) = self.auth.take_if(|a| a.surface == id) {
+                    return self.reopen_auth(auth.request());
                 }
                 Task::none()
             }
@@ -747,6 +770,7 @@ impl Shell {
                 self.tooltip_view(self.tooltip.as_ref().unwrap())
             }
             _ if self.osd.as_ref().is_some_and(|o| o.id == id) => self.osd_view(self.osd.as_ref().unwrap()),
+            _ if self.auth.as_ref().is_some_and(|a| a.surface == id) => self.auth_view(self.auth.as_ref().unwrap()),
             _ if self.wallpapers.contains_key(&id) => self.wallpaper.view(),
             _ if self.toast_surface == Some(id) => self.toasts_view(),
             _ => self.taskbar(),

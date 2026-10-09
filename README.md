@@ -30,7 +30,9 @@ name. The clock and status icons open the quick settings: Wi-Fi, Bluetooth,
 Do Not Disturb, Dark Mode, volume and brightness. Dark mode is the
 desktop's colour scheme, so the shell and the apps switch together. The
 volume, brightness, microphone and playback keys work everywhere, the lock
-screen included, and show the new level above the taskbar.
+screen included, and show the new level above the taskbar. When an app
+needs administrator rights (mounting a disk, changing system settings),
+the shell asks for your password: it is the session's polkit agent.
 
 ![The Lindos shell: taskbar and start menu over a translucent Avalonia window](docs/images/shell.png)
 
