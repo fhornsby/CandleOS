@@ -42,6 +42,11 @@ glyph!(
 glyph!(close, r#"<path d="M6 6l12 12M18 6 6 18"/>"#);
 glyph!(check, r#"<path d="M5 12.5l4.5 4.5L19 7.5"/>"#);
 glyph!(plus, r#"<path d="M12 5v14M5 12h14"/>"#);
+// Four squares: an app without its own icon.
+glyph!(
+    apps,
+    r#"<rect x="4.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="4.5" width="6" height="6" rx="1.5"/><rect x="4.5" y="13.5" width="6" height="6" rx="1.5"/><rect x="13.5" y="13.5" width="6" height="6" rx="1.5"/>"#
+);
 // Two desktops, one behind the other: Task View.
 glyph!(
     desktops,

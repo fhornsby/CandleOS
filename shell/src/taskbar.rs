@@ -129,16 +129,20 @@ impl Shell {
         .align_x(Alignment::End)
         .spacing(1);
 
-        let bar = row![
+        let mut bar = row![
             start,
             search,
             self.desktops_button(),
             Space::new().width(SPACING),
             items,
             space::horizontal(),
-            self.status_button(clock.into()),
-        ]
-        .spacing(SPACING)
+        ];
+        if let Some(tray) = self.tray_view() {
+            bar = bar.push(tray);
+        }
+        let bar = bar
+            .push(self.status_button(clock.into()))
+            .spacing(SPACING)
         .padding([0.0, BAR_PADDING])
         .align_y(Alignment::Center)
         .height(Length::Fill);

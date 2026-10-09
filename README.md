@@ -32,7 +32,9 @@ most recently used first; let go of Alt to switch. Several desktops work
 like Windows' virtual desktops: the Task View button next to search lists
 them (switch, add, close), Ctrl+Super+Left/Right switch, Ctrl+Super+D adds
 one, Ctrl+Super+F4 closes one, and Ctrl+Super+Shift+Left/Right take the
-focused window along.
+focused window along. Apps with tray icons (chat, sync, VPN clients) show
+them next to the clock (StatusNotifierItem): click to open the app,
+right-click for its menu.
 
 Like Windows, right-click an app in the start menu or on the taskbar to pin
 or unpin it, drag taskbar apps to reorder them, and hover one to see its

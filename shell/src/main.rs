@@ -29,6 +29,7 @@ mod taskbar;
 mod theme;
 mod toasts;
 mod toplevels;
+mod tray;
 mod wallpaper;
 
 use std::{collections::HashMap, ffi::CStr, sync::Arc, time::Duration};
@@ -215,6 +216,10 @@ pub struct Shell {
     pub desktops: Arc<Vec<desktops::Desktop>>,
     pub desktops_controller: Option<desktops::Controller>,
     pub desktops_menu: Option<desktops::DesktopsMenu>,
+    /// The system tray: its items, the bus to reach them, an open menu.
+    pub tray_items: Arc<Vec<tray::TrayItem>>,
+    pub tray_connection: Option<zbus::Connection>,
+    pub tray_menu: Option<tray::TrayMenu>,
     /// The polkit password dialog, and requests waiting behind it.
     pub auth: Option<auth::AuthDialog>,
     pub auth_queue: Vec<polkit::Request>,
@@ -250,6 +255,12 @@ pub enum Message {
     ShowOsd(osd::Kind),
     Polkit(polkit::Event),
     Desktops(desktops::Event),
+    Tray(tray::Event),
+    TrayActivate(String),
+    TraySecondary(String),
+    TrayMenu(String),
+    TrayMenuOpen(String, Option<Vec<tray::MenuEntry>>),
+    TrayMenuClicked(i32),
     ToggleDesktops,
     SwitchDesktop(usize),
     RemoveDesktop(usize),
@@ -369,6 +380,9 @@ impl Shell {
             desktops: Arc::default(),
             desktops_controller: None,
             desktops_menu: None,
+            tray_items: Arc::default(),
+            tray_connection: None,
+            tray_menu: None,
             auth_queue: Vec::new(),
             press: None,
             task_menu: None,
@@ -394,6 +408,7 @@ impl Shell {
             ipc::subscription().map(Message::Ipc),
             polkit::subscription().map(Message::Polkit),
             desktops::subscription().map(Message::Desktops),
+            tray::subscription(self.icon_theme.clone()).map(Message::Tray),
             iced::window::close_events().map(Message::WindowClosed),
         ];
         subscriptions.push(notifications::subscription().map(Message::Notifications));
@@ -414,8 +429,13 @@ impl Shell {
         if let Some(connection) = &self.connection {
             subscriptions.push(wallpaper::outputs(connection).map(Message::OutputAdded));
         }
-        // A drag on the taskbar ends wherever the button comes up.
+        // A drag on the taskbar ends wherever the button comes up; pointer
+        // motion is noted (without a message) to place tray menus.
         subscriptions.push(event::listen_with(|event, _status, _id| match event {
+            ref event @ (Event::Mouse(iced::mouse::Event::CursorMoved { .. }) | Event::Window(iced::window::Event::Resized(_))) => {
+                tray::track(event);
+                None
+            }
             Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
             | Event::Touch(iced::touch::Event::FingerLifted { .. } | iced::touch::Event::FingerLost { .. }) => {
                 Some(Message::PointerReleased)
@@ -584,6 +604,48 @@ impl Shell {
                 Task::none()
             }
             Message::ToggleDesktops => self.toggle_desktops(taskbar::DESKTOPS_X),
+            Message::Tray(tray::Event::Ready(connection)) => {
+                self.tray_connection = Some(connection);
+                Task::none()
+            }
+            Message::Tray(tray::Event::Items(items)) => {
+                self.tray_items = items;
+                Task::none()
+            }
+            Message::TrayActivate(key) | Message::TraySecondary(key) | Message::TrayMenu(key)
+                if self.tray_connection.is_none() || self.tray_item(&key).is_none() =>
+            {
+                Task::none()
+            }
+            Message::TrayActivate(key) => {
+                let (connection, item) = (self.tray_connection.clone().unwrap(), self.tray_item(&key).unwrap());
+                let (x, y) = self.tray_anchor();
+                Task::perform(tray::activate(connection, item, x, y), move |menu| match menu {
+                    Some(menu) => Message::TrayMenuOpen(key.clone(), Some(menu)),
+                    None => Message::Ignore,
+                })
+            }
+            Message::TraySecondary(key) => {
+                let (connection, item) = (self.tray_connection.clone().unwrap(), self.tray_item(&key).unwrap());
+                let (x, y) = self.tray_anchor();
+                Task::future(tray::secondary_activate(connection, item, x, y)).discard()
+            }
+            Message::TrayMenu(key) => {
+                let (connection, item) = (self.tray_connection.clone().unwrap(), self.tray_item(&key).unwrap());
+                Task::perform(tray::menu(connection, item), move |menu| Message::TrayMenuOpen(key.clone(), menu))
+            }
+            Message::TrayMenuOpen(key, menu) => {
+                tracing::debug!(key, entries = ?menu, "Tray menu");
+                self.open_tray_menu(key, menu.unwrap_or_default())
+            }
+            Message::TrayMenuClicked(id) => {
+                let target = self.tray_menu.as_ref().and_then(|m| self.tray_item(&m.key));
+                let close = self.close_tray_menu();
+                match (self.tray_connection.clone(), target) {
+                    (Some(connection), Some(item)) => close.chain(Task::future(tray::menu_clicked(connection, item, id)).discard()),
+                    _ => close,
+                }
+            }
             Message::SwitchDesktop(index) => {
                 if let (Some(controller), Some(desktop)) = (&self.desktops_controller, self.desktops.get(index)) {
                     controller.activate(desktop);
@@ -607,7 +669,13 @@ impl Shell {
             Message::AuthCancel => self.auth_cancel(),
             Message::Escape if self.auth.is_some() => self.auth_cancel(),
             Message::CloseMenu => {
-                Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu(), self.close_desktops()])
+                Task::batch([
+                    self.close_menu(),
+                    self.close_quick(),
+                    self.close_task_menu(),
+                    self.close_desktops(),
+                    self.close_tray_menu(),
+                ])
             }
             Message::WindowOpened(id) => {
                 if self.menu.as_ref().is_some_and(|m| m.id == id) {
@@ -634,6 +702,9 @@ impl Shell {
                 }
                 if self.desktops_menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
                     return self.close_desktops();
+                }
+                if self.tray_menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
+                    return self.close_tray_menu();
                 }
                 if self.tooltip.as_ref().is_some_and(|t| t.id == id) {
                     self.tooltip = None;
@@ -818,6 +889,8 @@ impl Shell {
             _ if self.osd.as_ref().is_some_and(|o| o.id == id) => self.osd_view(self.osd.as_ref().unwrap()),
             _ if self.auth.as_ref().is_some_and(|a| a.surface == id) => self.auth_view(self.auth.as_ref().unwrap()),
             _ if self.desktops_menu.as_ref().is_some_and(|m| m.id == id) => self.desktops_view(),
+            _ if self.tray_menu.as_ref().is_some_and(|m| m.id == id) => self.tray_menu_view(self.tray_menu.as_ref().unwrap()),
+            _ if self.tray_menu.as_ref().is_some_and(|m| m.backdrop == id) => start_menu::backdrop(),
             _ if self.desktops_menu.as_ref().is_some_and(|m| m.backdrop == id) => start_menu::backdrop(),
             _ if self.wallpapers.contains_key(&id) => self.wallpaper.view(),
             _ if self.toast_surface == Some(id) => self.toasts_view(),
