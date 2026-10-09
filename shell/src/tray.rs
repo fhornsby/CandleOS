@@ -238,7 +238,7 @@ fn icon_from_pixmaps(pixmaps: Vec<(i32, i32, Vec<u8>)>) -> Option<TrayIcon> {
         .into_iter()
         .filter(|(w, h, data)| *w > 0 && *h > 0 && data.len() >= (*w * *h * 4) as usize)
         .min_by_key(|(w, _, _)| if *w <= 64 { 64 - w } else { w + 64 })?;
-    let rgba: Vec<u8> = argb.chunks_exact(4).flat_map(|p| [p[1], p[2], p[3], p[0]]).collect();
+    let rgba: Vec<u8> = argb.as_chunks::<4>().0.iter().flat_map(|p| [p[1], p[2], p[3], p[0]]).collect();
     Some(TrayIcon::Raster(image::Handle::from_rgba(w as u32, h as u32, rgba)))
 }
 
@@ -403,12 +403,15 @@ pub async fn secondary_activate(connection: Connection, item: TrayItem, x: i32, 
     }
 }
 
+/// A dbusmenu node: id, properties and children (`(ia{sv}av)`).
+type Layout = (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>);
+
 /// The item's menu, or `None` if it has none.
 pub async fn menu(connection: Connection, item: TrayItem) -> Option<Vec<MenuEntry>> {
     let path = item.menu.clone()?;
     let menu = proxy(&connection, &item.bus, path.as_str(), MENU).await.ok()?;
     let _ = menu.call_method("AboutToShow", &(0i32,)).await;
-    let (_revision, (_root, _props, children)): (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) =
+    let (_revision, (_root, _props, children)): (u32, Layout) =
         menu.call("GetLayout", &(0i32, -1i32, Vec::<String>::new())).await.ok()?;
     Some(children.iter().filter_map(|child| parse_layout(child)).collect())
 }
