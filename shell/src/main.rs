@@ -11,6 +11,7 @@ mod auth;
 mod apps;
 mod config;
 mod desktop;
+mod desktops;
 mod glyphs;
 mod ipc;
 mod lock;
@@ -210,6 +211,10 @@ pub struct Shell {
     pub unpinned_order: Vec<String>,
     /// Volume or brightness indicator after a media key.
     pub osd: Option<osd::Osd>,
+    /// Virtual desktops (from the compositor) and the Task View popup.
+    pub desktops: Arc<Vec<desktops::Desktop>>,
+    pub desktops_controller: Option<desktops::Controller>,
+    pub desktops_menu: Option<desktops::DesktopsMenu>,
     /// The polkit password dialog, and requests waiting behind it.
     pub auth: Option<auth::AuthDialog>,
     pub auth_queue: Vec<polkit::Request>,
@@ -244,6 +249,11 @@ pub enum Message {
     Ipc(ipc::Command),
     ShowOsd(osd::Kind),
     Polkit(polkit::Event),
+    Desktops(desktops::Event),
+    ToggleDesktops,
+    SwitchDesktop(usize),
+    RemoveDesktop(usize),
+    NewDesktop,
     AuthInput(String),
     AuthSubmit,
     AuthCancel,
@@ -356,6 +366,9 @@ impl Shell {
             tooltip: None,
             osd: None,
             auth: None,
+            desktops: Arc::default(),
+            desktops_controller: None,
+            desktops_menu: None,
             auth_queue: Vec::new(),
             press: None,
             task_menu: None,
@@ -380,6 +393,7 @@ impl Shell {
             toplevels::subscription().map(Message::Toplevels),
             ipc::subscription().map(Message::Ipc),
             polkit::subscription().map(Message::Polkit),
+            desktops::subscription().map(Message::Desktops),
             iced::window::close_events().map(Message::WindowClosed),
         ];
         subscriptions.push(notifications::subscription().map(Message::Notifications));
@@ -559,12 +573,41 @@ impl Shell {
             Message::ShowOsd(kind) => self.show_osd(kind),
             Message::HideOsd(generation) => self.hide_osd(generation),
             Message::Polkit(event) => self.polkit_event(event),
+            Message::Desktops(desktops::Event::Changed(controller, desktops)) => {
+                self.desktops_controller = Some(controller);
+                self.desktops = desktops;
+                Task::none()
+            }
+            Message::Desktops(desktops::Event::Unavailable) => {
+                self.desktops_controller = None;
+                self.desktops = Arc::default();
+                Task::none()
+            }
+            Message::ToggleDesktops => self.toggle_desktops(taskbar::DESKTOPS_X),
+            Message::SwitchDesktop(index) => {
+                if let (Some(controller), Some(desktop)) = (&self.desktops_controller, self.desktops.get(index)) {
+                    controller.activate(desktop);
+                }
+                self.close_desktops()
+            }
+            Message::RemoveDesktop(index) => {
+                if let (Some(controller), Some(desktop)) = (&self.desktops_controller, self.desktops.get(index)) {
+                    controller.remove(desktop);
+                }
+                self.close_desktops()
+            }
+            Message::NewDesktop => {
+                if let Some(controller) = &self.desktops_controller {
+                    controller.create();
+                }
+                self.close_desktops()
+            }
             Message::AuthInput(input) => self.auth_input(input),
             Message::AuthSubmit => self.auth_submit(),
             Message::AuthCancel => self.auth_cancel(),
             Message::Escape if self.auth.is_some() => self.auth_cancel(),
             Message::CloseMenu => {
-                Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu()])
+                Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu(), self.close_desktops()])
             }
             Message::WindowOpened(id) => {
                 if self.menu.as_ref().is_some_and(|m| m.id == id) {
@@ -588,6 +631,9 @@ impl Shell {
                 }
                 if self.task_menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
                     return self.close_task_menu();
+                }
+                if self.desktops_menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
+                    return self.close_desktops();
                 }
                 if self.tooltip.as_ref().is_some_and(|t| t.id == id) {
                     self.tooltip = None;
@@ -771,6 +817,8 @@ impl Shell {
             }
             _ if self.osd.as_ref().is_some_and(|o| o.id == id) => self.osd_view(self.osd.as_ref().unwrap()),
             _ if self.auth.as_ref().is_some_and(|a| a.surface == id) => self.auth_view(self.auth.as_ref().unwrap()),
+            _ if self.desktops_menu.as_ref().is_some_and(|m| m.id == id) => self.desktops_view(),
+            _ if self.desktops_menu.as_ref().is_some_and(|m| m.backdrop == id) => start_menu::backdrop(),
             _ if self.wallpapers.contains_key(&id) => self.wallpaper.view(),
             _ if self.toast_surface == Some(id) => self.toasts_view(),
             _ => self.taskbar(),

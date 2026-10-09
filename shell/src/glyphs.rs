@@ -40,6 +40,13 @@ glyph!(
     r#"<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/>"#
 );
 glyph!(close, r#"<path d="M6 6l12 12M18 6 6 18"/>"#);
+glyph!(check, r#"<path d="M5 12.5l4.5 4.5L19 7.5"/>"#);
+glyph!(plus, r#"<path d="M12 5v14M5 12h14"/>"#);
+// Two desktops, one behind the other: Task View.
+glyph!(
+    desktops,
+    r#"<rect x="3.5" y="7.5" width="13" height="10" rx="2"/><path d="M7.5 7.5V6a1.5 1.5 0 0 1 1.5-1.5h10A1.5 1.5 0 0 1 20.5 6v8a1.5 1.5 0 0 1-1.5 1.5h-2.5"/>"#
+);
 glyph!(downloads, r#"<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>"#);
 glyph!(
     lock,

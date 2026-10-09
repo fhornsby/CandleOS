@@ -33,7 +33,9 @@ const START_WIDTH: f32 = 44.0;
 const SEARCH_WIDTH: f32 = 230.0;
 const ITEM_WIDTH: f32 = 44.0;
 const ITEM_GAP: f32 = 2.0;
-const ITEMS_X: f32 = BAR_PADDING + START_WIDTH + SPACING + SEARCH_WIDTH + SPACING + SPACING + SPACING;
+/// Left edge of the Task View button.
+pub const DESKTOPS_X: f32 = BAR_PADDING + START_WIDTH + SPACING + SEARCH_WIDTH + SPACING;
+const ITEMS_X: f32 = DESKTOPS_X + crate::desktops::BUTTON_WIDTH + SPACING + SPACING + SPACING;
 const ITEM_STRIDE: f32 = ITEM_WIDTH + ITEM_GAP;
 
 /// How far the pointer moves with the button down before a click becomes a
@@ -130,6 +132,7 @@ impl Shell {
         let bar = row![
             start,
             search,
+            self.desktops_button(),
             Space::new().width(SPACING),
             items,
             space::horizontal(),
