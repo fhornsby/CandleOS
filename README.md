@@ -33,6 +33,8 @@ volume, brightness, microphone and playback keys work everywhere, the lock
 screen included, and show the new level above the taskbar. When an app
 needs administrator rights (mounting a disk, changing system settings),
 the shell asks for your password: it is the session's polkit agent.
+Screens turn off after ten idle minutes (Laurel Settings → Displays changes
+that; video players keep them on) and wake at the first input.
 
 ![The Lindos shell: taskbar and start menu over a translucent Avalonia window](docs/images/shell.png)
 

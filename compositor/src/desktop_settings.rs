@@ -4,6 +4,7 @@
 //!
 //! ```toml
 //! translucency = true            # blur behind panels and windows
+//! screen-off-minutes = 10        # idle time before the screens go off; 0: never
 //! keyboard-layout = "gb,us"      # XKB layouts, the first is used at start
 //! keyboard-variant = ","         # one per layout, may be empty
 //! repeat-delay = 600             # ms before a held key repeats
@@ -62,6 +63,7 @@ fn read() -> toml::Table {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DesktopSettings {
     pub translucency: bool,
+    pub screen_off_after: Option<std::time::Duration>,
     table: toml::Table,
 }
 
@@ -72,7 +74,11 @@ impl DesktopSettings {
 
     fn from_table(table: toml::Table) -> Self {
         let translucency = table.get("translucency").and_then(toml::Value::as_bool).unwrap_or(true);
-        Self { translucency, table }
+        let screen_off_after =
+            crate::screen_power::from_minutes(table.get("screen-off-minutes").and_then(|v| {
+                v.as_float().or_else(|| v.as_integer().map(|m| m as f64))
+            }));
+        Self { translucency, screen_off_after, table }
     }
 
     fn bool(&self, key: &str) -> Option<bool> {
@@ -160,6 +166,11 @@ fn apply(state: &mut State, settings: DesktopSettings) {
         info!(translucency = settings.translucency, "Desktop settings changed");
         lindos.translucency = settings.translucency;
         lindos.queue_redraw_all();
+    }
+
+    if settings.screen_off_after != lindos.screen_off_after {
+        info!(after = ?settings.screen_off_after, "Screen off time changed");
+        lindos.screen_off_after = settings.screen_off_after;
     }
 
     let input = settings.input(&lindos.input_from_file);

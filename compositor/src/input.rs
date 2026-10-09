@@ -57,6 +57,7 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
     if is_activity {
         let seat = state.lindos.seat.clone();
         state.lindos.idle_notifier_state.notify_activity(&seat);
+        crate::screen_power::activity(state);
     }
 
     match event {

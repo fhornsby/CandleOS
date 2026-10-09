@@ -57,6 +57,14 @@ impl Backend {
         }
     }
 
+    /// Switch every output off (DPMS) or back on. Only real screens can;
+    /// elsewhere rendering just stops while they are "off".
+    pub fn set_screens_on(&mut self, on: bool) {
+        if let Self::Udev(b) = self {
+            b.set_screens_on(on);
+        }
+    }
+
     /// Apply changed input settings (libinput devices exist only on udev).
     pub fn configure_input_devices(&mut self, config: &crate::config::Config) {
         if let Self::Udev(b) = self {
@@ -72,6 +80,11 @@ impl Backend {
     }
 
     pub fn render(&mut self, lindos: &mut Lindos, output: &Output) -> RenderResult {
+        // Nothing to show while the screens are off; the first input
+        // turns them on and redraws.
+        if lindos.screens_off {
+            return RenderResult::Skipped;
+        }
         match self {
             Self::Udev(b) => b.render(lindos, output),
             Self::Winit(b) => b.render(lindos, output),

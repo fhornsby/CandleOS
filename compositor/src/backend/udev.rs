@@ -953,6 +953,20 @@ fn surface_feedback(
 }
 
 impl Udev {
+    /// Switch every CRTC off; the next frame queued on one switches it on.
+    pub fn set_screens_on(&mut self, on: bool) {
+        if on {
+            return;
+        }
+        for device in self.devices.values_mut() {
+            for surface in device.surfaces.values_mut() {
+                if let Err(err) = surface.drm_output.with_compositor(|compositor| compositor.clear()) {
+                    warn!("Cannot turn the screen off: {err}");
+                }
+            }
+        }
+    }
+
     /// Apply changed input settings to every connected device.
     pub fn configure_input_devices(&mut self, config: &Config) {
         for device in &mut self.input_devices {

@@ -331,6 +331,13 @@ pub struct Lindos {
     pub translucency: bool,
     /// Dark title bars and menus, following the desktop colour scheme.
     pub dark: bool,
+    /// Last keyboard, pointer or touch input, for turning screens off.
+    pub last_activity: std::time::Instant,
+    /// Idle time before the screens go off; `None` for never.
+    pub screen_off_after: Option<std::time::Duration>,
+    pub screens_off: bool,
+    /// A visible surface keeps the screen awake (idle inhibitor).
+    pub idle_inhibited: bool,
     /// Hands finished screenshots back for the clipboard.
     pub screenshot_clipboard: smithay::reexports::calloop::channel::Sender<Arc<Vec<u8>>>,
 }
@@ -347,6 +354,7 @@ impl Lindos {
         let dh = display.handle();
         let screenshot_clipboard = crate::screenshot::clipboard_channel(&loop_handle)?;
         crate::desktop_settings::watch(&loop_handle);
+        crate::screen_power::watch(&loop_handle);
         let desktop_settings = crate::desktop_settings::DesktopSettings::load();
         let input_from_file = config.input.clone();
         config.input = desktop_settings.input(&input_from_file);
@@ -567,6 +575,10 @@ impl Lindos {
             translucency: desktop_settings.translucency,
             input_from_file,
             dark: false,
+            last_activity: std::time::Instant::now(),
+            screen_off_after: desktop_settings.screen_off_after,
+            screens_off: false,
+            idle_inhibited: false,
         })
     }
 
@@ -824,6 +836,11 @@ impl Lindos {
                 // Go idle; the next queue_redraw will try again.
                 if let Some(state) = self.output_state.get_mut(output) {
                     state.redraw_state = RedrawState::Idle;
+                }
+                // Screens switched off show nothing, so locking need not
+                // wait for them; they wake to the lock screen.
+                if self.screens_off {
+                    self.mark_lock_rendered(output);
                 }
             }
         }
@@ -1227,6 +1244,7 @@ impl Lindos {
             self.mapped_window_for_surface(&root).is_some() || self.layer_for_surface(&root).is_some()
         });
         self.idle_notifier_state.set_is_inhibited(inhibited);
+        self.idle_inhibited = inhibited;
         self.foreign_toplevel_refresh();
     }
 
