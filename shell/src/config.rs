@@ -65,15 +65,21 @@ impl Default for Config {
     }
 }
 
-/// The first installed of alacritty, foot and xterm (the order the
-/// compositor's `terminal` key binding uses); all take `-e command`.
+/// The default terminal, in the order the compositor's `terminal` key
+/// binding uses: the system's choice (xdg-terminal-exec, which takes the
+/// command as is; x-terminal-emulator), then ones we know; all but the
+/// first take `-e command`.
 fn default_terminal() -> Vec<String> {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let terminal = ["alacritty", "foot", "xterm"]
+    let terminal = ["xdg-terminal-exec", "x-terminal-emulator", "laurel-terminal", "alacritty", "foot", "xterm"]
         .into_iter()
         .find(|name| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
         .unwrap_or("xterm");
-    vec![terminal.to_owned(), "-e".to_owned()]
+    if terminal == "xdg-terminal-exec" {
+        vec![terminal.to_owned()]
+    } else {
+        vec![terminal.to_owned(), "-e".to_owned()]
+    }
 }
 
 impl Config {

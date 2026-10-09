@@ -116,12 +116,14 @@ if [ $deps -eq 1 ]; then
     # support), Bluetooth, sound (PipeWire, with the PulseAudio and ALSA
     # front ends and wpctl), batteries, power modes (power-profiles-daemon,
     # or tuned-ppd where that replaced it), desktop settings (gsettings with
-    # dconf, which Laurel Settings uses for appearance) and polkit, which
-    # lets the logged-in user switch Wi-Fi and Bluetooth.
+    # dconf, which Laurel Settings uses for appearance), polkit, which
+    # lets the logged-in user switch Wi-Fi and Bluetooth, and
+    # xdg-terminal-exec, which opens the default terminal.
     services=
     for package in network-manager wpasupplicant wireless-regdb dnsmasq-base \
         bluez pipewire-audio pipewire-pulse wireplumber rtkit upower \
-        libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend polkitd; do
+        libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend polkitd \
+        xdg-terminal-exec; do
         available "$package" && services="$services $package"
     done
     for package in power-profiles-daemon tuned-ppd; do

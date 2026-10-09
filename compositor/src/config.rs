@@ -455,7 +455,7 @@ pub enum Action {
     Screenshot,
     /// Same for the focused window.
     ScreenshotWindow,
-    /// Open the first installed terminal (see `utils::TERMINALS`).
+    /// Open the default terminal (see `utils::TERMINALS`).
     Terminal,
 }
 

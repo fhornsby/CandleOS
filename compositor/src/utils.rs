@@ -26,8 +26,11 @@ pub struct SpawnEnv {
     pub vars: BTreeMap<String, OsString>,
 }
 
-/// Terminals the `terminal` key binding tries, in order.
-pub const TERMINALS: &[&str] = &["alacritty", "foot", "xterm"];
+/// Terminals the `terminal` key binding tries, in order: the system's
+/// choice first (xdg-terminal-exec reads `xdg-terminals.list`;
+/// x-terminal-emulator is Debian's alternative), then ones we know.
+pub const TERMINALS: &[&str] =
+    &["xdg-terminal-exec", "x-terminal-emulator", "laurel-terminal", "alacritty", "foot", "xterm"];
 
 /// The first of [`TERMINALS`] found on the children's `PATH`.
 pub fn find_terminal(env: &SpawnEnv) -> Option<&'static str> {

@@ -16,8 +16,9 @@ wallpaper-mode = "fill"   # fill, fit, stretch or center
 
 # icon-theme = "Adwaita"
 
-# Used for apps with Terminal=true in their desktop file. Default: the first
-# installed of alacritty, foot and xterm.
+# Used for apps with Terminal=true in their desktop file. Default: the
+# default terminal (xdg-terminal-exec or x-terminal-emulator), else the
+# first installed of laurel-terminal, alacritty, foot and xterm.
 # terminal = ["alacritty", "-e"]
 
 settings-command = ["lindos-settings"]
