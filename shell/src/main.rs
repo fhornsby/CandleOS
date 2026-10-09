@@ -13,6 +13,7 @@ mod ipc;
 mod lock;
 mod notifications;
 mod pam;
+mod pins;
 mod quick_settings;
 mod session;
 mod start_menu;
@@ -154,6 +155,10 @@ pub struct Menu {
     /// Keyboard selection among the search results.
     pub selected: usize,
     pub power_open: bool,
+    /// Pointer position over the panel, where a context menu opens.
+    pub cursor: iced::Point,
+    /// An app's right-click menu: the app and where it opened.
+    pub context: Option<(usize, iced::Point)>,
 }
 
 pub struct Shell {
@@ -182,6 +187,16 @@ pub struct Shell {
     /// and a newer one waiting to settle before rescanning.
     apps_fingerprint: u64,
     apps_pending: Option<u64>,
+    /// The taskbar app under the pointer, and a counter that invalidates
+    /// pending tooltip timers when it changes.
+    pub hover: Option<String>,
+    pub hover_generation: u64,
+    pub tooltip: Option<taskbar::Tooltip>,
+    /// A taskbar app held down (a click or a drag).
+    pub press: Option<taskbar::Press>,
+    pub task_menu: Option<taskbar::TaskMenu>,
+    /// Order of running apps that are not pinned (they can be dragged too).
+    pub unpinned_order: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,8 +251,25 @@ pub enum Message {
     LaunchSelected,
     /// Launch the app at this index of `Shell::apps`.
     Launch(usize),
-    /// Taskbar item click: launch, activate, minimize or cycle windows.
-    TaskbarClick(String),
+    /// Pointer over / off a taskbar app.
+    TaskHover(String),
+    TaskHoverEnd(String),
+    /// Left button down on a taskbar app: a click or the start of a drag.
+    TaskPress(String),
+    /// Pointer x over the taskbar while an app is held.
+    TaskbarMove(f32),
+    /// Left button (or finger) up anywhere.
+    PointerReleased,
+    /// Right click on a taskbar app.
+    TaskContext(String),
+    TaskMenuAction(taskbar::TaskAction),
+    ShowTooltip(u64),
+    HideTooltip(u64),
+    /// Right click on an app in the start menu.
+    AppContext(usize),
+    MenuCursor(iced::Point),
+    CloseAppContext,
+    SetPinned(String, bool),
     /// Taskbar middle click: always start a new instance.
     TaskbarNewInstance(String),
     TogglePower,
@@ -262,7 +294,9 @@ impl Shell {
         let apps_fingerprint = apps::fingerprint();
         let apps = apps::discover(&theme);
         let icons = apps.iter().map(|app| (app.id.clone(), Icon::load(app))).collect();
-        let pinned = config.pinned.clone().unwrap_or_else(|| apps::default_pins(&apps));
+        // Pins the user made in the taskbar, else the config's, else defaults.
+        let pinned =
+            pins::load().or_else(|| config.pinned.clone()).unwrap_or_else(|| apps::default_pins(&apps));
         info!(apps = apps.len(), pinned = pinned.len(), icon_theme = theme, "Shell starting");
         let wallpaper = Wallpaper::load(config.wallpaper.as_ref(), &config.wallpaper_mode);
         let shell = Self {
@@ -286,6 +320,12 @@ impl Shell {
             do_not_disturb: false,
             apps_fingerprint,
             apps_pending: None,
+            hover: None,
+            hover_generation: 0,
+            tooltip: None,
+            press: None,
+            task_menu: None,
+            unpinned_order: Vec::new(),
             connection: wayland_client::Connection::connect_to_env()
                 .inspect_err(|err| warn!("No Wayland connection for output tracking: {err}"))
                 .ok(),
@@ -323,7 +363,15 @@ impl Shell {
         if let Some(connection) = &self.connection {
             subscriptions.push(wallpaper::outputs(connection).map(Message::OutputAdded));
         }
-        if self.menu.is_some() || self.quick.is_some() {
+        // A drag on the taskbar ends wherever the button comes up.
+        subscriptions.push(event::listen_with(|event, _status, _id| match event {
+            Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left))
+            | Event::Touch(iced::touch::Event::FingerLifted { .. } | iced::touch::Event::FingerLost { .. }) => {
+                Some(Message::PointerReleased)
+            }
+            _ => None,
+        }));
+        if self.menu.is_some() || self.quick.is_some() || self.task_menu.is_some() {
             subscriptions.push(event::listen_with(|event, _status, id| match event {
                 Event::Window(iced::window::Event::Opened { .. }) => Some(Message::WindowOpened(id)),
                 Event::Keyboard(keyboard::Event::KeyPressed { key: keyboard::Key::Named(named), .. }) => {
@@ -442,7 +490,9 @@ impl Shell {
                     self.open_menu()
                 }
             }
-            Message::CloseMenu => Task::batch([self.close_menu(), self.close_quick()]),
+            Message::CloseMenu => {
+                Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu()])
+            }
             Message::WindowOpened(id) => {
                 if self.menu.as_ref().is_some_and(|m| m.id == id) {
                     iced::widget::operation::focus(start_menu::SEARCH_ID)
@@ -460,6 +510,12 @@ impl Shell {
                 }
                 if self.quick.as_ref().is_some_and(|q| q.id == id || q.backdrop == id) {
                     return self.close_quick();
+                }
+                if self.task_menu.as_ref().is_some_and(|m| m.id == id || m.backdrop == id) {
+                    return self.close_task_menu();
+                }
+                if self.tooltip.as_ref().is_some_and(|t| t.id == id) {
+                    self.tooltip = None;
                 }
                 Task::none()
             }
@@ -485,6 +541,10 @@ impl Shell {
                 Task::none()
             }
             Message::Escape => match &mut self.menu {
+                Some(menu) if menu.context.is_some() => {
+                    menu.context = None;
+                    Task::none()
+                }
                 Some(menu) if menu.power_open => {
                     menu.power_open = false;
                     Task::none()
@@ -494,7 +554,7 @@ impl Shell {
                     menu.selected = 0;
                     Task::none()
                 }
-                _ => Task::batch([self.close_menu(), self.close_quick()]),
+                _ => Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu()]),
             },
             Message::LaunchSelected => {
                 let Some(menu) = &self.menu else {
@@ -512,9 +572,49 @@ impl Shell {
                 }
                 self.close_menu()
             }
-            Message::TaskbarClick(key) => {
-                self.taskbar_click(&key);
-                self.close_menu()
+            Message::TaskHover(key) => self.task_hover(key),
+            Message::TaskHoverEnd(key) => self.task_hover_end(&key),
+            Message::TaskPress(key) => {
+                let close = self.close_menu();
+                Task::batch([close, self.task_press(key)])
+            }
+            Message::TaskbarMove(x) => {
+                self.task_drag(x);
+                Task::none()
+            }
+            Message::PointerReleased => {
+                self.task_release();
+                Task::none()
+            }
+            Message::TaskContext(key) => self.open_task_menu(key),
+            Message::TaskMenuAction(action) => self.task_menu_action(action),
+            Message::ShowTooltip(generation) => self.tooltip_due(generation),
+            Message::HideTooltip(generation) => self.tooltip_expired(generation),
+            Message::AppContext(index) => {
+                if let Some(menu) = &mut self.menu {
+                    menu.context = Some((index, menu.cursor));
+                    menu.power_open = false;
+                }
+                Task::none()
+            }
+            Message::MenuCursor(point) => {
+                if let Some(menu) = &mut self.menu {
+                    menu.cursor = point;
+                }
+                Task::none()
+            }
+            Message::CloseAppContext => {
+                if let Some(menu) = &mut self.menu {
+                    menu.context = None;
+                }
+                Task::none()
+            }
+            Message::SetPinned(id, pinned) => {
+                self.set_pinned(&id, pinned);
+                if let Some(menu) = &mut self.menu {
+                    menu.context = None;
+                }
+                Task::none()
             }
             Message::TaskbarNewInstance(key) => {
                 if let Some(app) = self.task_items().into_iter().find(|i| i.key == key).and_then(|i| i.app) {
@@ -580,6 +680,13 @@ impl Shell {
                 self.quick_view(self.quick.as_ref().unwrap())
             }
             _ if self.quick.as_ref().is_some_and(|q| q.backdrop == id) => start_menu::backdrop(),
+            _ if self.task_menu.as_ref().is_some_and(|m| m.id == id) => {
+                self.task_menu_view(self.task_menu.as_ref().unwrap())
+            }
+            _ if self.task_menu.as_ref().is_some_and(|m| m.backdrop == id) => start_menu::backdrop(),
+            _ if self.tooltip.as_ref().is_some_and(|t| t.id == id) => {
+                self.tooltip_view(self.tooltip.as_ref().unwrap())
+            }
             _ if self.wallpapers.contains_key(&id) => self.wallpaper.view(),
             _ if self.toast_surface == Some(id) => self.toasts_view(),
             _ => self.taskbar(),
@@ -589,7 +696,15 @@ impl Shell {
     fn open_menu(&mut self) -> Task<Message> {
         let id = Id::unique();
         let backdrop = Id::unique();
-        self.menu = Some(Menu { id, backdrop, query: String::new(), selected: 0, power_open: false });
+        self.menu = Some(Menu {
+            id,
+            backdrop,
+            query: String::new(),
+            selected: 0,
+            power_open: false,
+            cursor: iced::Point::ORIGIN,
+            context: None,
+        });
         let (width, height) = start_menu::surface_size();
         let margin = -(start_menu::SHADOW_PAD as i32) + start_menu::GAP as i32;
         self.close_quick()
@@ -688,6 +803,11 @@ impl Shell {
             };
             items.push(TaskItem { key, app, windows: vec![window.clone()] });
         }
+        // Running apps that aren't pinned, in the order they were dragged to
+        // (new ones at the end).
+        let pinned_count = items.iter().take_while(|i| self.is_pinned(&i.key)).count();
+        let rank = |key: &str| self.unpinned_order.iter().position(|k| k == key).unwrap_or(usize::MAX);
+        items[pinned_count..].sort_by_key(|i| rank(&i.key));
         items
     }
 

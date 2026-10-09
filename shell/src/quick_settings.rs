@@ -62,26 +62,24 @@ fn speaker_glyph(audio: &status::Audio) -> iced::widget::svg::Handle {
     }
 }
 
-/// Number of tiles shown (Wi-Fi, Bluetooth, Do Not Disturb).
-fn tiles(status: &Status) -> usize {
-    1 + status.network.as_ref().is_some_and(|n| n.wifi_available) as usize
-        + status.bluetooth.is_some() as usize
-}
-
 fn panel_height(status: &Status) -> f32 {
-    let tile_rows = tiles(status).div_ceil(2) as f32;
-    let sliders = status.backlight.is_some() as usize as f32 + status.audio.is_some() as usize as f32;
+    // Wi-Fi, Bluetooth and Do Not Disturb: two rows of tiles.
+    let tile_rows = 2.0;
+    // Sound always has a row (saying so when there is no audio); display
+    // brightness only with a backlight.
+    let sliders = 1.0 + status.backlight.is_some() as usize as f32;
     2.0 * INNER_PAD
         + tile_rows * TILE_HEIGHT
-        + (tile_rows - 1.0).max(0.0) * SPACING
+        + (tile_rows - 1.0) * SPACING
         + sliders * (SLIDER_ROW + SPACING)
         + SPACING
         + FOOTER
 }
 
 impl Shell {
-    /// The status icons in the taskbar; a click opens the flyout.
-    pub fn status_button(&self) -> Element<'_, Message> {
+    /// The status icons and the clock at the right of the taskbar; a
+    /// click opens the quick settings.
+    pub fn status_button<'a>(&'a self, clock: Element<'a, Message>) -> Element<'a, Message> {
         let s = &self.status;
         let mut icons = row![].spacing(8).align_y(Alignment::Center);
         if let Some(glyph) = network_glyph(s) {
@@ -103,8 +101,8 @@ impl Shell {
         if self.do_not_disturb {
             icons = icons.push(icon(glyphs::moon(), 15.0, theme::TEXT));
         }
-        button(icons)
-            .padding([8, 10])
+        button(row![icons, clock].spacing(12).align_y(Alignment::Center))
+            .padding([4, 10])
             .style(theme::ghost(theme::RADIUS_CONTROL, self.quick.is_some()))
             .on_press(Message::ToggleQuick)
             .into()
@@ -163,33 +161,42 @@ impl Shell {
         let s = &self.status;
 
         let mut tiles: Vec<Element<'a, Message>> = Vec::new();
-        if let Some(network) = s.network.as_ref().filter(|n| n.wifi_available) {
-            let detail = match (&network.connection, network.wifi_enabled) {
-                (_, false) => "Off".to_owned(),
-                (Connection::Wifi { name, .. }, true) => name.clone(),
-                (Connection::Wired { name } | Connection::Other { name }, true) => name.clone(),
-                (Connection::None, true) => "Not connected".to_owned(),
-            };
-            let glyph = match &network.connection {
-                Connection::Wifi { strength, .. } if network.wifi_enabled => {
-                    glyphs::wifi(Some(wifi_level(*strength)))
-                }
-                _ if network.wifi_enabled => glyphs::wifi(Some(0)),
-                _ => glyphs::wifi(None),
-            };
-            tiles.push(tile(glyph, "Wi-Fi", detail, network.wifi_enabled, Message::ToggleWifi));
-        }
-        if let Some(bt) = &s.bluetooth {
-            let detail = if bt.powered { "On" } else { "Off" }.to_owned();
-            tiles.push(tile(glyphs::bluetooth(), "Bluetooth", detail, bt.powered, Message::ToggleBluetooth));
-        }
+        // Wi-Fi and Bluetooth are always shown, greyed out with the reason
+        // when they can't be switched.
+        tiles.push(match s.network.as_ref() {
+            Some(network) if network.wifi_available => {
+                let detail = match (&network.connection, network.wifi_enabled) {
+                    (_, false) => "Off".to_owned(),
+                    (Connection::Wifi { name, .. }, true) => name.clone(),
+                    (Connection::Wired { name } | Connection::Other { name }, true) => name.clone(),
+                    (Connection::None, true) => "Not connected".to_owned(),
+                };
+                let glyph = match &network.connection {
+                    Connection::Wifi { strength, .. } if network.wifi_enabled => {
+                        glyphs::wifi(Some(wifi_level(*strength)))
+                    }
+                    _ if network.wifi_enabled => glyphs::wifi(Some(0)),
+                    _ => glyphs::wifi(None),
+                };
+                tile(glyph, "Wi-Fi", detail, network.wifi_enabled, Some(Message::ToggleWifi))
+            }
+            Some(_) => tile(glyphs::wifi(None), "Wi-Fi", "No Wi-Fi adapter".to_owned(), false, None),
+            None => tile(glyphs::wifi(None), "Wi-Fi", "Unavailable".to_owned(), false, None),
+        });
+        tiles.push(match &s.bluetooth {
+            Some(bt) => {
+                let detail = if bt.powered { "On" } else { "Off" }.to_owned();
+                tile(glyphs::bluetooth(), "Bluetooth", detail, bt.powered, Some(Message::ToggleBluetooth))
+            }
+            None => tile(glyphs::bluetooth(), "Bluetooth", "Unavailable".to_owned(), false, None),
+        });
         let dnd_detail = if self.do_not_disturb { "On" } else { "Off" }.to_owned();
         tiles.push(tile(
             glyphs::moon(),
             "Do Not Disturb",
             dnd_detail,
             self.do_not_disturb,
-            Message::ToggleDnd,
+            Some(Message::ToggleDnd),
         ));
 
         let mut grid = Column::new().spacing(SPACING);
@@ -214,17 +221,28 @@ impl Shell {
                 None,
             ));
         }
-        if let Some(audio) = &s.audio {
-            let value = quick.volume.unwrap_or(audio.volume as f32);
-            content = content.push(slider_row(
+        content = content.push(match &s.audio {
+            Some(audio) => slider_row(
                 "Sound",
                 icon(speaker_glyph(audio), 18.0, theme::TEXT),
-                value,
+                quick.volume.unwrap_or(audio.volume as f32),
                 Message::VolumeChanged,
                 Message::VolumeReleased,
                 Some(Message::ToggleMute),
-            ));
-        }
+            ),
+            None => column![
+                text("Sound").size(12).font(theme::FONT_SEMIBOLD),
+                row![
+                    container(icon(glyphs::speaker(None), 18.0, theme::TEXT_SECONDARY)).padding(4),
+                    text("No sound output").size(12).color(theme::TEXT_SECONDARY),
+                ]
+                .spacing(8)
+                .align_y(Alignment::Center),
+            ]
+            .spacing(6)
+            .height(SLIDER_ROW)
+            .into(),
+        });
 
         let battery: Element<'a, Message> = match &s.battery {
             Some(b) => {
@@ -263,16 +281,18 @@ fn tile<'a>(
     title: &'a str,
     detail: String,
     on: bool,
-    message: Message,
+    message: Option<Message>,
 ) -> Element<'a, Message> {
-    let badge = container(icon(glyph, 16.0, if on { iced::Color::WHITE } else { theme::TEXT }))
+    let enabled = message.is_some();
+    let foreground = if enabled { theme::TEXT } else { theme::TEXT_SECONDARY };
+    let badge = container(icon(glyph, 16.0, if on { iced::Color::WHITE } else { foreground }))
         .center(Length::Fixed(32.0))
         .style(theme::tile_badge(on));
     button(
         row![
             badge,
             column![
-                text(title).size(13).font(theme::FONT_SEMIBOLD),
+                text(title).size(13).font(theme::FONT_SEMIBOLD).color(foreground),
                 text(detail).size(11).color(theme::TEXT_SECONDARY),
             ]
             .spacing(1),
@@ -284,7 +304,7 @@ fn tile<'a>(
     .width(Length::Fill)
     .height(TILE_HEIGHT)
     .style(theme::quick_tile)
-    .on_press(message)
+    .on_press_maybe(message)
     .into()
 }
 

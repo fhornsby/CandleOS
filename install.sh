@@ -6,11 +6,18 @@
 #   ./install.sh --with-dotnet   also install the .NET 8 SDK (per user) and
 #                                the Avalonia smoke test app
 #   ./install.sh --no-deps       skip apt (packages already installed)
+#   ./install.sh --keep-network  leave networking as it is (see below)
 #   ./install.sh --uninstall     remove what a previous run installed
 #
 # Run it as your normal user from a checkout; it asks for sudo when it
 # needs it. Rust comes from rustup (per user), since the distribution's
 # Rust is older than the version Lindos needs.
+#
+# It also installs the desktop services the quick settings and Laurel
+# Settings use: NetworkManager, BlueZ, PipeWire, UPower and power
+# profiles. On Ubuntu Server, where systemd-networkd runs the network,
+# NetworkManager is made the network's manager as on Ubuntu Desktop, from
+# the next boot (--keep-network skips that).
 #
 # Run outside a checkout (e.g. `curl ... | sh`), it clones the repository
 # to ~/.local/src/lindos first; LINDOS_REPO and LINDOS_REF pick the source.
@@ -22,14 +29,15 @@ MANIFEST=$PREFIX/share/lindos/installed-files
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-deps=1 dotnet=0 tty_autostart=0 uninstall=0
+deps=1 dotnet=0 tty_autostart=0 uninstall=0 keep_network=0 reboot_needed=0
 for arg in "$@"; do
     case $arg in
         --no-deps) deps=0 ;;
         --with-dotnet) dotnet=1 ;;
         --tty-autostart) tty_autostart=1 ;;
+        --keep-network) keep_network=1 ;;
         --uninstall) uninstall=1 ;;
-        -h | --help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option $arg (see --help)" ;;
     esac
 done
@@ -86,6 +94,9 @@ RUN_PACKAGES="libegl1 libgles2 libgbm1 libegl-mesa0 libgl1-mesa-dri
     alacritty pulseaudio-utils xdg-utils xdg-user-dirs
     xdg-desktop-portal xdg-desktop-portal-gtk"
 
+# Whether apt has a package for this release.
+available() { apt-cache policy "$1" 2>/dev/null | grep -q 'Candidate: [0-9]'; }
+
 if [ $deps -eq 1 ]; then
     say "Installing packages (sudo apt)"
     $SUDO apt-get update
@@ -100,6 +111,64 @@ if [ $deps -eq 1 ]; then
     # shellcheck disable=SC2086
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         $BUILD_PACKAGES $RUN_PACKAGES
+
+    # Desktop services, whichever this release has: networking (with Wi-Fi
+    # support), Bluetooth, sound (PipeWire, with the PulseAudio and ALSA
+    # front ends and wpctl), batteries, power modes (power-profiles-daemon,
+    # or tuned-ppd where that replaced it), desktop settings (gsettings with
+    # dconf, which Laurel Settings uses for appearance) and polkit, which
+    # lets the logged-in user switch Wi-Fi and Bluetooth.
+    services=
+    for package in network-manager wpasupplicant wireless-regdb dnsmasq-base \
+        bluez pipewire-audio pipewire-pulse wireplumber rtkit upower \
+        libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend polkitd; do
+        available "$package" && services="$services $package"
+    done
+    for package in power-profiles-daemon tuned-ppd; do
+        if available "$package"; then
+            services="$services $package"
+            break
+        fi
+    done
+    say "Installing desktop services:$services"
+    # shellcheck disable=SC2086
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $services
+fi
+
+# --------------------------------------------------------------------------
+# Networking, Bluetooth
+# --------------------------------------------------------------------------
+
+if [ -d /run/systemd/system ]; then
+    for unit in NetworkManager.service bluetooth.service; do
+        if systemctl cat "$unit" >/dev/null 2>&1; then
+            $SUDO systemctl enable --now "$unit" >/dev/null 2>&1 || echo "warning: could not start $unit" >&2
+        fi
+    done
+fi
+
+# Ubuntu Server runs the network with systemd-networkd through netplan, and
+# its NetworkManager only manages Wi-Fi and modems: Ethernet would show as
+# unmanaged and "Wi-Fi off" would do nothing useful. Do what Ubuntu Desktop
+# does instead. Not applied live (that would drop an SSH session); from
+# the next boot.
+if [ $keep_network -eq 0 ] && [ -d /etc/netplan ] && command -v NetworkManager >/dev/null \
+    && ! $SUDO grep -rqs 'renderer: *NetworkManager' /etc/netplan; then
+    if $SUDO grep -rqs 'renderer: *networkd' /etc/netplan; then
+        echo "warning: /etc/netplan asks for networkd explicitly; leaving networking as it is" >&2
+    else
+        say "Handing the network to NetworkManager, as on Ubuntu Desktop (from the next boot)"
+        printf 'network:\n  version: 2\n  renderer: NetworkManager\n' \
+            | $SUDO tee /etc/netplan/01-network-manager-all.yaml >/dev/null
+        $SUDO chmod 600 /etc/netplan/01-network-manager-all.yaml
+        # An empty file here overrides the package's "only Wi-Fi" default.
+        $SUDO mkdir -p /etc/NetworkManager/conf.d
+        $SUDO touch /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
+        # Nothing is left for networkd to bring up; waiting for it would
+        # only delay boot.
+        $SUDO systemctl disable systemd-networkd-wait-online.service >/dev/null 2>&1 || true
+        reboot_needed=1
+    fi
 fi
 
 # --------------------------------------------------------------------------
@@ -216,3 +285,7 @@ cat <<EOF
   Wayland sessions turned off (GDM does on some virtual GPUs); use the
   text console instead.
 EOF
+if [ $reboot_needed -eq 1 ]; then
+    echo
+    echo "  Restart the computer once, so NetworkManager takes over the network."
+fi

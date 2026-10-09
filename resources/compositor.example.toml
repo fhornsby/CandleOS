@@ -54,7 +54,7 @@ saturation = 1.7    # vibrancy: colour boost of what shows through
 brightness = 1.02
 noise = 0.025
 # The Lindos shell; these get blur wherever they are translucent.
-layer-namespaces = ["lindos-shell", "lindos-start-menu", "lindos-notifications"]
+layer-namespaces = ["lindos-shell", "lindos-start-menu", "lindos-notifications", "lindos-popup"]
 # Apps blurred by rule (Wayland app_id or X11 class; for apps without an
 # app_id, the program or .NET assembly name). Avalonia apps need this:
 # Avalonia's Wayland backend has no blur API.

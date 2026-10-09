@@ -1,6 +1,8 @@
 # Example Lindos shell configuration.
 # Copy to ~/.config/lindos/shell.toml. Every setting is optional.
 
+# Pin apps by right-clicking them (Lindos saves those pins to
+# ~/.config/lindos/taskbar.toml, which then wins over this setting).
 # Desktop file IDs (without ".desktop") pinned to the taskbar and the start
 # menu, in order. When unset, an installed file manager, browser, office
 # apps, settings and terminal are pinned.

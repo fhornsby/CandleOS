@@ -200,6 +200,15 @@ needs a different winit pre-release than Smithay) is one iced daemon:
 * the start menu, a transparent full-output overlay on the top layer with
   exclusive keyboard focus. Its exclusive zone is 0, so it stays clear of
   the taskbar, which remains clickable. Clicks outside the panel close it;
+* taskbar apps are plain mouse areas: press and release activates, press
+  and drag reorders (pinned apps among themselves, the others among
+  themselves), right click opens the app's menu (open, pin/unpin, close)
+  and hovering shows its name. The name and the menu are small
+  `lindos-popup` layer surfaces placed from the bar's fixed layout (xdg
+  popups from iced_layershell always ask for a grab, wrong for a tooltip).
+  Pins are saved to `~/.config/lindos/taskbar.toml`; a right click in the
+  start menu pins too. The status icons and the clock are one button that
+  opens the quick settings;
 * running windows come from wlr-foreign-toplevel-management on a separate
   Wayland connection, grouped by app (matched by desktop ID, StartupWMClass,
   reverse-DNS suffix or binary name);

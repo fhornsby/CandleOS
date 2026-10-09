@@ -80,6 +80,8 @@ impl Default for BlurConfig {
                 "lindos-shell".into(),
                 "lindos-start-menu".into(),
                 "lindos-notifications".into(),
+                // Taskbar tooltips and menus.
+                "lindos-popup".into(),
             ],
             app_ids: Vec::new(),
             layer_alpha_threshold: 0.5,

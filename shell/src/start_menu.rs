@@ -12,7 +12,7 @@ use iced::{
 use crate::{
     Menu, Message, Place, PowerAction, Shell,
     glyphs::{self, icon},
-    theme,
+    taskbar, theme,
 };
 
 pub const SEARCH_ID: &str = "start-menu-search";
@@ -56,6 +56,8 @@ pub fn backdrop<'a>() -> Element<'a, Message> {
 const RAIL_WIDTH: f32 = 56.0;
 const LIST_WIDTH: f32 = 272.0;
 const GRID_COLUMNS: usize = 4;
+const CONTEXT_WIDTH: f32 = 200.0;
+const CONTEXT_HEIGHT: f32 = 2.0 * 34.0 + 10.0;
 
 impl Shell {
     pub fn start_menu<'a>(&'a self, menu: &'a Menu) -> Element<'a, Message> {
@@ -82,6 +84,30 @@ impl Shell {
                         .align_left(Length::Fill),
                 );
         }
+
+        if let Some((index, at)) = menu.context {
+            let app = &self.apps[index];
+            let pinned = self.is_pinned(&app.id);
+            let (pin_label, pin) =
+                if pinned { ("Unpin from taskbar", false) } else { ("Pin to taskbar", true) };
+            let entries = column![
+                taskbar::menu_entry("Open".to_owned(), Message::Launch(index)),
+                taskbar::menu_entry(pin_label.to_owned(), Message::SetPinned(app.id.clone(), pin)),
+            ];
+            let at = taskbar::clamp_menu(at, CONTEXT_WIDTH, CONTEXT_HEIGHT, (PANEL_WIDTH, PANEL_HEIGHT));
+            layers = layers
+                .push(
+                    mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+                        .on_press(Message::CloseAppContext)
+                        .on_right_press(Message::CloseAppContext),
+                )
+                .push(
+                    container(container(entries).padding(5).width(CONTEXT_WIDTH).style(theme::popover))
+                        .padding(Padding { left: at.x, top: at.y, ..Padding::ZERO }),
+                );
+        }
+        // Where a right click opens the app's menu.
+        let layers = mouse_area(layers).on_move(Message::MenuCursor);
 
         let panel = container(layers).width(PANEL_WIDTH).height(PANEL_HEIGHT).clip(true).style(theme::panel);
         container(panel).padding(SHADOW_PAD).into()
@@ -192,7 +218,7 @@ impl Shell {
     fn app_row(&self, index: usize, selected: bool) -> Element<'_, Message> {
         let app = &self.apps[index];
         let label = text(&app.name).size(13).color(if selected { iced::Color::WHITE } else { theme::TEXT });
-        button(row![self.icon(index).view(26.0), label].spacing(10).align_y(Alignment::Center))
+        let row = button(row![self.icon(index).view(26.0), label].spacing(10).align_y(Alignment::Center))
             .padding([5, 8])
             .width(Length::Fill)
             .style(move |theme_, status| {
@@ -202,8 +228,8 @@ impl Shell {
                     theme::ghost(theme::RADIUS_CONTROL, false)(theme_, status)
                 }
             })
-            .on_press(Message::Launch(index))
-            .into()
+            .on_press(Message::Launch(index));
+        mouse_area(row).on_right_press(Message::AppContext(index)).into()
     }
 
     fn pinned_grid(&self) -> Element<'_, Message> {
@@ -221,7 +247,7 @@ impl Shell {
         }
 
         let body: Element<'_, Message> = if pinned.is_empty() {
-            text("Pin apps in ~/.config/lindos/shell.toml").size(13).color(theme::TEXT_SECONDARY).into()
+            text("Right-click an app and pick Pin to taskbar").size(13).color(theme::TEXT_SECONDARY).into()
         } else {
             grid.into()
         };
@@ -245,7 +271,7 @@ impl Shell {
 
     fn tile(&self, index: usize) -> Element<'_, Message> {
         let name = ellipsize(&self.apps[index].name, 18);
-        button(
+        let tile = button(
             column![self.icon(index).view(40.0), text(name).size(12).align_x(Alignment::Center)]
                 .spacing(8)
                 .align_x(Alignment::Center)
@@ -255,8 +281,8 @@ impl Shell {
         .width(Length::Fill)
         .height(96)
         .style(theme::ghost(theme::RADIUS_TILE, false))
-        .on_press(Message::Launch(index))
-        .into()
+        .on_press(Message::Launch(index));
+        mouse_area(tile).on_right_press(Message::AppContext(index)).into()
     }
 
     /// Spotlight-style detail of the top search result.
@@ -288,7 +314,9 @@ impl Shell {
                 .push(text(&app.comment).size(13).color(theme::TEXT_SECONDARY).align_x(Alignment::Center));
         }
         details = details.push(Space::new().height(20)).push(open);
-        container(details).padding([24, 28]).width(Length::Fill).into()
+        mouse_area(container(details).padding([24, 28]).width(Length::Fill))
+            .on_right_press(Message::AppContext(index))
+            .into()
     }
 
     fn power_menu(&self) -> Element<'_, Message> {
