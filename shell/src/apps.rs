@@ -227,9 +227,40 @@ pub fn spawn(argv: &[String]) {
     }
 }
 
+/// File managers to open folders with when none is the default, best first.
+const FILE_MANAGERS: &[&str] = &["laurel-files", "nautilus", "nemo", "thunar", "pcmanfm-qt", "pcmanfm", "dolphin"];
+
 /// Open a folder or file with the default application.
+///
+/// For a folder with no default app, xdg-open falls back to the web
+/// browser, which shows the folder as a page; open it in a file manager
+/// instead. Runs on a thread, as asking xdg-mime takes a moment.
 pub fn open_path(path: PathBuf) {
-    spawn(&["xdg-open".to_owned(), path.to_string_lossy().into_owned()]);
+    std::thread::spawn(move || {
+        let target = path.to_string_lossy().into_owned();
+        if path.is_dir() && !has_default("inode/directory") {
+            let search = std::env::var_os("PATH").unwrap_or_default();
+            let manager = FILE_MANAGERS
+                .iter()
+                .find(|name| std::env::split_paths(&search).any(|dir| dir.join(name).is_file()));
+            if let Some(manager) = manager {
+                debug!(manager, "No default app for folders");
+                spawn(&[(*manager).to_owned(), target]);
+                return;
+            }
+        }
+        spawn(&["xdg-open".to_owned(), target]);
+    });
+}
+
+/// Whether an installed app is the default for `mime` (in mimeapps.list).
+fn has_default(mime: &str) -> bool {
+    Command::new("xdg-mime")
+        .args(["query", "default", mime])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|out| out.status.success() && !String::from_utf8_lossy(&out.stdout).trim().is_empty())
 }
 
 pub fn user_dir(name: &str) -> PathBuf {
