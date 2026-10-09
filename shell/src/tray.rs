@@ -80,27 +80,25 @@ pub enum Event {
     Items(Arc<Vec<TrayItem>>),
 }
 
-/// Last pointer position over the taskbar, and its width, kept up to date
-/// without a message (and a redraw) for every motion: menus open there.
-pub static POINTER_X: AtomicI32 = AtomicI32::new(0);
+/// The taskbar's width, kept up to date without a message: menus open
+/// within it.
 pub static BAR_WIDTH: AtomicI32 = AtomicI32::new(1920);
 /// Height of the screen the taskbar is on (from the wallpaper surface).
 pub static SCREEN_HEIGHT: AtomicI32 = AtomicI32::new(1080);
 
-/// Record pointer motion and surface sizes, for placing menus.
-pub fn track(event: &iced::Event) {
-    match event {
-        iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
-            POINTER_X.store(position.x.round() as i32, Ordering::Relaxed);
-        }
-        iced::Event::Window(iced::window::Event::Resized(size)) => {
-            if size.height.round() as u32 == theme::TASKBAR_HEIGHT {
-                BAR_WIDTH.store(size.width.round() as i32, Ordering::Relaxed);
-            } else if size.height > 3.0 * theme::TASKBAR_HEIGHT as f32 {
-                SCREEN_HEIGHT.store(size.height.round() as i32, Ordering::Relaxed);
-            }
-        }
-        _ => {}
+/// Where an app should show its own window or menu: just above the
+/// taskbar at the pointer.
+fn anchor() -> (i32, i32) {
+    (crate::pointer::position().0, SCREEN_HEIGHT.load(Ordering::Relaxed) - theme::TASKBAR_HEIGHT as i32)
+}
+
+/// Note surface sizes, for placing menus: the taskbar's width and the
+/// screen's height (from a wallpaper surface).
+pub fn note_size(wallpaper: bool, size: iced::Size) {
+    if wallpaper {
+        SCREEN_HEIGHT.store(size.height.round() as i32, Ordering::Relaxed);
+    } else if size.height.round() as u32 == theme::TASKBAR_HEIGHT {
+        BAR_WIDTH.store(size.width.round() as i32, Ordering::Relaxed);
     }
 }
 
@@ -142,12 +140,20 @@ impl Watcher {
             items.push(key.clone());
         }
         debug!(key, "Tray item registered");
-        let _ = connection.emit_signal(None::<()>, WATCHER_PATH, WATCHER, "StatusNotifierItemRegistered", &(key.as_str(),)).await;
+        let _ = connection
+            .emit_signal(None::<()>, WATCHER_PATH, WATCHER, "StatusNotifierItemRegistered", &(key.as_str(),))
+            .await;
         let _ = self.tx.unbounded_send(Internal::Added(key));
     }
 
-    async fn register_status_notifier_host(&self, _service: String, #[zbus(connection)] connection: &Connection) {
-        let _ = connection.emit_signal(None::<()>, WATCHER_PATH, WATCHER, "StatusNotifierHostRegistered", &()).await;
+    async fn register_status_notifier_host(
+        &self,
+        _service: String,
+        #[zbus(connection)] connection: &Connection,
+    ) {
+        let _ = connection
+            .emit_signal(None::<()>, WATCHER_PATH, WATCHER, "StatusNotifierHostRegistered", &())
+            .await;
     }
 
     #[zbus(property)]
@@ -173,7 +179,12 @@ fn split_key(key: &str) -> (String, String) {
     }
 }
 
-async fn proxy<'a>(connection: &Connection, bus: &'a str, path: &'a str, iface: &'a str) -> zbus::Result<zbus::Proxy<'a>> {
+async fn proxy<'a>(
+    connection: &Connection,
+    bus: &'a str,
+    path: &'a str,
+    iface: &'a str,
+) -> zbus::Result<zbus::Proxy<'a>> {
     zbus::proxy::Builder::new(connection)
         .destination(bus)?
         .path(path)?
@@ -196,7 +207,8 @@ async fn read_item(connection: &Connection, key: &str, theme: &str) -> zbus::Res
     let theme_path: String = item.get_property("IconThemePath").await.unwrap_or_default();
     let pixmap_property = if attention { "AttentionIconPixmap" } else { "IconPixmap" };
     let pixmaps: Vec<(i32, i32, Vec<u8>)> = item.get_property(pixmap_property).await.unwrap_or_default();
-    let menu: Option<OwnedObjectPath> = item.get_property("Menu").await.ok().filter(|p: &OwnedObjectPath| p.as_str() != "/");
+    let menu: Option<OwnedObjectPath> =
+        item.get_property("Menu").await.ok().filter(|p: &OwnedObjectPath| p.as_str() != "/");
     let item_is_menu: bool = item.get_property("ItemIsMenu").await.unwrap_or(false);
 
     let icon = icon_from_name(&icon_name, &theme_path, theme).or_else(|| icon_from_pixmaps(pixmaps));
@@ -243,7 +255,12 @@ fn icon_from_pixmaps(pixmaps: Vec<(i32, i32, Vec<u8>)>) -> Option<TrayIcon> {
 }
 
 /// Keep one item up to date: re-read it whenever it signals a change.
-async fn follow_item(connection: Connection, key: String, theme: String, tx: mpsc::UnboundedSender<Internal>) {
+async fn follow_item(
+    connection: Connection,
+    key: String,
+    theme: String,
+    tx: mpsc::UnboundedSender<Internal>,
+) {
     let (bus, path) = split_key(&key);
     let Ok(item) = proxy(&connection, &bus, &path, ITEM).await else {
         let _ = tx.unbounded_send(Internal::Removed(key));
@@ -299,7 +316,8 @@ async fn host(output: &mut mpsc::Sender<Event>, theme: String) -> zbus::Result<(
     } else {
         // Someone else watches: take its items and follow its signals.
         info!("System tray: using the running StatusNotifierWatcher");
-        let items: Vec<String> = watcher.get_property("RegisteredStatusNotifierItems").await.unwrap_or_default();
+        let items: Vec<String> =
+            watcher.get_property("RegisteredStatusNotifierItems").await.unwrap_or_default();
         for key in items {
             let _ = tx.unbounded_send(Internal::Added(key));
         }
@@ -387,7 +405,8 @@ async fn host(output: &mut mpsc::Sender<Event>, theme: String) -> zbus::Result<(
 
 /// A click: Activate, or the menu for menu-only items (and for apps whose
 /// Activate does nothing but report an error).
-pub async fn activate(connection: Connection, item: TrayItem, x: i32, y: i32) -> Option<Vec<MenuEntry>> {
+pub async fn activate(connection: Connection, item: TrayItem) -> Option<Vec<MenuEntry>> {
+    let (x, y) = anchor();
     if !item.item_is_menu
         && let Ok(proxy) = proxy(&connection, &item.bus, &item.path, ITEM).await
         && proxy.call_method("Activate", &(x, y)).await.is_ok()
@@ -397,7 +416,8 @@ pub async fn activate(connection: Connection, item: TrayItem, x: i32, y: i32) ->
     menu(connection, item).await
 }
 
-pub async fn secondary_activate(connection: Connection, item: TrayItem, x: i32, y: i32) {
+pub async fn secondary_activate(connection: Connection, item: TrayItem) {
+    let (x, y) = anchor();
     if let Ok(proxy) = proxy(&connection, &item.bus, &item.path, ITEM).await {
         let _ = proxy.call_method("SecondaryActivate", &(x, y)).await;
     }
@@ -467,7 +487,11 @@ fn parse_layout(value: &Value<'_>) -> Option<MenuEntry> {
     Some(MenuEntry {
         id,
         // Mnemonics: "_Quit" is "Quit", "__" an underscore.
-        label: string("label").unwrap_or_default().replace("__", "\u{0}").replace('_', "").replace('\u{0}', "_"),
+        label: string("label")
+            .unwrap_or_default()
+            .replace("__", "\u{0}")
+            .replace('_', "")
+            .replace('\u{0}', "_"),
         enabled: boolean("enabled").unwrap_or(true),
         separator: string("type").as_deref() == Some("separator"),
         checked: toggle.map(|_| state == Some(1)),
@@ -535,31 +559,36 @@ impl Shell {
         self.tray_items.iter().find(|i| i.key == key).cloned()
     }
 
-    /// Where an app should show its own window or menu: just above the
-    /// taskbar at the pointer.
-    pub fn tray_anchor(&self) -> (i32, i32) {
-        (POINTER_X.load(Ordering::Relaxed), SCREEN_HEIGHT.load(Ordering::Relaxed) - theme::TASKBAR_HEIGHT as i32)
-    }
-
     pub fn open_tray_menu(&mut self, key: String, entries: Vec<MenuEntry>) -> Task<Message> {
-        let close = Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu(), self.close_tray_menu()]);
+        let close = Task::batch([
+            self.close_menu(),
+            self.close_quick(),
+            self.close_task_menu(),
+            self.close_tray_menu(),
+        ]);
         if entries.is_empty() {
             return close;
         }
         let mut rows = Vec::new();
         flatten(&entries, 0, &mut rows);
         let height: f32 =
-            rows.iter().map(|(_, e)| if e.separator { SEPARATOR } else { MENU_ROW }).sum::<f32>() + 12.0 + 14.0;
+            rows.iter().map(|(_, e)| if e.separator { SEPARATOR } else { MENU_ROW }).sum::<f32>()
+                + 12.0
+                + 14.0;
         let size = ((MENU_WIDTH + 2.0 * PAD) as u32, (height + 2.0 * PAD).ceil() as u32);
-        let x = POINTER_X.load(Ordering::Relaxed) as f32;
+        let x = crate::pointer::position().0 as f32;
         let bar = BAR_WIDTH.load(Ordering::Relaxed) as f32;
         // Centred on the pointer, kept on the screen.
-        let left = (x - MENU_WIDTH / 2.0 - PAD).clamp(-PAD, (bar - MENU_WIDTH - PAD).max(-PAD)).round() as i32;
+        let left =
+            (x - MENU_WIDTH / 2.0 - PAD).clamp(-PAD, (bar - MENU_WIDTH - PAD).max(-PAD)).round() as i32;
         let id = Id::unique();
         let backdrop = Id::unique();
         self.tray_menu = Some(TrayMenu { id, backdrop, key, entries });
         close
-            .chain(Task::done(Message::NewLayerShell { settings: crate::start_menu::backdrop_surface(), id: backdrop }))
+            .chain(Task::done(Message::NewLayerShell {
+                settings: crate::start_menu::backdrop_surface(),
+                id: backdrop,
+            }))
             .chain(Task::done(Message::NewLayerShell {
                 settings: NewLayerShellSettings {
                     size: Some(size),
@@ -590,9 +619,11 @@ impl Shell {
         for (depth, entry) in rows {
             if entry.separator {
                 list = list.push(
-                    container(container(Space::new()).width(Length::Fill).height(1).style(|_| container::Style {
-                        background: Some(iced::Background::Color(theme::separator())),
-                        ..Default::default()
+                    container(container(Space::new()).width(Length::Fill).height(1).style(|_| {
+                        container::Style {
+                            background: Some(iced::Background::Color(theme::separator())),
+                            ..Default::default()
+                        }
                     }))
                     .padding([4, 8])
                     .height(SEPARATOR),
@@ -604,10 +635,18 @@ impl Shell {
                 _ => Space::new().width(13).into(),
             };
             let color = if entry.enabled { theme::text() } else { theme::text_secondary() };
-            let line = row![Space::new().width(depth as f32 * 14.0), mark, text(entry.label.clone()).size(13).color(color)]
-                .spacing(8)
-                .align_y(Alignment::Center);
-            let mut item = button(line).padding([0, 8]).height(MENU_ROW).width(Length::Fill).style(theme::ghost(6.0, false));
+            let line = row![
+                Space::new().width(depth as f32 * 14.0),
+                mark,
+                text(entry.label.clone()).size(13).color(color)
+            ]
+            .spacing(8)
+            .align_y(Alignment::Center);
+            let mut item = button(line)
+                .padding([0, 8])
+                .height(MENU_ROW)
+                .width(Length::Fill)
+                .style(theme::ghost(6.0, false));
             if entry.enabled && entry.children.is_empty() {
                 item = item.on_press(Message::TrayMenuClicked(entry.id));
             }
@@ -630,7 +669,10 @@ mod tests {
 
     #[test]
     fn keys() {
-        assert_eq!(split_key(":1.42/org/ayatana/NotificationItem/x"), (":1.42".into(), "/org/ayatana/NotificationItem/x".into()));
+        assert_eq!(
+            split_key(":1.42/org/ayatana/NotificationItem/x"),
+            (":1.42".into(), "/org/ayatana/NotificationItem/x".into())
+        );
         assert_eq!(split_key("org.kde.foo"), ("org.kde.foo".into(), "/StatusNotifierItem".into()));
     }
 

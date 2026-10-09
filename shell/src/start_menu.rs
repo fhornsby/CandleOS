@@ -63,10 +63,10 @@ impl Shell {
     pub fn start_menu<'a>(&'a self, menu: &'a Menu) -> Element<'a, Message> {
         let left =
             container(row![self.rail(), self.app_column(menu)]).height(Length::Fill).style(theme::sidebar);
-        let divider = container(Space::new())
-            .width(1)
-            .height(Length::Fill)
-            .style(|_| container::Style { background: Some(theme::separator().into()), ..Default::default() });
+        let divider = container(Space::new()).width(1).height(Length::Fill).style(|_| container::Style {
+            background: Some(theme::separator().into()),
+            ..Default::default()
+        });
         let right = if menu.query.trim().is_empty() { self.pinned_grid() } else { self.best_match(menu) };
         let content = row![left, divider, right].height(Length::Fill);
 

@@ -229,8 +229,9 @@ impl Shell {
         ];
         if !n.body.is_empty() {
             let lines = body_lines(&n.body) as f32;
-            texts = texts
-                .push(text(clipped_body(&n.body)).size(13).color(theme::text_secondary()).height(lines * 18.0));
+            texts = texts.push(
+                text(clipped_body(&n.body)).size(13).color(theme::text_secondary()).height(lines * 18.0),
+            );
         }
         let actions: Vec<_> = n.actions.iter().filter(|(k, _)| k != "default").take(3).collect();
         if !actions.is_empty() {

@@ -160,10 +160,9 @@ impl Shell {
         }
 
         let note: Element<'a, Message> = match &auth.note {
-            _ if waiting && auth.note.is_none() && !auth.input.is_empty() => text("Checking…")
-                .size(12)
-                .color(theme::text_secondary())
-                .into(),
+            _ if waiting && auth.note.is_none() && !auth.input.is_empty() => {
+                text("Checking…").size(12).color(theme::text_secondary()).into()
+            }
             Some((note, error)) => text(note)
                 .size(12)
                 .color(if *error { Color::from_rgb8(0xff, 0x3b, 0x30) } else { theme::text_secondary() })
@@ -187,7 +186,11 @@ impl Shell {
                 badge,
                 text("Authentication Required").size(16).font(theme::FONT_SEMIBOLD),
                 text(&auth.request.message).size(13).align_x(Alignment::Center).width(Length::Fill),
-                text(who).size(12).color(theme::text_secondary()).align_x(Alignment::Center).width(Length::Fill),
+                text(who)
+                    .size(12)
+                    .color(theme::text_secondary())
+                    .align_x(Alignment::Center)
+                    .width(Length::Fill),
                 Space::new().height(4),
                 field,
                 note,
@@ -201,14 +204,10 @@ impl Shell {
         .style(theme::popover);
 
         // Clicks on the dimmed screen do nothing: the request must be answered.
-        mouse_area(
-            container(card)
-                .center(Length::Fill)
-                .style(|_| container::Style {
-                    background: Some(Background::Color(Color { a: 0.35, ..Color::BLACK })),
-                    ..Default::default()
-                }),
-        )
+        mouse_area(container(card).center(Length::Fill).style(|_| container::Style {
+            background: Some(Background::Color(Color { a: 0.35, ..Color::BLACK })),
+            ..Default::default()
+        }))
         .on_press(Message::Ignore)
         .into()
     }

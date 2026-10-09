@@ -143,9 +143,9 @@ impl Shell {
         let bar = bar
             .push(self.status_button(clock.into()))
             .spacing(SPACING)
-        .padding([0.0, BAR_PADDING])
-        .align_y(Alignment::Center)
-        .height(Length::Fill);
+            .padding([0.0, BAR_PADDING])
+            .align_y(Alignment::Center)
+            .height(Length::Fill);
 
         let bar = container(bar).width(Length::Fill).height(Length::Fill).style(theme::taskbar);
         // Pointer motion only matters while an app is held down.
@@ -535,11 +535,7 @@ pub fn bubble(radius: f32) -> impl Fn(&iced::Theme) -> container::Style {
         text_color: Some(theme::text()),
         background: Some(Background::Color(theme::surface())),
         border: Border { color: theme::outline(), width: 1.0, radius: radius.into() },
-        shadow: Shadow {
-            color: theme::shadow(),
-            offset: Vector::new(0.0, 4.0),
-            blur_radius: 14.0,
-        },
+        shadow: Shadow { color: theme::shadow(), offset: Vector::new(0.0, 4.0), blur_radius: 14.0 },
         snap: true,
     }
 }

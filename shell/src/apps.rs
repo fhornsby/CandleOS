@@ -58,6 +58,12 @@ impl App {
         })
     }
 
+    /// A launcher file (`.desktop`) somewhere else, e.g. on the desktop.
+    pub fn from_file(path: &Path, icon_theme: &str) -> Option<Self> {
+        let entry = DesktopEntry::from_path(path, Some(&LOCALES)).ok()?;
+        Self::from_entry(&entry, icon_theme)
+    }
+
     /// Start the app detached from the shell (own session, no stdio).
     pub fn launch(&self, terminal: &[String]) {
         let mut argv: Vec<String> = Vec::new();
@@ -182,12 +188,20 @@ fn hash_dir(dir: &Path, hasher: &mut DefaultHasher, depth: u32) {
 /// app of each kind.
 pub fn default_pins(apps: &[App]) -> Vec<String> {
     const KINDS: &[&[&str]] = &[
-        &["org.gnome.Nautilus", "org.kde.dolphin", "thunar", "nemo", "pcmanfm"],
+        &[
+            "io.github.fhornsby.LaurelFiles",
+            "org.gnome.Nautilus",
+            "org.kde.dolphin",
+            "thunar",
+            "nemo",
+            "pcmanfm",
+        ],
         &["firefox", "org.mozilla.firefox", "firefox-esr", "chromium", "google-chrome", "brave-browser"],
         &["libreoffice-writer", "org.gnome.TextEditor", "org.kde.kate", "gedit"],
         &["libreoffice-calc"],
-        &["lindos-settings", "org.gnome.Settings", "systemsettings"],
+        &["io.github.fhornsby.LaurelSettings", "lindos-settings", "org.gnome.Settings", "systemsettings"],
         &[
+            "io.github.fhornsby.LaurelTerminal",
             "org.gnome.Console",
             "org.gnome.Terminal",
             "org.kde.konsole",
@@ -228,7 +242,8 @@ pub fn spawn(argv: &[String]) {
 }
 
 /// File managers to open folders with when none is the default, best first.
-const FILE_MANAGERS: &[&str] = &["laurel-files", "nautilus", "nemo", "thunar", "pcmanfm-qt", "pcmanfm", "dolphin"];
+const FILE_MANAGERS: &[&str] =
+    &["laurel-files", "nautilus", "nemo", "thunar", "pcmanfm-qt", "pcmanfm", "dolphin"];
 
 /// Open a folder or file with the default application.
 ///

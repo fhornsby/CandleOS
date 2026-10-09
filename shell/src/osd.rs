@@ -145,11 +145,17 @@ impl Shell {
                     34..=66 => Some(2),
                     _ => Some(3),
                 };
-                (glyphs::speaker(waves), if muted { "Muted".to_owned() } else { format!("{level:.0}%") }, Some(level))
+                (
+                    glyphs::speaker(waves),
+                    if muted { "Muted".to_owned() } else { format!("{level:.0}%") },
+                    Some(level),
+                )
             }
-            Kind::Microphone { muted } => {
-                (glyphs::microphone(muted), if muted { "Microphone off" } else { "Microphone on" }.to_owned(), None)
-            }
+            Kind::Microphone { muted } => (
+                glyphs::microphone(muted),
+                if muted { "Microphone off" } else { "Microphone on" }.to_owned(),
+                None,
+            ),
             Kind::Brightness(level) => (glyphs::sun(), format!("{level:.0}%"), Some(level)),
         };
         let muted = matches!(osd.kind, Kind::Volume { muted: true, .. });

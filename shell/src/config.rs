@@ -51,7 +51,12 @@ impl Default for Config {
             wallpaper_mode: "fill".to_owned(),
             icon_theme: None,
             terminal: default_terminal(),
-            settings_command: cmd(&["lindos-settings"]),
+            settings_command: vec![first_on_path(&[
+                "laurel-settings",
+                "lindos-settings",
+                "gnome-control-center",
+                "systemsettings",
+            ])],
             lock_command: Vec::new(),
             sleep_command: cmd(&["systemctl", "suspend"]),
             restart_command: cmd(&["systemctl", "reboot"]),
@@ -70,16 +75,25 @@ impl Default for Config {
 /// command as is; x-terminal-emulator), then ones we know; all but the
 /// first take `-e command`.
 fn default_terminal() -> Vec<String> {
+    let terminal = first_on_path(&[
+        "xdg-terminal-exec",
+        "x-terminal-emulator",
+        "laurel-terminal",
+        "alacritty",
+        "foot",
+        "xterm",
+    ]);
+    if terminal == "xdg-terminal-exec" { vec![terminal] } else { vec![terminal, "-e".to_owned()] }
+}
+
+/// The first of these commands that is installed, else the first.
+fn first_on_path(names: &[&str]) -> String {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let terminal = ["xdg-terminal-exec", "x-terminal-emulator", "laurel-terminal", "alacritty", "foot", "xterm"]
-        .into_iter()
+    names
+        .iter()
         .find(|name| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
-        .unwrap_or("xterm");
-    if terminal == "xdg-terminal-exec" {
-        vec![terminal.to_owned()]
-    } else {
-        vec![terminal.to_owned(), "-e".to_owned()]
-    }
+        .unwrap_or(&names[0])
+        .to_string()
 }
 
 impl Config {

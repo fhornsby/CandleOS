@@ -116,8 +116,14 @@ fn run(tx: &mpsc::UnboundedSender<Event>) -> anyhow::Result<()> {
     let (globals, mut queue) = registry_queue_init::<State>(&connection)?;
     let qh = queue.handle();
     let manager: ExtWorkspaceManagerV1 = globals.bind(&qh, 1..=1, ())?;
-    let mut state =
-        State { tx: tx.clone(), connection: connection.clone(), manager, group: None, desktops: Vec::new(), finished: false };
+    let mut state = State {
+        tx: tx.clone(),
+        connection: connection.clone(),
+        manager,
+        group: None,
+        desktops: Vec::new(),
+        finished: false,
+    };
     while !state.finished {
         queue.blocking_dispatch(&mut state)?;
     }
@@ -149,7 +155,12 @@ impl Dispatch<ExtWorkspaceManagerV1, ()> for State {
         match event {
             E::WorkspaceGroup { workspace_group } => state.group = Some(workspace_group),
             E::Workspace { workspace } => {
-                state.desktops.push(Desktop { handle: workspace, name: String::new(), active: false, order: u32::MAX });
+                state.desktops.push(Desktop {
+                    handle: workspace,
+                    name: String::new(),
+                    active: false,
+                    order: u32::MAX,
+                });
             }
             E::Done => {
                 let mut desktops = state.desktops.clone();
@@ -205,9 +216,8 @@ impl Dispatch<ExtWorkspaceHandleV1, ()> for State {
         match event {
             E::Name { name } => desktop.name = name,
             E::State { state } => {
-                desktop.active = state
-                    .into_result()
-                    .is_ok_and(|s| s.contains(ext_workspace_handle_v1::State::Active));
+                desktop.active =
+                    state.into_result().is_ok_and(|s| s.contains(ext_workspace_handle_v1::State::Active));
             }
             E::Coordinates { coordinates } => {
                 if let Some(chunk) = coordinates.as_chunks::<4>().0.first() {
@@ -273,7 +283,10 @@ impl Shell {
         let backdrop = Id::unique();
         self.desktops_menu = Some(DesktopsMenu { id, backdrop });
         close
-            .chain(Task::done(Message::NewLayerShell { settings: crate::start_menu::backdrop_surface(), id: backdrop }))
+            .chain(Task::done(Message::NewLayerShell {
+                settings: crate::start_menu::backdrop_surface(),
+                id: backdrop,
+            }))
             .chain(Task::done(Message::NewLayerShell {
                 settings: NewLayerShellSettings {
                     size: Some(size),
@@ -301,14 +314,17 @@ impl Shell {
         let can_close = self.desktops.len() > 1;
         let mut list = column![].spacing(0);
         for (index, desktop) in self.desktops.iter().enumerate() {
-            let name = if desktop.name.is_empty() { format!("Desktop {}", index + 1) } else { desktop.name.clone() };
-            let label = text(name).size(13).font(if desktop.active { theme::FONT_SEMIBOLD } else { theme::FONT });
+            let name =
+                if desktop.name.is_empty() { format!("Desktop {}", index + 1) } else { desktop.name.clone() };
+            let label =
+                text(name).size(13).font(if desktop.active { theme::FONT_SEMIBOLD } else { theme::FONT });
             let check: Element<'_, Message> = if desktop.active {
                 icon(glyphs::check(), 14.0, theme::accent())
             } else {
                 Space::new().width(14).into()
             };
-            let mut line = row![check, label, Space::new().width(Length::Fill)].spacing(10).align_y(Alignment::Center);
+            let mut line =
+                row![check, label, Space::new().width(Length::Fill)].spacing(10).align_y(Alignment::Center);
             if can_close {
                 line = line.push(
                     button(icon(glyphs::close(), 12.0, theme::text_secondary()))

@@ -50,13 +50,25 @@ pub struct Request {
 pub enum Event {
     Begin(Request),
     /// The helper asks for input: usually "Password: ".
-    Prompt { id: u64, prompt: String, echo: bool },
+    Prompt {
+        id: u64,
+        prompt: String,
+        echo: bool,
+    },
     /// A message to show, e.g. "Your password has expired".
-    Message { id: u64, text: String, error: bool },
+    Message {
+        id: u64,
+        text: String,
+        error: bool,
+    },
     /// The password was wrong; the conversation starts again.
-    Failed { id: u64 },
+    Failed {
+        id: u64,
+    },
     /// Done, cancelled or impossible: close the dialog.
-    End { id: u64 },
+    End {
+        id: u64,
+    },
 }
 
 #[derive(Debug)]
@@ -136,7 +148,9 @@ impl Agent {
                     let _ = self.events.unbounded_send(Event::Failed { id });
                 }
                 Outcome::Cancelled => break Err(PolkitError::Cancelled("Cancelled by the user".into())),
-                Outcome::Unavailable => break Err(PolkitError::Failed("The polkit helper is not available".into())),
+                Outcome::Unavailable => {
+                    break Err(PolkitError::Failed("The polkit helper is not available".into()));
+                }
             }
         };
         PENDING.lock().unwrap().get_or_insert_default().remove(&id);
@@ -194,39 +208,42 @@ async fn converse(
     replies: &mut tmpsc::UnboundedReceiver<Reply>,
     events: &mpsc::UnboundedSender<Event>,
 ) -> Outcome {
-    let (reader, mut writer, _child): (Box<dyn tokio::io::AsyncRead + Unpin + Send>, Box<dyn AsyncWrite + Unpin + Send>, _) =
-        match tokio::net::UnixStream::connect(HELPER_SOCKET).await {
-            Ok(stream) => {
-                let (read, mut write) = stream.into_split();
-                if write.write_all(format!("{login}\n").as_bytes()).await.is_err() {
+    let (reader, mut writer, _child): (
+        Box<dyn tokio::io::AsyncRead + Unpin + Send>,
+        Box<dyn AsyncWrite + Unpin + Send>,
+        _,
+    ) = match tokio::net::UnixStream::connect(HELPER_SOCKET).await {
+        Ok(stream) => {
+            let (read, mut write) = stream.into_split();
+            if write.write_all(format!("{login}\n").as_bytes()).await.is_err() {
+                return Outcome::Unavailable;
+            }
+            (Box::new(read), Box::new(write), None)
+        }
+        Err(_) => {
+            let Some(helper) = HELPERS.iter().find(|h| std::path::Path::new(h).exists()) else {
+                warn!("No polkit helper found");
+                return Outcome::Unavailable;
+            };
+            let child = tokio::process::Command::new(helper)
+                .arg(login)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .kill_on_drop(true)
+                .spawn();
+            let mut child = match child {
+                Ok(child) => child,
+                Err(err) => {
+                    warn!("Cannot run {helper}: {err}");
                     return Outcome::Unavailable;
                 }
-                (Box::new(read), Box::new(write), None)
-            }
-            Err(_) => {
-                let Some(helper) = HELPERS.iter().find(|h| std::path::Path::new(h).exists()) else {
-                    warn!("No polkit helper found");
-                    return Outcome::Unavailable;
-                };
-                let child = tokio::process::Command::new(helper)
-                    .arg(login)
-                    .stdin(std::process::Stdio::piped())
-                    .stdout(std::process::Stdio::piped())
-                    .kill_on_drop(true)
-                    .spawn();
-                let mut child = match child {
-                    Ok(child) => child,
-                    Err(err) => {
-                        warn!("Cannot run {helper}: {err}");
-                        return Outcome::Unavailable;
-                    }
-                };
-                let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-                    return Outcome::Unavailable;
-                };
-                (Box::new(stdout), Box::new(stdin), Some(child))
-            }
-        };
+            };
+            let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+                return Outcome::Unavailable;
+            };
+            (Box::new(stdout), Box::new(stdin), Some(child))
+        }
+    };
     // The cookie goes in on stdin, where other processes cannot see it.
     if writer.write_all(format!("{cookie}\n").as_bytes()).await.is_err() {
         return Outcome::Unavailable;
@@ -329,8 +346,9 @@ async fn session_id(system: &zbus::Connection) -> Option<String> {
     .ok()?;
     let path: zbus::zvariant::OwnedObjectPath =
         manager.call("GetSessionByPID", &(std::process::id())).await.ok()?;
-    let session =
-        zbus::Proxy::new(system, "org.freedesktop.login1", path, "org.freedesktop.login1.Session").await.ok()?;
+    let session = zbus::Proxy::new(system, "org.freedesktop.login1", path, "org.freedesktop.login1.Session")
+        .await
+        .ok()?;
     session.get_property("Id").await.ok()
 }
 
@@ -339,7 +357,10 @@ pub fn subscription() -> Subscription<Event> {
         iced::stream::channel(16, async |mut output: mpsc::Sender<Event>| {
             let (events, mut rx) = mpsc::unbounded();
             let result = async {
-                let system = zbus::connection::Builder::system()?.serve_at(AGENT_PATH, Agent { events })?.build().await?;
+                let system = zbus::connection::Builder::system()?
+                    .serve_at(AGENT_PATH, Agent { events })?
+                    .build()
+                    .await?;
                 let Some(session) = session_id(&system).await else {
                     return Err(zbus::Error::Failure("not in a logind session".into()));
                 };
@@ -350,9 +371,12 @@ pub fn subscription() -> Subscription<Event> {
                     "org.freedesktop.PolicyKit1.Authority",
                 )
                 .await?;
-                let subject = ("unix-session", HashMap::from([("session-id", Value::from(session.as_str()))]));
+                let subject =
+                    ("unix-session", HashMap::from([("session-id", Value::from(session.as_str()))]));
                 let locale = std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".into());
-                authority.call::<_, _, ()>("RegisterAuthenticationAgent", &(subject, locale, AGENT_PATH)).await?;
+                authority
+                    .call::<_, _, ()>("RegisterAuthenticationAgent", &(subject, locale, AGENT_PATH))
+                    .await?;
                 info!(session, "Polkit authentication agent registered");
                 Ok(system)
             }

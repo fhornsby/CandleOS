@@ -36,6 +36,13 @@ focused window along. Apps with tray icons (chat, sync, VPN clients) show
 them next to the clock (StatusNotifierItem): click to open the app,
 right-click for its menu.
 
+What is in `~/Desktop` shows on the wallpaper of the main screen: folders,
+files (photos as thumbnails) and app launchers. Double-click to open;
+right-click an icon for Open, Show in Files and Move to Trash, or the
+desktop for New Folder, Open Desktop in Files and Change Wallpaper. A
+launcher only runs once it is trusted (executable): a downloaded one says
+so, and right-click → Allow Launching trusts it.
+
 Like Windows, right-click an app in the start menu or on the taskbar to pin
 or unpin it, drag taskbar apps to reorder them, and hover one to see its
 name. The clock and status icons open the quick settings: Wi-Fi, Bluetooth,
