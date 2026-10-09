@@ -1186,7 +1186,7 @@ dependencies = [
 
 [[package]]
 name = "lindos-compositor"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -1214,7 +1214,7 @@ dependencies = [
 
 [[package]]
 name = "lindos-protocol-check"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "libc",
  "wayland-client",

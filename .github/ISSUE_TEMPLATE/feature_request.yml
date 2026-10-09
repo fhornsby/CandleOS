@@ -1,0 +1,11 @@
+name: Idea or missing feature
+description: Something Lindos should do, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What you want to do, and how you do it on other desktops (Windows, macOS, ChromeOS, GNOME…) if that helps.
+    validations:
+      required: true
