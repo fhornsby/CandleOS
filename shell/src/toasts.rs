@@ -209,14 +209,14 @@ impl Shell {
             None => Icon::Letter(if n.app_name.is_empty() { n.summary.clone() } else { n.app_name.clone() })
                 .view(ICON),
         };
-        let close = button(icon(glyphs::close(), 10.0, theme::TEXT_SECONDARY))
+        let close = button(icon(glyphs::close(), 10.0, theme::text_secondary()))
             .padding(5)
             .style(theme::ghost(10.0, false))
             .on_press(Message::ToastClose(id));
         let header = row![
             text(if n.app_name.is_empty() { "Notification".to_owned() } else { n.app_name.clone() })
                 .size(11)
-                .color(theme::TEXT_SECONDARY),
+                .color(theme::text_secondary()),
             space::horizontal(),
             close,
         ]
@@ -230,7 +230,7 @@ impl Shell {
         if !n.body.is_empty() {
             let lines = body_lines(&n.body) as f32;
             texts = texts
-                .push(text(clipped_body(&n.body)).size(13).color(theme::TEXT_SECONDARY).height(lines * 18.0));
+                .push(text(clipped_body(&n.body)).size(13).color(theme::text_secondary()).height(lines * 18.0));
         }
         let actions: Vec<_> = n.actions.iter().filter(|(k, _)| k != "default").take(3).collect();
         if !actions.is_empty() {

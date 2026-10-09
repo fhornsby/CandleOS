@@ -105,8 +105,8 @@ impl Shell {
 
         let search = button(
             row![
-                icon(glyphs::search(), 15.0, theme::TEXT_SECONDARY),
-                text("Search apps and files").size(13).color(theme::TEXT_SECONDARY),
+                icon(glyphs::search(), 15.0, theme::text_secondary()),
+                text("Search apps and files").size(13).color(theme::text_secondary()),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
@@ -122,7 +122,7 @@ impl Shell {
 
         let clock = column![
             text(self.clock_time()).size(13).font(theme::FONT_MEDIUM),
-            text(self.now.format("%a %-d %b").to_string()).size(11).color(theme::TEXT_SECONDARY),
+            text(self.now.format("%a %-d %b").to_string()).size(11).color(theme::text_secondary()),
         ]
         .align_x(Alignment::End)
         .spacing(1);
@@ -161,9 +161,9 @@ impl Shell {
 
         let focused = item.windows.iter().any(|w| w.activated && !w.minimized);
         let indicator: Element<'_, Message> = if focused {
-            container(Space::new()).width(16).height(3).style(theme::indicator(theme::ACCENT)).into()
+            container(Space::new()).width(16).height(3).style(theme::indicator(theme::accent())).into()
         } else if !item.windows.is_empty() {
-            container(Space::new()).width(5).height(3).style(theme::indicator(theme::RUNNING_DOT)).into()
+            container(Space::new()).width(5).height(3).style(theme::indicator(theme::running_dot())).into()
         } else {
             Space::new().height(3).into()
         };
@@ -171,9 +171,9 @@ impl Shell {
         let held = self.press.as_ref().is_some_and(|p| p.key == item.key);
         let hovered = self.hover.as_deref() == Some(item.key.as_str());
         let background = if held {
-            Some(theme::PRESSED)
+            Some(theme::pressed())
         } else if hovered || focused {
-            Some(theme::HOVER)
+            Some(theme::hover())
         } else {
             None
         };
@@ -470,7 +470,7 @@ impl Shell {
         let name = self.task_name(&menu.key).unwrap_or_default();
         let mut list = Column::new()
             .push(
-                container(text(name).size(12).font(theme::FONT_SEMIBOLD).color(theme::TEXT_SECONDARY))
+                container(text(name).size(12).font(theme::FONT_SEMIBOLD).color(theme::text_secondary()))
                     .padding([8, 10])
                     .height(30),
             )
@@ -525,15 +525,11 @@ fn window_name(item: &TaskItem) -> &str {
 /// behind `lindos-popup` surfaces).
 pub fn bubble(radius: f32) -> impl Fn(&iced::Theme) -> container::Style {
     move |_| container::Style {
-        text_color: Some(theme::TEXT),
+        text_color: Some(theme::text()),
         background: Some(Background::Color(theme::surface())),
-        border: Border {
-            color: iced::Color { a: 0.10, ..iced::Color::BLACK },
-            width: 1.0,
-            radius: radius.into(),
-        },
+        border: Border { color: theme::outline(), width: 1.0, radius: radius.into() },
         shadow: Shadow {
-            color: iced::Color { a: 0.18, ..iced::Color::BLACK },
+            color: theme::shadow(),
             offset: Vector::new(0.0, 4.0),
             blur_radius: 14.0,
         },
@@ -555,7 +551,7 @@ pub fn separator<'a>() -> Element<'a, Message> {
     container(Space::new())
         .height(1)
         .width(Length::Fill)
-        .style(|_| container::Style { background: Some(theme::SEPARATOR.into()), ..Default::default() })
+        .style(|_| container::Style { background: Some(theme::separator().into()), ..Default::default() })
         .into()
 }
 

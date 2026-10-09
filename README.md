@@ -27,7 +27,8 @@ lights at the top right for apps that ask for them (including X11 apps).
 Like Windows, right-click an app in the start menu or on the taskbar to pin
 or unpin it, drag taskbar apps to reorder them, and hover one to see its
 name. The clock and status icons open the quick settings: Wi-Fi, Bluetooth,
-Do Not Disturb, volume and brightness.
+Do Not Disturb, Dark Mode, volume and brightness. Dark mode is the
+desktop's colour scheme, so the shell and the apps switch together.
 
 ![The Lindos shell: taskbar and start menu over a translucent Avalonia window](docs/images/shell.png)
 

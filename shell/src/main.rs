@@ -83,8 +83,8 @@ fn main() -> anyhow::Result<()> {
 
     iced_layershell::daemon(Shell::new, Shell::namespace, Shell::update, Shell::view)
         .subscription(Shell::subscription)
-        .theme(|_: &Shell, _| iced::Theme::Light)
-        .style(|_, _| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: theme::TEXT })
+        .theme(|_: &Shell, _| theme::iced_theme())
+        .style(|_, _| iced::theme::Style { background_color: Color::TRANSPARENT, text_color: theme::text() })
         .settings(Settings {
             default_font: theme::FONT,
             default_text_size: 13.into(),
@@ -480,12 +480,14 @@ impl Shell {
             Message::Appearance(dark) => {
                 tracing::debug!(?dark, "Colour scheme");
                 self.dark_mode = dark;
+                theme::set_dark(dark.unwrap_or(false));
                 Task::none()
             }
             Message::ToggleDarkMode => match self.dark_mode {
                 Some(dark) => {
                     // Show it at once; the monitor confirms.
                     self.dark_mode = Some(!dark);
+                    theme::set_dark(!dark);
                     Task::future(appearance::set_dark(!dark)).discard()
                 }
                 None => Task::none(),

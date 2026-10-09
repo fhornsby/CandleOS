@@ -222,6 +222,9 @@ needs a different winit pre-release than Smithay) is one iced daemon:
   `wallpaper-mode` is loaded at once, and `translucency = false` makes the
   panels solid. The compositor reads the same file
   (`compositor/src/desktop_settings.rs`) and stops blurring;
+* light or dark follows the colour scheme apps read through the settings
+  portal (`org.gnome.desktop.interface color-scheme`, watched in
+  `appearance.rs`); `theme.rs` keeps a palette for each;
 * notifications: the shell owns `org.freedesktop.Notifications` and shows
   toasts above the taskbar; quick settings read sysfs (battery,
   backlight), PulseAudio/PipeWire (`pactl`), NetworkManager and BlueZ (D-Bus);

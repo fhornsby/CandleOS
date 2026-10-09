@@ -83,15 +83,15 @@ impl Shell {
         let s = &self.status;
         let mut icons = row![].spacing(8).align_y(Alignment::Center);
         if let Some(glyph) = network_glyph(s) {
-            icons = icons.push(icon(glyph, 17.0, theme::TEXT));
+            icons = icons.push(icon(glyph, 17.0, theme::text()));
         }
         if let Some(audio) = &s.audio {
-            icons = icons.push(icon(speaker_glyph(audio), 17.0, theme::TEXT));
+            icons = icons.push(icon(speaker_glyph(audio), 17.0, theme::text()));
         }
         if let Some(battery) = &s.battery {
             icons = icons.push(
                 row![
-                    icon(glyphs::battery(battery.percent, battery.charging), 20.0, theme::TEXT),
+                    icon(glyphs::battery(battery.percent, battery.charging), 20.0, theme::text()),
                     text(format!("{}%", battery.percent)).size(12),
                 ]
                 .spacing(3)
@@ -99,7 +99,7 @@ impl Shell {
             );
         }
         if self.do_not_disturb {
-            icons = icons.push(icon(glyphs::moon(), 15.0, theme::TEXT));
+            icons = icons.push(icon(glyphs::moon(), 15.0, theme::text()));
         }
         button(row![icons, clock].spacing(12).align_y(Alignment::Center))
             .padding([4, 10])
@@ -224,7 +224,7 @@ impl Shell {
             let value = quick.brightness.unwrap_or_else(|| backlight.percent());
             content = content.push(slider_row(
                 "Display",
-                icon(glyphs::sun(), 18.0, theme::TEXT),
+                icon(glyphs::sun(), 18.0, theme::text()),
                 value,
                 Message::BrightnessChanged,
                 Message::BrightnessReleased,
@@ -234,7 +234,7 @@ impl Shell {
         content = content.push(match &s.audio {
             Some(audio) => slider_row(
                 "Sound",
-                icon(speaker_glyph(audio), 18.0, theme::TEXT),
+                icon(speaker_glyph(audio), 18.0, theme::text()),
                 quick.volume.unwrap_or(audio.volume as f32),
                 Message::VolumeChanged,
                 Message::VolumeReleased,
@@ -243,8 +243,8 @@ impl Shell {
             None => column![
                 text("Sound").size(12).font(theme::FONT_SEMIBOLD),
                 row![
-                    container(icon(glyphs::speaker(None), 18.0, theme::TEXT_SECONDARY)).padding(4),
-                    text("No sound output").size(12).color(theme::TEXT_SECONDARY),
+                    container(icon(glyphs::speaker(None), 18.0, theme::text_secondary())).padding(4),
+                    text("No sound output").size(12).color(theme::text_secondary()),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
@@ -264,8 +264,8 @@ impl Shell {
                     "On battery"
                 };
                 row![
-                    icon(glyphs::battery(b.percent, b.charging), 22.0, theme::TEXT),
-                    text(format!("{}%  ·  {state}", b.percent)).size(12).color(theme::TEXT_SECONDARY),
+                    icon(glyphs::battery(b.percent, b.charging), 22.0, theme::text()),
+                    text(format!("{}%  ·  {state}", b.percent)).size(12).color(theme::text_secondary()),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center)
@@ -273,7 +273,7 @@ impl Shell {
             }
             None => Space::new().into(),
         };
-        let settings = button(icon(glyphs::settings(), 18.0, theme::TEXT))
+        let settings = button(icon(glyphs::settings(), 18.0, theme::text()))
             .padding(8)
             .style(theme::ghost(theme::RADIUS_CONTROL, false))
             .on_press(Message::OpenSettings);
@@ -294,7 +294,7 @@ fn tile<'a>(
     message: Option<Message>,
 ) -> Element<'a, Message> {
     let enabled = message.is_some();
-    let foreground = if enabled { theme::TEXT } else { theme::TEXT_SECONDARY };
+    let foreground = if enabled { theme::text() } else { theme::text_secondary() };
     let badge = container(icon(glyph, 16.0, if on { iced::Color::WHITE } else { foreground }))
         .center(Length::Fixed(32.0))
         .style(theme::tile_badge(on));
@@ -302,7 +302,7 @@ fn tile<'a>(
         badge,
         column![
             text(title).size(13).font(theme::FONT_SEMIBOLD).color(foreground),
-            text(detail).size(11).color(theme::TEXT_SECONDARY),
+            text(detail).size(11).color(theme::text_secondary()),
         ]
         .spacing(1),
     ]

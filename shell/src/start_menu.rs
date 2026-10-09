@@ -66,7 +66,7 @@ impl Shell {
         let divider = container(Space::new())
             .width(1)
             .height(Length::Fill)
-            .style(|_| container::Style { background: Some(theme::SEPARATOR.into()), ..Default::default() });
+            .style(|_| container::Style { background: Some(theme::separator().into()), ..Default::default() });
         let right = if menu.query.trim().is_empty() { self.pinned_grid() } else { self.best_match(menu) };
         let content = row![left, divider, right].height(Length::Fill);
 
@@ -153,7 +153,7 @@ impl Shell {
             .style(theme::search_field);
         let search = stack![
             search,
-            container(icon(glyphs::search(), 14.0, theme::TEXT_SECONDARY))
+            container(icon(glyphs::search(), 14.0, theme::text_secondary()))
                 .padding(Padding { left: 11.0, ..Padding::ZERO })
                 .align_y(Alignment::Center)
                 .height(Length::Fill),
@@ -188,7 +188,7 @@ impl Shell {
                         text(letter.to_string())
                             .size(12)
                             .font(theme::FONT_SEMIBOLD)
-                            .color(theme::TEXT_SECONDARY),
+                            .color(theme::text_secondary()),
                     )
                     .padding(Padding { top: 10.0, bottom: 4.0, left: 10.0, right: 0.0 }),
                 );
@@ -201,12 +201,12 @@ impl Shell {
     fn results<'a>(&'a self, menu: &'a Menu) -> Element<'a, Message> {
         let results = self.search(&menu.query);
         if results.is_empty() {
-            return container(text("No results").size(13).color(theme::TEXT_SECONDARY))
+            return container(text("No results").size(13).color(theme::text_secondary()))
                 .padding([16, 10])
                 .into();
         }
         let mut list = Column::new().spacing(1).push(
-            container(text("Apps").size(12).font(theme::FONT_SEMIBOLD).color(theme::TEXT_SECONDARY))
+            container(text("Apps").size(12).font(theme::FONT_SEMIBOLD).color(theme::text_secondary()))
                 .padding(Padding { top: 6.0, bottom: 4.0, left: 10.0, right: 0.0 }),
         );
         for (position, index) in results.into_iter().enumerate() {
@@ -217,7 +217,7 @@ impl Shell {
 
     fn app_row(&self, index: usize, selected: bool) -> Element<'_, Message> {
         let app = &self.apps[index];
-        let label = text(&app.name).size(13).color(if selected { iced::Color::WHITE } else { theme::TEXT });
+        let label = text(&app.name).size(13).color(if selected { iced::Color::WHITE } else { theme::text() });
         let row = button(row![self.icon(index).view(26.0), label].spacing(10).align_y(Alignment::Center))
             .padding([5, 8])
             .width(Length::Fill)
@@ -247,7 +247,7 @@ impl Shell {
         }
 
         let body: Element<'_, Message> = if pinned.is_empty() {
-            text("Right-click an app and pick Pin to taskbar").size(13).color(theme::TEXT_SECONDARY).into()
+            text("Right-click an app and pick Pin to taskbar").size(13).color(theme::text_secondary()).into()
         } else {
             grid.into()
         };
@@ -257,9 +257,9 @@ impl Shell {
             body,
             space::vertical(),
             row![
-                text(format!("{} apps", self.apps.len())).size(12).color(theme::TEXT_SECONDARY),
+                text(format!("{} apps", self.apps.len())).size(12).color(theme::text_secondary()),
                 space::horizontal(),
-                text(self.now.format("%A %-d %B").to_string()).size(12).color(theme::TEXT_SECONDARY),
+                text(self.now.format("%A %-d %B").to_string()).size(12).color(theme::text_secondary()),
             ],
         ]
         .spacing(14)
@@ -300,7 +300,7 @@ impl Shell {
             text(if menu.selected == 0 { "Best match" } else { "Selected" })
                 .size(12)
                 .font(theme::FONT_SEMIBOLD)
-                .color(theme::TEXT_SECONDARY),
+                .color(theme::text_secondary()),
             Space::new().height(18),
             self.icon(index).view(72.0),
             Space::new().height(12),
@@ -311,7 +311,7 @@ impl Shell {
         if !app.comment.is_empty() {
             details = details
                 .push(Space::new().height(4))
-                .push(text(&app.comment).size(13).color(theme::TEXT_SECONDARY).align_x(Alignment::Center));
+                .push(text(&app.comment).size(13).color(theme::text_secondary()).align_x(Alignment::Center));
         }
         details = details.push(Space::new().height(20)).push(open);
         mouse_area(container(details).padding([24, 28]).width(Length::Fill))
@@ -322,7 +322,7 @@ impl Shell {
     fn power_menu(&self) -> Element<'_, Message> {
         let entry = |glyph, label: &'static str, action| {
             button(
-                row![icon(glyph, 16.0, theme::TEXT), text(label).size(13)]
+                row![icon(glyph, 16.0, theme::text()), text(label).size(13)]
                     .spacing(10)
                     .align_y(Alignment::Center),
             )
@@ -338,7 +338,7 @@ impl Shell {
                 entry(glyphs::restart(), "Restart", PowerAction::Restart),
                 entry(glyphs::power(), "Shut down", PowerAction::Shutdown),
                 container(Space::new()).height(1).width(Length::Fill).style(|_| container::Style {
-                    background: Some(theme::SEPARATOR.into()),
+                    background: Some(theme::separator().into()),
                     ..Default::default()
                 }),
                 entry(glyphs::logout(), "Log out", PowerAction::Logout),
@@ -354,7 +354,7 @@ impl Shell {
 
 fn rail_button<'a>(glyph: svg::Handle, label: &'a str, message: Message) -> Element<'a, Message> {
     tip(
-        button(icon(glyph, 20.0, theme::TEXT))
+        button(icon(glyph, 20.0, theme::text()))
             .padding(10)
             .style(theme::ghost(theme::RADIUS_CONTROL, false))
             .on_press(message),
