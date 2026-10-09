@@ -118,7 +118,11 @@ Settings apps (Laurel Settings) write `~/.config/lindos/settings.toml`:
 repeat) and the mouse and touchpad (speed, scrolling, tap to click). The
 shell and the compositor watch it and apply changes straight away; its
 values win over the hand-written files below. The keys are listed in
-`compositor/src/desktop_settings.rs` and `shell/src/desktop.rs`.
+`compositor/src/desktop_settings.rs` and `shell/src/desktop.rs`. The
+display layout (resolution, refresh rate, scale, rotation, arrangement)
+goes to `~/.config/lindos/displays.toml`, in `compositor.toml`'s
+`[[output]]` format, and also applies straight away; Night Shift warms the
+screens after sunset.
 
 Configuration lives in `~/.config/lindos/compositor.toml` and
 `~/.config/lindos/shell.toml`; see

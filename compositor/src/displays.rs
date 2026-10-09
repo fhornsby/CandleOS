@@ -115,7 +115,17 @@ fn apply(state: &mut State) {
             enabled(before) != enabled(after) || before.and_then(|c| c.mode) != after.and_then(|c| c.mode);
         info!(name, reconnect, "Display settings changed");
         if reconnect {
+            // Without a configured position a reconnected display would
+            // go after all the others; keep it where it was.
+            let find = |lindos: &Lindos| lindos.space.outputs().find(|o| o.name() == name).cloned();
+            let before = find(&state.lindos).and_then(|o| state.lindos.space.output_geometry(&o)).map(|g| g.loc);
             state.backend.reconnect_output(&mut state.lindos, &name);
+            let configured = state.lindos.config.output(&name).and_then(|c| c.position).is_some();
+            if let (Some(position), Some(output), false) = (before, find(&state.lindos), configured) {
+                output.change_current_state(None, None, None, Some(position));
+                state.lindos.space.map_output(&output, position);
+                state.lindos.on_outputs_changed();
+            }
         } else {
             let output = state.lindos.space.outputs().find(|o| o.name() == name).cloned();
             if let Some(output) = output {
