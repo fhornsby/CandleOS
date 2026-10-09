@@ -5,6 +5,8 @@
 //! radii, Inter type and the system blue accent. Colours match the Lindos
 //! Avalonia theme so shell and apps feel like one product.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use iced::{
     Background, Border, Color, Font, Shadow, Vector,
     font::Weight,
@@ -27,9 +29,26 @@ pub const ACCENT: Color = rgba(0x00, 0x7a, 0xff, 1.0);
 // Panels are translucent; the compositor blurs and saturates what is behind
 // them (see the compositor's `[blur]` config), like macOS vibrancy. Without
 // blur (software rendering) they still read well over the wallpaper.
-pub const SURFACE: Color = rgba(0xff, 0xff, 0xff, 0.78);
-pub const SIDEBAR: Color = rgba(0xf2, 0xf2, 0xf5, 0.55);
-pub const TASKBAR: Color = rgba(0xf7, 0xf7, 0xf9, 0.70);
+const SURFACE: Color = rgba(0xff, 0xff, 0xff, 0.78);
+const SIDEBAR: Color = rgba(0xf2, 0xf2, 0xf5, 0.55);
+const TASKBAR: Color = rgba(0xf7, 0xf7, 0xf9, 0.70);
+
+/// Whether panels are see-through (the "translucency" desktop setting).
+/// When off, the compositor stops blurring and panels turn solid.
+static TRANSLUCENT: AtomicBool = AtomicBool::new(true);
+
+pub fn set_translucent(on: bool) {
+    TRANSLUCENT.store(on, Ordering::Relaxed);
+}
+
+fn solid_unless_translucent(color: Color) -> Color {
+    if TRANSLUCENT.load(Ordering::Relaxed) { color } else { Color { a: 1.0, ..color } }
+}
+
+/// Background of floating panels and cards.
+pub fn surface() -> Color {
+    solid_unless_translucent(SURFACE)
+}
 pub const SEPARATOR: Color = rgba(0x00, 0x00, 0x00, 0.08);
 pub const HOVER: Color = rgba(0x00, 0x00, 0x00, 0.055);
 pub const PRESSED: Color = rgba(0x00, 0x00, 0x00, 0.10);
@@ -44,7 +63,7 @@ pub const RADIUS_TILE: f32 = 12.0;
 pub fn panel(_: &iced::Theme) -> container::Style {
     container::Style {
         text_color: Some(TEXT),
-        background: Some(Background::Color(SURFACE)),
+        background: Some(Background::Color(surface())),
         border: Border { color: rgba(0, 0, 0, 0.14), width: 1.0, radius: RADIUS_PANEL.into() },
         shadow: Shadow { color: rgba(0, 0, 0, 0.35), offset: Vector::new(0.0, 10.0), blur_radius: 36.0 },
         snap: true,
@@ -70,7 +89,7 @@ pub fn sidebar(_: &iced::Theme) -> container::Style {
 pub fn taskbar(_: &iced::Theme) -> container::Style {
     container::Style {
         text_color: Some(TEXT),
-        background: Some(Background::Color(TASKBAR)),
+        background: Some(Background::Color(solid_unless_translucent(TASKBAR))),
         border: Border { color: SEPARATOR, width: 1.0, radius: 0.0.into() },
         ..Default::default()
     }

@@ -12,6 +12,7 @@ mod backend;
 mod blur;
 mod config;
 mod cursor;
+mod desktop_settings;
 mod handlers;
 mod input;
 mod protocols;

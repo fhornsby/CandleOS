@@ -526,7 +526,7 @@ fn window_name(item: &TaskItem) -> &str {
 pub fn bubble(radius: f32) -> impl Fn(&iced::Theme) -> container::Style {
     move |_| container::Style {
         text_color: Some(theme::TEXT),
-        background: Some(Background::Color(theme::SURFACE)),
+        background: Some(Background::Color(theme::surface())),
         border: Border {
             color: iced::Color { a: 0.10, ..iced::Color::BLACK },
             width: 1.0,

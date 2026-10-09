@@ -322,6 +322,8 @@ pub struct Lindos {
     pub session_command_status: Option<i32>,
     /// Clients whose blocked commits can be applied (barriers released).
     pub pending_unblock: Vec<Client>,
+    /// The "translucency" desktop setting; blur only runs while it is on.
+    pub translucency: bool,
     /// Hands finished screenshots back for the clipboard.
     pub screenshot_clipboard: smithay::reexports::calloop::channel::Sender<Arc<Vec<u8>>>,
 }
@@ -337,6 +339,7 @@ impl Lindos {
     ) -> anyhow::Result<Self> {
         let dh = display.handle();
         let screenshot_clipboard = crate::screenshot::clipboard_channel(&loop_handle)?;
+        crate::desktop_settings::watch(&loop_handle);
         let clock = Clock::<Monotonic>::new();
 
         // Listen on the Wayland socket.
@@ -550,6 +553,7 @@ impl Lindos {
             session_command_status: None,
             pending_unblock: Vec::new(),
             screenshot_clipboard,
+            translucency: crate::desktop_settings::translucency(),
         })
     }
 
@@ -685,6 +689,11 @@ impl Lindos {
             RedrawState::WaitingForVBlank { .. } => RedrawState::WaitingForVBlank { redraw_needed: true },
             other => other,
         };
+    }
+
+    /// Whether to blur behind surfaces right now.
+    pub fn blur_enabled(&self) -> bool {
+        self.config.blur.enable && self.translucency
     }
 
     pub fn queue_redraw_all(&mut self) {

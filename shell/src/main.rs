@@ -9,6 +9,7 @@
 mod appearance;
 mod apps;
 mod config;
+mod desktop;
 mod glyphs;
 mod ipc;
 mod lock;
@@ -173,6 +174,8 @@ pub struct Shell {
     pub menu: Option<Menu>,
     pub user_name: String,
     wallpaper: Wallpaper,
+    /// Settings made in a settings app (wallpaper, translucency).
+    desktop: desktop::DesktopSettings,
     /// Wallpaper surfaces by output name.
     wallpapers: HashMap<Id, String>,
     /// Own Wayland connection for output tracking.
@@ -223,6 +226,8 @@ pub enum Place {
 pub enum Message {
     Tick,
     CheckApps,
+    /// ~/.config/lindos/settings.toml changed.
+    DesktopSettings(desktop::DesktopSettings),
     /// An output appeared: give it a wallpaper.
     OutputAdded(String),
     Toplevels(toplevels::Event),
@@ -303,7 +308,10 @@ impl Shell {
         let pinned =
             pins::load().or_else(|| config.pinned.clone()).unwrap_or_else(|| apps::default_pins(&apps));
         info!(apps = apps.len(), pinned = pinned.len(), icon_theme = theme, "Shell starting");
-        let wallpaper = Wallpaper::load(config.wallpaper.as_ref(), &config.wallpaper_mode);
+        let desktop = desktop::load();
+        theme::set_translucent(desktop.translucent());
+        let wallpaper =
+            Wallpaper::load(effective_wallpaper(&config, &desktop), effective_mode(&config, &desktop));
         let shell = Self {
             config,
             apps,
@@ -315,6 +323,7 @@ impl Shell {
             menu: None,
             user_name: user_name(),
             wallpaper,
+            desktop,
             wallpapers: HashMap::new(),
             icon_theme: theme.clone(),
             toasts: Vec::new(),
@@ -356,6 +365,7 @@ impl Shell {
         subscriptions.push(notifications::subscription().map(Message::Notifications));
         subscriptions.push(status::subscription().map(Message::Status));
         subscriptions.push(appearance::subscription().map(Message::Appearance));
+        subscriptions.push(desktop::subscription().map(Message::DesktopSettings));
         subscriptions.push(
             session::idle(session::IdleConfig {
                 lock_after: self.config.idle_lock_minutes,
@@ -482,6 +492,19 @@ impl Shell {
             },
             Message::ToggleDnd => {
                 self.do_not_disturb = !self.do_not_disturb;
+                Task::none()
+            }
+            Message::DesktopSettings(settings) => {
+                theme::set_translucent(settings.translucent());
+                if settings.wallpaper != self.desktop.wallpaper
+                    || settings.wallpaper_mode != self.desktop.wallpaper_mode
+                {
+                    self.wallpaper = Wallpaper::load(
+                        effective_wallpaper(&self.config, &settings),
+                        effective_mode(&self.config, &settings),
+                    );
+                }
+                self.desktop = settings;
                 Task::none()
             }
             Message::OutputAdded(name) => {
@@ -855,6 +878,18 @@ impl Shell {
             None => controller.activate(&item.windows[0]),
         }
     }
+}
+
+/// The wallpaper picked in a settings app, else the one in shell.toml.
+pub fn effective_wallpaper<'a>(
+    config: &'a Config,
+    desktop: &'a desktop::DesktopSettings,
+) -> Option<&'a std::path::PathBuf> {
+    desktop.wallpaper.as_ref().or(config.wallpaper.as_ref())
+}
+
+pub fn effective_mode<'a>(config: &'a Config, desktop: &'a desktop::DesktopSettings) -> &'a str {
+    desktop.wallpaper_mode.as_deref().unwrap_or(&config.wallpaper_mode)
 }
 
 /// The user's display name (GECOS full name, falling back to the login).

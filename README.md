@@ -106,6 +106,11 @@ own chrome should set `WindowDecorations="BorderOnly"` and
 `ExtendClientAreaToDecorationsHint="True"`. See
 [docs/protocols.md](docs/protocols.md).
 
+Settings apps (Laurel Settings) write `~/.config/lindos/settings.toml`:
+`wallpaper`, `wallpaper-mode` and `translucency`. The shell and the
+compositor watch it and apply changes straight away; its values win over
+the hand-written files below.
+
 Configuration lives in `~/.config/lindos/compositor.toml` and
 `~/.config/lindos/shell.toml`; see
 [`resources/compositor.example.toml`](resources/compositor.example.toml) and

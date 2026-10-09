@@ -48,7 +48,7 @@ pub fn run() -> anyhow::Result<()> {
     iced_sessionlock::application(
         move || {
             let lock = Lock {
-                background: wallpaper::blurred(config.wallpaper.as_ref()),
+                background: wallpaper::blurred(crate::effective_wallpaper(&config, &crate::desktop::load())),
                 name: crate::user_name(),
                 password: String::new(),
                 checking: false,

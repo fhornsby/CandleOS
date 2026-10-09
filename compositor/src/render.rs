@@ -238,7 +238,7 @@ where
     {
         let start = elements.len();
         elements.push(OutputRenderElement::Memory(element));
-        if lindos.config.blur.enable {
+        if lindos.blur_enabled() {
             let area = Rectangle::new(menu_geometry.loc - output_geo.loc, menu_geometry.size)
                 .to_physical_precise_round(scale);
             let request = BlurRequest {
@@ -413,8 +413,7 @@ fn surface_blur(
     scale: Scale<f64>,
     policy: Option<f32>,
 ) -> Option<BlurRequest> {
-    let config = &lindos.config.blur;
-    if !config.enable {
+    if !lindos.blur_enabled() {
         return None;
     }
     let to_output = |r: Rectangle<i32, Logical>| -> Rectangle<i32, Physical> {

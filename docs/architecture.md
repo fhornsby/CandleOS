@@ -217,6 +217,11 @@ needs a different winit pre-release than Smithay) is one iced daemon:
   the icon theme;
 * the wallpaper: a background-layer surface per output, opened as outputs
   appear;
+* desktop settings from settings apps live in `~/.config/lindos/settings.toml`
+  (`desktop.rs`), checked every second: a new `wallpaper` or
+  `wallpaper-mode` is loaded at once, and `translucency = false` makes the
+  panels solid. The compositor reads the same file
+  (`compositor/src/desktop_settings.rs`) and stops blurring;
 * notifications: the shell owns `org.freedesktop.Notifications` and shows
   toasts above the taskbar; quick settings read sysfs (battery,
   backlight), PulseAudio/PipeWire (`pactl`), NetworkManager and BlueZ (D-Bus);

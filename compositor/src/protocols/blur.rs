@@ -135,7 +135,7 @@ impl GlobalDispatch2<ExtBackgroundEffectManagerV1, State> for ExtGlobalData {
         data_init: &mut DataInit<'_, State>,
     ) {
         let manager = data_init.init(resource, ExtManagerData);
-        let capabilities = if state.lindos.config.blur.enable {
+        let capabilities = if state.lindos.blur_enabled() {
             ext_background_effect_manager_v1::Capability::Blur
         } else {
             ext_background_effect_manager_v1::Capability::empty()
