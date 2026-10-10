@@ -171,6 +171,7 @@ fn apply(state: &mut State, settings: DesktopSettings) {
     if settings.translucency != lindos.translucency {
         info!(translucency = settings.translucency, "Desktop settings changed");
         lindos.translucency = settings.translucency;
+        lindos.blur_watch.send_replace(lindos.blur_enabled());
         lindos.queue_redraw_all();
     }
 

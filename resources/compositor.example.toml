@@ -56,8 +56,10 @@ noise = 0.025
 # The Lindos shell; these get blur wherever they are translucent.
 layer-namespaces = ["lindos-shell", "lindos-start-menu", "lindos-notifications", "lindos-popup"]
 # Apps blurred by rule (Wayland app_id or X11 class; for apps without an
-# app_id, the program or .NET assembly name). Avalonia apps need this:
-# Avalonia's Wayland backend has no blur API.
+# app_id, the program or .NET assembly name). Avalonia's Wayland backend has
+# no blur protocol; Avalonia apps can instead ask over D-Bus
+# (org.lindos.Compositor1.RequestBlur), as apps made from the Laurel app
+# template do, or be listed here.
 app-ids = []
 layer-alpha-threshold = 0.5
 window-alpha-threshold = 0.2

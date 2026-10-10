@@ -338,6 +338,11 @@ pub struct Lindos {
     pub pending_unblock: Vec<Client>,
     /// The "translucency" desktop setting; blur only runs while it is on.
     pub translucency: bool,
+    /// Processes that asked (over D-Bus) for blur behind their windows:
+    /// Avalonia apps, whose Wayland backend has no blur protocol.
+    pub blur_pids: std::collections::HashSet<u32>,
+    /// Whether blur is on, for those processes to follow.
+    pub blur_watch: tokio::sync::watch::Sender<bool>,
     /// Dark title bars and menus, following the desktop colour scheme.
     pub dark: bool,
     /// Last keyboard, pointer or touch input, for turning screens off.
@@ -505,6 +510,7 @@ impl Lindos {
         // points at the host X server, not our Xwayland.
         spawn_env.vars.remove("DISPLAY");
 
+        let blur_on = config.blur.enable && desktop_settings.translucency;
         Ok(Self {
             config,
             display_handle: dh,
@@ -601,6 +607,8 @@ impl Lindos {
             pending_unblock: Vec::new(),
             screenshot_clipboard,
             translucency: desktop_settings.translucency,
+            blur_pids: Default::default(),
+            blur_watch: tokio::sync::watch::channel(blur_on).0,
             input_from_file,
             outputs_from_file,
             outputs_status_dirty: true,
@@ -1328,7 +1336,7 @@ impl State {
         // before it can see the display: the watcher exports first.
         let export = crate::xwayland::session_environment_commands(lindos, false);
         crate::appearance::watch(&lindos.loop_handle, export, lindos.spawn_env.clone());
-        crate::dbus::serve(&lindos.loop_handle);
+        crate::dbus::serve(&lindos.loop_handle, lindos.blur_watch.subscribe());
         if lindos.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);
         }

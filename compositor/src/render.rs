@@ -534,8 +534,14 @@ fn window_blur(
     let surface = window.wl_surface()?;
     let app_id = window.app_id();
     let config = &lindos.config.blur;
-    let policy = (!app_id.is_empty() && config.app_ids.iter().any(|a| a.eq_ignore_ascii_case(&app_id)))
-        .then_some(config.window_alpha_threshold);
+    let listed = !app_id.is_empty() && config.app_ids.iter().any(|a| a.eq_ignore_ascii_case(&app_id));
+    // Or the app asked over D-Bus (RequestBlur).
+    let asked = !lindos.blur_pids.is_empty()
+        && surface
+            .client()
+            .and_then(|c| c.get_credentials(&lindos.display_handle).ok())
+            .is_some_and(|c| u32::try_from(c.pid).is_ok_and(|pid| lindos.blur_pids.contains(&pid)));
+    let policy = (listed || asked).then_some(config.window_alpha_threshold);
     let region = crate::protocols::blur::current(&surface).or_else(|| shell::x11_blur_region(window));
     // The surface itself, without popups or subsurfaces sticking out.
     let size = smithay::wayland::compositor::with_states(&surface, |states| {

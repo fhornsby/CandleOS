@@ -142,9 +142,13 @@ For a display-manager session install (`install.sh` does this, with
 | `resources/org.freedesktop.impl.portal.desktop.lindos.service` | `/usr/share/dbus-1/services/` (with `@PREFIX@` replaced) |
 | `resources/pam.d/lindos-lock` | `/etc/pam.d/` (lock screen; falls back to `login`) |
 
-Avalonia apps: translucent windows work on both backends; to blur behind
-them, add the app to `blur.app-ids` (Avalonia's Wayland backend has no blur
-API). Plain Avalonia windows get the Lindos title bar; apps that draw their
+Avalonia apps: translucent windows work on both backends. Avalonia's
+Wayland backend has no blur protocol, so to blur behind its windows an app
+calls `RequestBlur` on `org.lindos.Compositor` (session bus,
+`/org/lindos/Compositor`, interface `org.lindos.Compositor1`); it returns
+whether blur is on and `BlurChanged` follows the Translucency setting.
+Apps made from the Laurel app template do this already; others can be
+listed in `blur.app-ids` instead. Plain Avalonia windows get the Lindos title bar; apps that draw their
 own chrome should set `WindowDecorations="BorderOnly"` and
 `ExtendClientAreaToDecorationsHint="True"`. See
 [docs/protocols.md](docs/protocols.md).
