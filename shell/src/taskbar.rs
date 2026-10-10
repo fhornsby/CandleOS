@@ -541,8 +541,8 @@ pub fn bubble(radius: f32) -> impl Fn(&iced::Theme) -> container::Style {
 }
 
 pub fn menu_entry<'a>(label: String, message: Message) -> Element<'a, Message> {
-    button(text(label).size(13))
-        .padding([8, 10])
+    button(container(text(label).size(13)).center_y(Length::Fill))
+        .padding([0, 10])
         .width(Length::Fill)
         .height(MENU_ROW)
         .style(theme::ghost(6.0, false))

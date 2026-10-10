@@ -349,6 +349,8 @@ pub struct Lindos {
     pub snap_preview: Option<crate::shell::snap::Preview>,
     /// The Alt+Tab switcher while it is open.
     pub switcher: Option<crate::shell::switcher::Switcher>,
+    /// Windows and popups opening, desktops switching.
+    pub animations: crate::animation::Animations,
     pub night_shift: crate::night_shift::NightShift,
     /// The temperature last set, and whether the gamma is not neutral.
     pub night_shift_applied: u32,
@@ -608,6 +610,7 @@ impl Lindos {
             screens_off: false,
             snap_preview: None,
             switcher: None,
+            animations: Default::default(),
             night_shift: desktop_settings.night_shift.clone(),
             night_shift_applied: crate::night_shift::NEUTRAL,
             night_shift_was_on: false,
@@ -799,8 +802,11 @@ impl Lindos {
                 false
             }
         };
-        state.redraw_state =
-            if redraw_needed || self.cursor.is_animated() { RedrawState::Queued } else { RedrawState::Idle };
+        state.redraw_state = if redraw_needed || self.cursor.is_animated() || self.animations.is_active() {
+            RedrawState::Queued
+        } else {
+            RedrawState::Idle
+        };
         if !redraw_needed {
             // Nothing to draw, but clients throttled on this output still
             // deserve their frame callbacks.
@@ -813,6 +819,7 @@ impl Lindos {
             return;
         };
         state.redraw_state = match std::mem::take(&mut state.redraw_state) {
+            RedrawState::WaitingForEstimatedVBlank(_) if self.animations.is_active() => RedrawState::Queued,
             RedrawState::WaitingForEstimatedVBlank(_) => RedrawState::Idle,
             RedrawState::WaitingForEstimatedVBlankAndQueued(_) => RedrawState::Queued,
             other => other,

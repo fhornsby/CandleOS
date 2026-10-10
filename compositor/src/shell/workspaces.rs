@@ -9,7 +9,10 @@
 //! of other desktops wait there too, so the taskbar and Alt+Tab only show
 //! the current desktop, as on Windows.
 
-use smithay::{desktop::Window, utils::IsAlive};
+use smithay::{
+    desktop::Window,
+    utils::{IsAlive, Logical, Point},
+};
 use tracing::info;
 
 use super::{children_of, initial_location, window_state};
@@ -21,11 +24,14 @@ pub struct Workspaces {
     ids: Vec<u32>,
     active: usize,
     next_id: u32,
+    /// The desktop on screen at the last sync, and its place then (to
+    /// slide the right way when switching).
+    shown: (u32, usize),
 }
 
 impl Default for Workspaces {
     fn default() -> Self {
-        Self { ids: vec![1], active: 0, next_id: 2 }
+        Self { ids: vec![1], active: 0, next_id: 2, shown: (1, 0) }
     }
 }
 
@@ -161,6 +167,24 @@ fn on_active(lindos: &Lindos, window: &Window) -> bool {
 
 /// Show the active desktop's windows and hide the rest.
 fn sync(lindos: &mut Lindos) {
+    // Switching desktops slides the old one's windows out: note them.
+    let (shown_id, shown_index) = lindos.workspaces.shown;
+    let switching = shown_id != lindos.workspaces.active_id();
+    let leaving: Vec<(Window, Point<i32, Logical>)> = if switching {
+        lindos.space.elements().filter_map(|w| Some((w.clone(), lindos.space.element_location(w)?))).collect()
+    } else {
+        Vec::new()
+    };
+    if switching {
+        let to = lindos.workspaces.active;
+        // A closed desktop gives way to its neighbour on the left.
+        let from = lindos.workspaces.index_of(shown_id).unwrap_or(shown_index);
+        let direction = if to > from { 1 } else { -1 };
+        lindos.workspaces.shown = (lindos.workspaces.active_id(), to);
+        let leaving = leaving.into_iter().filter(|(w, _)| !on_active(lindos, w)).collect();
+        lindos.animations.begin_slide(direction, leaving);
+    }
+
     // Hide, bottom to top so the stacking order comes back the same.
     let shown: Vec<Window> = lindos.space.elements().cloned().collect();
     for window in shown {

@@ -642,7 +642,7 @@ impl Shell {
             ]
             .spacing(8)
             .align_y(Alignment::Center);
-            let mut item = button(line)
+            let mut item = button(container(line).center_y(Length::Fill))
                 .padding([0, 8])
                 .height(MENU_ROW)
                 .width(Length::Fill)

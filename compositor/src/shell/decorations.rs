@@ -278,8 +278,8 @@ pub fn elements<R>(
     window: &Window,
     content_origin: Point<i32, Logical>,
     scale: Scale<f64>,
-    title: &str,
     active: bool,
+    alpha: f32,
 ) -> Option<DecorationElements<R>>
 where
     R: Renderer + ImportMem,
@@ -305,7 +305,7 @@ where
         TitlebarKey {
             size: (titlebar_physical.size.w, titlebar_physical.size.h),
             scale_milli: (scale.x * 1000.0).round() as i32,
-            title: title.to_owned(),
+            title: window.title(),
             active,
             hover: matches!(state.decoration.hover, Some(Part::Button(_))),
             pressed: state.decoration.pressed,
@@ -343,7 +343,7 @@ where
         renderer,
         titlebar_physical.loc.to_f64(),
         buffer,
-        None,
+        Some(alpha),
         Some(Rectangle::from_size(Size::from(key_size).to_f64())),
         Some(titlebar_logical.size),
         Kind::Unspecified,
@@ -380,7 +380,7 @@ where
                 renderer,
                 rect.loc.to_f64().to_physical(scale),
                 buffer,
-                None,
+                Some(alpha),
                 Some(Rectangle::from_size(Size::from(*buffer_size).to_f64())),
                 Some(rect.size),
                 Kind::Unspecified,

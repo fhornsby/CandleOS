@@ -457,6 +457,7 @@ fn map_new_window(lindos: &mut Lindos, window: Window) {
     debug!(title = window.title(), app_id = window.app_id(), ?location, "Mapping window");
     workspaces::adopt(lindos, &window);
     lindos.space.map_element(window.clone(), location, false);
+    lindos.animations.window_opened(&window);
 
     if wants_fullscreen {
         let output = window
@@ -481,6 +482,10 @@ pub fn map_x11_window(lindos: &mut Lindos, window: Window) {
     let location = initial_location(lindos, &window);
     workspaces::adopt(lindos, &window);
     lindos.space.map_element(window.clone(), location, false);
+    // Menus and tooltips (override-redirect) appear at once.
+    if window.x11_surface().is_some_and(|x| !x.is_override_redirect()) {
+        lindos.animations.window_opened(&window);
+    }
     if let Some(x11) = window.x11_surface() {
         let geo = Rectangle::new(location, window.geometry().size);
         if let Err(err) = x11.configure(geo) {

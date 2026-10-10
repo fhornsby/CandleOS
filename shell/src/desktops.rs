@@ -334,7 +334,7 @@ impl Shell {
                 );
             }
             list = list.push(
-                button(line)
+                button(container(line).center_y(Length::Fill))
                     .padding([0, 10])
                     .height(ROW)
                     .width(Length::Fill)
@@ -344,9 +344,12 @@ impl Shell {
         }
         list = list.push(
             button(
-                row![icon(glyphs::plus(), 14.0, theme::text()), text("New desktop").size(13)]
-                    .spacing(10)
-                    .align_y(Alignment::Center),
+                container(
+                    row![icon(glyphs::plus(), 14.0, theme::text()), text("New desktop").size(13)]
+                        .spacing(10)
+                        .align_y(Alignment::Center),
+                )
+                .center_y(Length::Fill),
             )
             .padding([0, 10])
             .height(ROW)

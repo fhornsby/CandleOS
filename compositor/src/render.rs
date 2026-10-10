@@ -41,6 +41,7 @@ use smithay::{
 };
 
 use crate::{
+    animation::Look,
     blur::{BlurElement, BlurMask, BlurRequest},
     cursor::RenderCursor,
     protocols::blur::BlurRegion,
@@ -277,16 +278,22 @@ where
         .is_some_and(|p| p.frame.overlaps(output_geo))
         .then(|| crate::shell::snap::preview_element(lindos, renderer, output_geo.loc, scale))
         .flatten();
+    lindos.animations.prune();
     {
         let map = layer_map_for_output(output);
+        // How each popup is drawn while it opens.
+        let layer_looks: std::collections::HashMap<_, crate::animation::Look> =
+            map.layers().map(|l| (l.wl_surface().id(), lindos.animations.layer(l))).collect();
         let layer_elements = |renderer: &mut R,
                               layer: Layer,
                               out: &mut Vec<OutputRenderElement<R>>,
                               blurs: &mut Vec<PendingBlur>| {
             for surface in map.layers_on(layer).rev() {
-                let Some(geo) = map.layer_geometry(surface) else {
+                let Some(mut geo) = map.layer_geometry(surface) else {
                     continue;
                 };
+                let look = layer_looks.get(&surface.wl_surface().id()).copied().unwrap_or_else(Look::still);
+                geo.loc += look.offset;
                 let start = out.len();
                 out.extend(
                     AsRenderElements::<R>::render_elements::<WaylandSurfaceRenderElement<R>>(
@@ -294,7 +301,7 @@ where
                         renderer,
                         geo.loc.to_physical_precise_round(scale),
                         scale,
-                        1.0,
+                        look.alpha,
                     )
                     .into_iter()
                     .map(OutputRenderElement::Surface),
@@ -305,13 +312,14 @@ where
             }
         };
 
-        let window_elements = |renderer: &mut R,
-                               window: &Window,
-                               out: &mut Vec<OutputRenderElement<R>>,
-                               blurs: &mut Vec<PendingBlur>| {
-            let Some(location) = lindos.space.element_location(window) else {
-                return;
-            };
+        // A window at `location` (global), drawn moved and faded by `look`.
+        let window_elements_at = |renderer: &mut R,
+                                  window: &Window,
+                                  location: Point<i32, Logical>,
+                                  look: Look,
+                                  out: &mut Vec<OutputRenderElement<R>>,
+                                  blurs: &mut Vec<PendingBlur>| {
+            let location = location + look.offset;
             let render_loc: Point<i32, Logical> = location - window.geometry().loc - output_geo.loc;
             let start = out.len();
             out.extend(
@@ -320,7 +328,7 @@ where
                     renderer,
                     render_loc.to_physical_precise_round(scale),
                     scale,
-                    1.0,
+                    look.alpha,
                 )
                 .into_iter()
                 .map(OutputRenderElement::Surface),
@@ -333,8 +341,8 @@ where
                 window,
                 location - output_geo.loc,
                 scale,
-                &window.title(),
                 window.is_activated(),
+                look.alpha,
             );
             let mut shadow = Vec::new();
             if let Some(decorations) = decorations {
@@ -346,6 +354,31 @@ where
             }
             out.extend(shadow.into_iter().map(OutputRenderElement::Memory));
         };
+        let width = output_geo.size.w;
+        let window_elements = |renderer: &mut R,
+                               window: &Window,
+                               out: &mut Vec<OutputRenderElement<R>>,
+                               blurs: &mut Vec<PendingBlur>| {
+            let Some(location) = lindos.space.element_location(window) else {
+                return;
+            };
+            let look = lindos.animations.window(window, width);
+            window_elements_at(renderer, window, location, look, out, blurs);
+        };
+        // The desktop being left, sliding out under the new one.
+        let outgoing_elements =
+            |renderer: &mut R, out: &mut Vec<OutputRenderElement<R>>, blurs: &mut Vec<PendingBlur>| {
+                let (Some(look), Some(slide)) = (lindos.animations.outgoing(width), &lindos.animations.slide)
+                else {
+                    return;
+                };
+                for (window, location) in slide.outgoing.iter().rev() {
+                    let frame = Rectangle::new(*location, window.geometry().size);
+                    if frame.overlaps(output_geo) {
+                        window_elements_at(renderer, window, *location, look, out, blurs);
+                    }
+                }
+            };
 
         // Windows on this output, topmost first.
         let windows: Vec<Window> = lindos.space.elements_for_output(output).rev().cloned().collect();
@@ -378,6 +411,7 @@ where
             if let Some(preview) = snap_preview {
                 elements.push(OutputRenderElement::Memory(preview));
             }
+            outgoing_elements(renderer, &mut elements, &mut blurs);
             layer_elements(renderer, Layer::Bottom, &mut elements, &mut blurs);
             layer_elements(renderer, Layer::Background, &mut elements, &mut blurs);
         }

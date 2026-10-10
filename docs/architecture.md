@@ -12,7 +12,9 @@ compositor/src/
   state.rs           State = Backend + Lindos; globals, outputs, redraw
                      state machine, focus policy, session lock state
   config.rs          compositor.toml
-  appearance.rs      light or dark, from the settings portal
+  appearance.rs      light or dark and reduced motion, from the settings portal
+  animation.rs       opening fades and desktop slides (LINDOS_ANIMATION_SLOWDOWN
+                     slows them down to look at)
   dbus.rs            org.lindos.Compositor: screenshots for the portal
   handlers/          Smithay handler traits, one file per area
     compositor.rs      wl_compositor commits, dmabuf, explicit sync

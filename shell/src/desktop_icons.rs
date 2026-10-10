@@ -429,7 +429,7 @@ impl Shell {
             ]
         };
         let rows = entries.iter().map(|(action, label)| {
-            button(text(*label).size(13))
+            button(container(text(*label).size(13)).center_y(Length::Fill))
                 .padding([0, 10])
                 .height(MENU_ROW)
                 .width(Length::Fill)

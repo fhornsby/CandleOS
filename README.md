@@ -24,6 +24,10 @@ macOS finish that matches the Lindos Avalonia theme: translucent panels over
 a blurred, saturated backdrop, and server-side title bars with the traffic
 lights at the top right for apps that ask for them (including X11 apps).
 
+Windows and popups (start menu, quick settings, menus, notifications) fade
+in as they open, and switching desktops slides from one to the next; the
+Reduce Motion setting in Laurel Settings turns this off.
+
 Windows snap like on Windows: drag one to the left or right edge of the
 screen to fill that half, into a corner for a quarter, or to the top to
 maximize (a preview shows where it goes); Super+Left/Right/Up/Down do the
