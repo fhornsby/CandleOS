@@ -1,7 +1,7 @@
 //! Global compositor state.
 //!
 //! [`State`] is the type every Wayland protocol is dispatched to. It is split
-//! into the [`Backend`] (hardware/rendering) and [`Lindos`] (everything else)
+//! into the [`Backend`] (hardware/rendering) and [`Oriel`] (everything else)
 //! so that backends can borrow the rest of the compositor mutably while
 //! rendering.
 
@@ -111,7 +111,7 @@ use crate::{
 /// The type all Wayland requests are dispatched to.
 pub struct State {
     pub backend: Backend,
-    pub lindos: Lindos,
+    pub oriel: Oriel,
 }
 
 /// Per-client data attached to every Wayland connection we accept.
@@ -205,7 +205,7 @@ pub struct DndIcon {
 
 /// Globals whose behaviour is entirely implemented by Smithay. They are
 /// kept so their global IDs stay reachable (e.g. to disable a protocol at
-/// runtime) and to document in one place what Lindos advertises.
+/// runtime) and to document in one place what Oriel advertises.
 #[allow(dead_code)]
 pub struct PassiveGlobals {
     pub xdg_decoration_global: smithay::reexports::wayland_server::backend::GlobalId,
@@ -238,7 +238,7 @@ pub struct PassiveGlobals {
     pub alpha_modifier_state: AlphaModifierState,
 }
 
-pub struct Lindos {
+pub struct Oriel {
     pub config: Config,
     /// `[input]` as `compositor.toml` has it; `config.input` adds the
     /// desktop settings on top.
@@ -366,7 +366,7 @@ pub struct Lindos {
     pub screenshot_clipboard: smithay::reexports::calloop::channel::Sender<Arc<Vec<u8>>>,
 }
 
-impl Lindos {
+impl Oriel {
     pub fn new(
         mut config: Config,
         cli: &Cli,
@@ -398,7 +398,7 @@ impl Lindos {
         loop_handle
             .insert_source(source, |stream, _, state| {
                 if let Err(err) =
-                    state.lindos.display_handle.insert_client(stream, Arc::new(ClientState::default()))
+                    state.oriel.display_handle.insert_client(stream, Arc::new(ClientState::default()))
                 {
                     warn!("Failed to accept a Wayland client: {err}");
                 }
@@ -501,8 +501,8 @@ impl Lindos {
         let mut spawn_env = SpawnEnv::default();
         spawn_env.vars.insert("WAYLAND_DISPLAY".into(), socket_name.clone().into());
         spawn_env.vars.insert("XDG_SESSION_TYPE".into(), "wayland".into());
-        spawn_env.vars.insert("XDG_CURRENT_DESKTOP".into(), "Lindos".into());
-        spawn_env.vars.insert("XDG_SESSION_DESKTOP".into(), "Lindos".into());
+        spawn_env.vars.insert("XDG_CURRENT_DESKTOP".into(), "Oriel".into());
+        spawn_env.vars.insert("XDG_SESSION_DESKTOP".into(), "Oriel".into());
         for (key, value) in &config.environment {
             spawn_env.vars.insert(key.clone(), value.into());
         }
@@ -861,7 +861,7 @@ impl Lindos {
         let token = self
             .loop_handle
             .insert_source(Timer::from_duration(delay), move |_, _, state| {
-                state.lindos.on_estimated_vblank_timer(&output_clone);
+                state.oriel.on_estimated_vblank_timer(&output_clone);
                 TimeoutAction::Drop
             })
             .expect("failed to insert the estimated vblank timer");
@@ -1331,27 +1331,27 @@ fn focus_name(target: &KeyboardFocusTarget) -> String {
 impl State {
     /// Called once the backend created its outputs.
     pub fn post_backend_init(&mut self, cli: &Cli) {
-        let lindos = &mut self.lindos;
+        let oriel = &mut self.oriel;
         // The colour scheme comes from the portal, which must not start
         // before it can see the display: the watcher exports first.
-        let export = crate::xwayland::session_environment_commands(lindos, false);
-        crate::appearance::watch(&lindos.loop_handle, export, lindos.spawn_env.clone());
-        crate::dbus::serve(&lindos.loop_handle, lindos.blur_watch.subscribe());
-        if lindos.config.xwayland.enable && !cli.no_xwayland {
+        let export = crate::xwayland::session_environment_commands(oriel, false);
+        crate::appearance::watch(&oriel.loop_handle, export, oriel.spawn_env.clone());
+        crate::dbus::serve(&oriel.loop_handle, oriel.blur_watch.subscribe());
+        if oriel.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);
         }
 
-        let lindos = &mut self.lindos;
+        let oriel = &mut self.oriel;
         let startup: Vec<Vec<String>> =
-            lindos.config.spawn_at_startup.0.iter().map(|s| s.command.clone()).collect();
+            oriel.config.spawn_at_startup.0.iter().map(|s| s.command.clone()).collect();
         for command in startup {
-            lindos.spawn(&command);
+            oriel.spawn(&command);
         }
 
         info!(
-            wayland_display = self.lindos.socket_name,
-            display = ?self.lindos.xwayland.display,
-            "Lindos is ready"
+            wayland_display = self.oriel.socket_name,
+            display = ?self.oriel.xwayland.display,
+            "Oriel is ready"
         );
         if !cli.command.is_empty() {
             crate::xwayland::start_session_command(self, cli.command.clone());
@@ -1359,15 +1359,15 @@ impl State {
     }
 
     pub fn refresh_and_flush(&mut self) {
-        self.lindos.refresh();
+        self.oriel.refresh();
         crate::displays::write_status_if_dirty(self);
         crate::shell::window_menu::refresh(self);
         self.update_keyboard_focus();
-        crate::shell::send_pending_configures(&self.lindos);
+        crate::shell::send_pending_configures(&self.oriel);
         self.process_pending_unblocks();
         self.redraw_queued_outputs();
         self.process_pending_unblocks();
-        if let Err(err) = self.lindos.display_handle.flush_clients() {
+        if let Err(err) = self.oriel.display_handle.flush_clients() {
             warn!("Failed to flush clients: {err}");
         }
     }
@@ -1375,49 +1375,49 @@ impl State {
     /// Apply commits that were waiting on a released commit-timing or FIFO
     /// barrier.
     pub fn process_pending_unblocks(&mut self) {
-        if self.lindos.pending_unblock.is_empty() {
+        if self.oriel.pending_unblock.is_empty() {
             return;
         }
-        let dh = self.lindos.display_handle.clone();
+        let dh = self.oriel.display_handle.clone();
         let clients: HashMap<ClientId, Client> =
-            std::mem::take(&mut self.lindos.pending_unblock).into_iter().map(|c| (c.id(), c)).collect();
+            std::mem::take(&mut self.oriel.pending_unblock).into_iter().map(|c| (c.id(), c)).collect();
         for client in clients.into_values() {
             crate::handlers::client_compositor_state(&client).blocker_cleared(self, &dh);
         }
     }
 
     pub fn redraw_queued_outputs(&mut self) {
-        for output in self.lindos.outputs_to_redraw() {
+        for output in self.oriel.outputs_to_redraw() {
             // Release commit-timing barriers targeting this frame and apply
             // the unblocked commits before drawing.
             let interval = self
-                .lindos
+                .oriel
                 .output_state
                 .get(&output)
                 .map(|s| s.refresh_interval)
                 .unwrap_or(Duration::from_micros(16_667));
-            let now: Duration = self.lindos.clock.now().into();
-            let timers_pending = self.lindos.pre_repaint(&output, now + interval);
+            let now: Duration = self.oriel.clock.now().into();
+            let timers_pending = self.oriel.pre_repaint(&output, now + interval);
             self.process_pending_unblocks();
 
-            let result = self.backend.render(&mut self.lindos, &output);
-            self.lindos.after_render(&output, result);
+            let result = self.backend.render(&mut self.oriel, &output);
+            self.oriel.after_render(&output, result);
             if timers_pending {
-                self.lindos.queue_redraw(&output);
+                self.oriel.queue_redraw(&output);
             }
         }
     }
 
-    /// Apply keyboard focus as computed by [`Lindos`]'s focus policy.
+    /// Apply keyboard focus as computed by [`Oriel`]'s focus policy.
     pub fn update_keyboard_focus(&mut self) {
-        let keyboard = self.lindos.keyboard.clone();
+        let keyboard = self.oriel.keyboard.clone();
         // Popup grabs and Xwayland keyboard grabs manage focus themselves,
         // except that the lock screen always wins.
-        if keyboard.is_grabbed() && !self.lindos.lock_state.is_locked() {
+        if keyboard.is_grabbed() && !self.oriel.lock_state.is_locked() {
             return;
         }
 
-        let target = self.lindos.compute_keyboard_focus();
+        let target = self.oriel.compute_keyboard_focus();
 
         // Activation follows keyboard focus. Kept in sync on every call; only
         // actual changes produce a configure.
@@ -1425,7 +1425,7 @@ impl State {
             Some(KeyboardFocusTarget::Window(w)) => Some(w.clone()),
             _ => None,
         };
-        for window in self.lindos.space.elements() {
+        for window in self.oriel.space.elements() {
             let active = Some(window) == new_window.as_ref();
             // Avoid needless X11 property updates for Xwayland windows.
             if crate::shell::WindowExt::is_activated(window) != active {
@@ -1437,16 +1437,16 @@ impl State {
         }
 
         if let Some(x11) = new_window.as_ref().and_then(|w| w.x11_surface()) {
-            self.lindos.xwayland.raise_window(x11);
+            self.oriel.xwayland.raise_window(x11);
         }
 
         debug!(target = target.as_ref().map(focus_name), "Keyboard focus changed");
         keyboard.set_focus(self, target, SERIAL_COUNTER.next_serial());
-        self.lindos.foreign_toplevel_refresh();
+        self.oriel.foreign_toplevel_refresh();
     }
 
     pub fn shutdown(&mut self) {
         info!("Shutting down");
-        self.lindos.xwayland.shutdown();
+        self.oriel.xwayland.shutdown();
     }
 }

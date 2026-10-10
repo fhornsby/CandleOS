@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn missing_theme_falls_back() {
-        let manager = CursorManager::new("this-theme-does-not-exist-lindos", 24);
+        let manager = CursorManager::new("this-theme-does-not-exist-oriel", 24);
         let image = manager.default_image(2).unwrap();
         assert!(image.width >= 24);
     }

@@ -4,7 +4,7 @@
 //! commit", and Avalonia relies on it: a window that draws its own chrome
 //! (`WindowDecorations="BorderOnly"` or `"None"`) first asks for server-side
 //! decorations, then destroys the object. Without this the window kept the
-//! Lindos title bar on top of its own.
+//! Oriel title bar on top of its own.
 //!
 //! Clients get the mode they ask for; clients that state no preference get
 //! the configured default. Server-side decorations are drawn by
@@ -30,7 +30,7 @@ use smithay::{
 };
 use tracing::trace;
 
-use crate::state::{Lindos, State};
+use crate::state::{Oriel, State};
 
 pub fn create_global(dh: &DisplayHandle) -> GlobalId {
     dh.create_global::<State, ZxdgDecorationManagerV1, _>(1, ManagerGlobal)
@@ -68,8 +68,8 @@ pub fn destroyed_by_client(toplevel: &ToplevelSurface) -> bool {
     with_slot(toplevel, |slot| slot.destroyed)
 }
 
-fn default_mode(lindos: &Lindos) -> Mode {
-    match lindos.config.decorations.default {
+fn default_mode(oriel: &Oriel) -> Mode {
+    match oriel.config.decorations.default {
         crate::config::DecorationModeConfig::Server => Mode::ServerSide,
         crate::config::DecorationModeConfig::Client => Mode::ClientSide,
     }
@@ -131,7 +131,7 @@ impl Dispatch2<ZxdgDecorationManagerV1, State> for Manager {
         with_slot(&toplevel, |slot| {
             *slot = SlotState { decoration: Some(decoration.clone()), destroyed: false }
         });
-        set_mode(&toplevel, default_mode(&state.lindos), Some(&decoration));
+        set_mode(&toplevel, default_mode(&state.oriel), Some(&decoration));
     }
 }
 
@@ -152,7 +152,7 @@ impl Dispatch2<ZxdgToplevelDecorationV1, State> for Decoration {
                 resource
                     .post_error(zxdg_toplevel_decoration_v1::Error::InvalidMode, "invalid decoration mode");
             }
-            Request::UnsetMode => set_mode(&self.0, default_mode(&state.lindos), Some(resource)),
+            Request::UnsetMode => set_mode(&self.0, default_mode(&state.oriel), Some(resource)),
             // Handled in `destroyed`.
             Request::Destroy => {}
             _ => {}

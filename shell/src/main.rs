@@ -1,4 +1,4 @@
-//! The Lindos shell: taskbar, start menu and wallpaper.
+//! The Oriel shell: taskbar, start menu and wallpaper.
 //!
 //! One iced daemon drives every surface: a taskbar layer surface per output
 //! (created by iced_layershell as outputs appear) and, when open, the start
@@ -59,8 +59,8 @@ use crate::{
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("LINDOS_LOG")
-                .unwrap_or_else(|_| "lindos_shell=info,warn".into()),
+            tracing_subscriber::EnvFilter::try_from_env("ORIEL_LOG")
+                .unwrap_or_else(|_| "oriel_shell=info,warn".into()),
         )
         .with_writer(std::io::stderr)
         .init();
@@ -70,12 +70,12 @@ fn main() -> anyhow::Result<()> {
         None => {}
         Some("-h" | "--help") => {
             let commands: Vec<&str> = ipc::Command::ALL.iter().map(|(name, _)| *name).collect();
-            println!("Usage: lindos-shell [lock | {}]", commands.join(" | "));
+            println!("Usage: oriel-shell [lock | {}]", commands.join(" | "));
             return Ok(());
         }
         Some("lock") => return lock::run(),
         Some("-V" | "--version") => {
-            println!("lindos-shell {}", env!("CARGO_PKG_VERSION"));
+            println!("oriel-shell {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Some(command) => {
@@ -87,7 +87,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     if ipc::already_running() {
-        anyhow::bail!("lindos-shell is already running on this display");
+        anyhow::bail!("oriel-shell is already running on this display");
     }
 
     iced_layershell::daemon(Shell::new, Shell::namespace, Shell::update, Shell::view)
@@ -251,7 +251,7 @@ pub enum Message {
     Tick,
     Resized(Id, iced::Size),
     CheckApps,
-    /// ~/.config/lindos/settings.toml changed.
+    /// ~/.config/oriel/settings.toml changed.
     DesktopSettings(desktop::DesktopSettings),
     /// An output appeared: give it a wallpaper.
     OutputAdded(String),
@@ -408,7 +408,7 @@ impl Shell {
     }
 
     fn namespace() -> String {
-        "lindos-shell".into()
+        "oriel-shell".into()
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -964,7 +964,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("lindos-start-menu".into()),
+                    namespace: Some("oriel-start-menu".into()),
                 },
                 id,
             }))

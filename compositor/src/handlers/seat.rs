@@ -54,11 +54,11 @@ impl SeatHandler for State {
     type TouchFocus = PointerFocusTarget;
 
     fn seat_state(&mut self) -> &mut SeatState<State> {
-        &mut self.lindos.seat_state
+        &mut self.oriel.seat_state
     }
 
     fn focus_changed(&mut self, seat: &Seat<Self>, focused: Option<&KeyboardFocusTarget>) {
-        let dh = &self.lindos.display_handle;
+        let dh = &self.oriel.display_handle;
         let client =
             focused.and_then(WaylandFocus::wl_surface).and_then(|surface| dh.get_client(surface.id()).ok());
         // Clipboard offers follow keyboard focus, as required by wl_data_device.
@@ -67,8 +67,8 @@ impl SeatHandler for State {
     }
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
-        self.lindos.cursor.set_status(image);
-        self.lindos.queue_redraw_all();
+        self.oriel.cursor.set_status(image);
+        self.oriel.queue_redraw_all();
     }
 
     fn led_state_changed(&mut self, _seat: &Seat<Self>, led_state: LedState) {
@@ -80,8 +80,8 @@ impl TabletSeatHandler for State {
     type ToolFocus = PointerFocusTarget;
 
     fn tablet_tool_image(&mut self, _tool: &TabletToolDescriptor, image: CursorImageStatus) {
-        self.lindos.cursor.set_status(image);
-        self.lindos.queue_redraw_all();
+        self.oriel.cursor.set_status(image);
+        self.oriel.queue_redraw_all();
     }
 }
 
@@ -100,7 +100,7 @@ impl SelectionHandler for State {
     fn new_selection(&mut self, ty: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
         // Mirror Wayland selections into X11 so Xwayland clients (including
         // Avalonia apps on its default X11 backend) can paste.
-        self.lindos.xwayland.new_selection(ty, source.map(|s| s.mime_types()));
+        self.oriel.xwayland.new_selection(ty, source.map(|s| s.mime_types()));
     }
 
     fn send_selection(
@@ -112,7 +112,7 @@ impl SelectionHandler for State {
         user_data: &Self::SelectionUserData,
     ) {
         match user_data {
-            SelectionData::Xwayland => self.lindos.xwayland.send_selection(ty, mime_type, fd),
+            SelectionData::Xwayland => self.oriel.xwayland.send_selection(ty, mime_type, fd),
             SelectionData::Png(png) => crate::screenshot::send(png.clone(), fd),
         }
     }
@@ -120,7 +120,7 @@ impl SelectionHandler for State {
 
 impl DataDeviceHandler for State {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
-        &mut self.lindos.data_device_state
+        &mut self.oriel.data_device_state
     }
 }
 
@@ -133,8 +133,8 @@ impl WaylandDndGrabHandler for State {
         serial: Serial,
         type_: GrabType,
     ) {
-        self.lindos.dnd_icon = icon.map(|surface| DndIcon { surface, offset: Point::default() });
-        let dh = self.lindos.display_handle.clone();
+        self.oriel.dnd_icon = icon.map(|surface| DndIcon { surface, offset: Point::default() });
+        let dh = self.oriel.display_handle.clone();
         match type_ {
             GrabType::Pointer => {
                 let Some(pointer) = seat.get_pointer() else {
@@ -171,37 +171,37 @@ impl DndGrabHandler for State {
         _seat: Seat<Self>,
         _location: Point<f64, Logical>,
     ) {
-        self.lindos.dnd_icon = None;
-        self.lindos.queue_redraw_all();
+        self.oriel.dnd_icon = None;
+        self.oriel.queue_redraw_all();
     }
 
     fn cancelled(&mut self, _seat: Seat<Self>, _location: Point<f64, Logical>) {
-        self.lindos.dnd_icon = None;
-        self.lindos.queue_redraw_all();
+        self.oriel.dnd_icon = None;
+        self.oriel.queue_redraw_all();
     }
 }
 
 impl PrimarySelectionHandler for State {
     fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
-        &mut self.lindos.primary_selection_state
+        &mut self.oriel.primary_selection_state
     }
 }
 
 impl WlrDataControlHandler for State {
     fn data_control_state(&mut self) -> &mut WlrDataControlState {
-        &mut self.lindos.wlr_data_control_state
+        &mut self.oriel.wlr_data_control_state
     }
 }
 
 impl ExtDataControlHandler for State {
     fn data_control_state(&mut self) -> &mut ExtDataControlState {
-        &mut self.lindos.ext_data_control_state
+        &mut self.oriel.ext_data_control_state
     }
 }
 
 impl KeyboardShortcutsInhibitHandler for State {
     fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {
-        &mut self.lindos.keyboard_shortcuts_inhibit_state
+        &mut self.oriel.keyboard_shortcuts_inhibit_state
     }
 
     fn new_inhibitor(&mut self, inhibitor: KeyboardShortcutsInhibitor) {
@@ -229,7 +229,7 @@ impl PointerConstraintsHandler for State {
     ) {
         let active = with_pointer_constraint(surface, pointer, |c| c.is_some_and(|c| c.is_active()));
         if active {
-            self.lindos.pointer_hint = Some((surface.clone(), location));
+            self.oriel.pointer_hint = Some((surface.clone(), location));
         }
     }
 
@@ -241,18 +241,18 @@ impl PointerConstraintsHandler for State {
     ) {
         // When a locked pointer is released, honour the client's position
         // hint so the cursor reappears where the client drew it.
-        let Some((hint_surface, hint)) = self.lindos.pointer_hint.take() else {
+        let Some((hint_surface, hint)) = self.oriel.pointer_hint.take() else {
             return;
         };
         if hint_surface != *surface {
             return;
         }
-        let Some(origin) = crate::input::surface_global_location(&self.lindos, surface) else {
+        let Some(origin) = crate::input::surface_global_location(&self.oriel, surface) else {
             return;
         };
         let target = origin + hint;
         pointer.set_location(target);
-        self.lindos.queue_redraw_all();
+        self.oriel.queue_redraw_all();
     }
 }
 
@@ -264,7 +264,7 @@ impl PointerWarpHandler for State {
         pos: Point<f64, Logical>,
         serial: Serial,
     ) {
-        let pointer = self.lindos.pointer.clone();
+        let pointer = self.oriel.pointer.clone();
         // Only the client with pointer focus may warp, and only with the
         // serial of its latest enter.
         let has_focus = pointer
@@ -275,7 +275,7 @@ impl PointerWarpHandler for State {
             debug!("Rejecting pointer warp from a client without pointer focus");
             return;
         }
-        let Some(origin) = crate::input::surface_global_location(&self.lindos, &surface) else {
+        let Some(origin) = crate::input::surface_global_location(&self.oriel, &surface) else {
             return;
         };
         let size =
@@ -287,7 +287,7 @@ impl PointerWarpHandler for State {
             return;
         }
         let location = origin + pos;
-        let under = crate::input::surface_under(&self.lindos, location);
+        let under = crate::input::surface_under(&self.oriel, location);
         pointer.motion(
             self,
             under,
@@ -298,7 +298,7 @@ impl PointerWarpHandler for State {
             },
         );
         pointer.frame(self);
-        self.lindos.queue_redraw_all();
+        self.oriel.queue_redraw_all();
     }
 }
 
@@ -306,13 +306,13 @@ impl TextInputActivation for State {}
 
 impl InputMethodHandler for State {
     fn new_popup(&mut self, surface: ImePopupSurface) {
-        if let Err(err) = self.lindos.popups.track_popup(PopupKind::from(surface)) {
+        if let Err(err) = self.oriel.popups.track_popup(PopupKind::from(surface)) {
             warn!("Failed to track input method popup: {err}");
         }
     }
 
     fn popup_repositioned(&mut self, _surface: ImePopupSurface) {
-        self.lindos.queue_redraw_all();
+        self.oriel.queue_redraw_all();
     }
 
     fn dismiss_popup(&mut self, surface: ImePopupSurface) {
@@ -322,7 +322,7 @@ impl InputMethodHandler for State {
     }
 
     fn parent_geometry(&self, parent: &WlSurface) -> Rectangle<i32, Logical> {
-        self.lindos.mapped_window_for_surface(parent).map(|w| SpaceElement::geometry(&w)).unwrap_or_default()
+        self.oriel.mapped_window_for_surface(parent).map(|w| SpaceElement::geometry(&w)).unwrap_or_default()
     }
 }
 

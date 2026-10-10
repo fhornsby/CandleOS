@@ -1,14 +1,14 @@
 [package]
-name = "lindos-shell"
-description = "The Lindos desktop shell: taskbar and start menu"
+name = "oriel-shell"
+description = "The Oriel desktop shell: taskbar and start menu"
 version = "0.0.1"
 edition = "2024"
 rust-version = "1.88"
-repository = "https://github.com/fhornsby/Lindos"
+repository = "https://github.com/fhornsby/Oriel"
 publish = false
 
 [[bin]]
-name = "lindos-shell"
+name = "oriel-shell"
 path = "src/main.rs"
 
 [dependencies]

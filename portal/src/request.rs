@@ -96,8 +96,8 @@ pub fn value(v: impl Into<zbus::zvariant::Value<'static>>) -> OwnedValue {
     OwnedValue::try_from(v.into()).expect("plain values have no file descriptors")
 }
 
-/// The program that shows our dialogs: Laurel Files (or
-/// `LINDOS_PORTAL_PICKER`, for testing).
+/// The program that shows our dialogs: Oriel Files (or
+/// `ORIEL_PORTAL_PICKER`, for testing).
 pub fn picker() -> Command {
-    Command::new(std::env::var("LINDOS_PORTAL_PICKER").unwrap_or_else(|_| "laurel-files".into()))
+    Command::new(std::env::var("ORIEL_PORTAL_PICKER").unwrap_or_else(|_| "oriel-files".into()))
 }

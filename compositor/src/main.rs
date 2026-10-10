@@ -1,8 +1,8 @@
-//! Lindos compositor entry point.
+//! Oriel compositor entry point.
 //!
 //! The compositor is a single-threaded calloop application. Everything that
 //! touches Wayland state runs on the main thread; backends only feed events
-//! into the loop and render when [`state::Lindos`] asks them to.
+//! into the loop and render when [`state::Oriel`] asks them to.
 
 // Wayland object handles hash by their protocol ID, which never changes; the
 // interior mutability clippy sees is the object's user data.
@@ -40,7 +40,7 @@ use tracing::{error, info};
 use crate::{
     backend::Backend,
     config::Config,
-    state::{Lindos, State},
+    state::{Oriel, State},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -55,16 +55,16 @@ pub enum BackendKind {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = "lindos-compositor", version, about = "The Lindos Wayland compositor")]
+#[command(name = "oriel-compositor", version, about = "The Oriel Wayland compositor")]
 pub struct Cli {
     /// Backend to use. Defaults to `winit` when started inside an existing
     /// graphical session and `udev` otherwise.
-    #[arg(long, value_enum, env = "LINDOS_BACKEND")]
+    #[arg(long, value_enum, env = "ORIEL_BACKEND")]
     pub backend: Option<BackendKind>,
 
     /// Path to the configuration file.
-    /// Defaults to `$XDG_CONFIG_HOME/lindos/compositor.toml`.
-    #[arg(long, short = 'c', env = "LINDOS_CONFIG")]
+    /// Defaults to `$XDG_CONFIG_HOME/oriel/compositor.toml`.
+    #[arg(long, short = 'c', env = "ORIEL_CONFIG")]
     pub config: Option<PathBuf>,
 
     /// Name of the Wayland socket to create in `$XDG_RUNTIME_DIR`.
@@ -98,9 +98,9 @@ pub struct Cli {
 fn init_logging() {
     use tracing_subscriber::{EnvFilter, fmt};
 
-    let filter = EnvFilter::try_from_env("LINDOS_LOG")
+    let filter = EnvFilter::try_from_env("ORIEL_LOG")
         .or_else(|_| EnvFilter::try_from_default_env())
-        .unwrap_or_else(|_| EnvFilter::new("lindos_compositor=info,smithay=warn,warn"));
+        .unwrap_or_else(|_| EnvFilter::new("oriel_compositor=info,smithay=warn,warn"));
     // Plain text in log files and the journal.
     let ansi = std::io::stderr().is_terminal();
     fmt().with_env_filter(filter).with_target(true).with_ansi(ansi).with_writer(std::io::stderr).init();
@@ -132,7 +132,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let kind = pick_backend(&cli);
-    info!(backend = ?kind, version = env!("CARGO_PKG_VERSION"), "Starting Lindos compositor");
+    info!(backend = ?kind, version = env!("CARGO_PKG_VERSION"), "Starting Oriel compositor");
 
     shell::decorations::preload_fonts();
     let mut event_loop: EventLoop<'static, State> =
@@ -140,9 +140,9 @@ fn main() -> anyhow::Result<()> {
     let display: Display<State> = Display::new().context("failed to create the Wayland display")?;
 
     let backend = Backend::new(kind, &cli, &event_loop.handle())?;
-    let lindos = Lindos::new(config, &cli, event_loop.handle(), event_loop.get_signal(), display, &backend)?;
-    let mut state = State { backend, lindos };
-    state.backend.init(&mut state.lindos)?;
+    let oriel = Oriel::new(config, &cli, event_loop.handle(), event_loop.get_signal(), display, &backend)?;
+    let mut state = State { backend, oriel };
+    state.backend.init(&mut state.oriel)?;
     state.post_backend_init(&cli);
 
     event_loop.run(None, &mut state, |state| state.refresh_and_flush()).context("event loop failed")?;
@@ -151,7 +151,7 @@ fn main() -> anyhow::Result<()> {
     info!("Compositor exited");
     // When running a session command (tests, scripted sessions), propagate
     // its exit status.
-    if let Some(code) = state.lindos.session_command_status {
+    if let Some(code) = state.oriel.session_command_status {
         std::process::exit(code);
     }
     Ok(())

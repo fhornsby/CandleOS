@@ -1,4 +1,4 @@
-//! Toplevel management for the Lindos shell.
+//! Toplevel management for the Oriel shell.
 //!
 //! Two protocols expose the window list:
 //!
@@ -6,7 +6,7 @@
 //!   identify toplevels for screen capture;
 //! * `wlr-foreign-toplevel-management-v1` (implemented here): the list plus
 //!   state and control (activate, minimize, maximize, fullscreen, close).
-//!   This is what docks and taskbars, including the iced-based Lindos dock,
+//!   This is what docks and taskbars, including the iced-based Oriel dock,
 //!   bind.
 //!
 //! Both are privileged: sandboxed clients cannot see other windows.
@@ -34,7 +34,7 @@ use tracing::{debug, trace};
 
 use crate::{
     shell::{self, WindowExt, window_state},
-    state::{Lindos, State},
+    state::{Oriel, State},
 };
 
 const VERSION: u32 = 3;
@@ -112,13 +112,13 @@ fn encode_states(states: &[u32]) -> Vec<u8> {
 }
 
 /// The outputs a window is shown on, as seen by `client`.
-fn client_outputs(lindos: &Lindos, window: &Window, client: &Client) -> HashSet<Weak<WlOutput>> {
-    let outputs: Vec<Output> = lindos.space.outputs_for_element(window);
+fn client_outputs(oriel: &Oriel, window: &Window, client: &Client) -> HashSet<Weak<WlOutput>> {
+    let outputs: Vec<Output> = oriel.space.outputs_for_element(window);
     outputs.iter().flat_map(|o| o.client_outputs(client)).map(|o| o.downgrade()).collect()
 }
 
 fn send_full_state(
-    lindos: &Lindos,
+    oriel: &Oriel,
     handle: &ZwlrForeignToplevelHandleV1,
     entry: &ToplevelEntry,
     outputs: &mut HashSet<Weak<WlOutput>>,
@@ -127,7 +127,7 @@ fn send_full_state(
     handle.app_id(entry.app_id.clone());
     handle.state(encode_states(&entry.states));
     if let Some(client) = handle.client() {
-        let current = client_outputs(lindos, &entry.window, &client);
+        let current = client_outputs(oriel, &entry.window, &client);
         for output in current.iter().filter_map(|o| o.upgrade().ok()) {
             handle.output_enter(&output);
         }
@@ -135,7 +135,7 @@ fn send_full_state(
     }
     if handle.version() >= 3 {
         let parent = entry.parent.and_then(|id| {
-            lindos
+            oriel
                 .foreign_toplevel_manager_state
                 .toplevels
                 .get(&id)
@@ -165,18 +165,13 @@ fn create_handle(
 }
 
 /// Bring both toplevel protocols in sync with the window list.
-pub fn refresh(lindos: &mut Lindos) {
-    let windows: Vec<Window> = lindos
-        .space
-        .elements()
-        .chain(lindos.minimized_windows.iter())
-        .filter(|w| w.alive())
-        .cloned()
-        .collect();
+pub fn refresh(oriel: &mut Oriel) {
+    let windows: Vec<Window> =
+        oriel.space.elements().chain(oriel.minimized_windows.iter()).filter(|w| w.alive()).cloned().collect();
     let live_ids: HashSet<usize> = windows.iter().map(Window::id).collect();
 
     // Windows that went away.
-    let removed: Vec<usize> = lindos
+    let removed: Vec<usize> = oriel
         .foreign_toplevel_manager_state
         .toplevels
         .keys()
@@ -184,27 +179,27 @@ pub fn refresh(lindos: &mut Lindos) {
         .copied()
         .collect();
     for id in removed {
-        if let Some(entry) = lindos.foreign_toplevel_manager_state.toplevels.remove(&id) {
+        if let Some(entry) = oriel.foreign_toplevel_manager_state.toplevels.remove(&id) {
             trace!(title = entry.title, "Foreign toplevel closed");
             for (handle, _) in &entry.handles {
                 handle.closed();
             }
             entry.ext_handle.send_closed();
-            lindos.foreign_toplevel_list_state.remove_toplevel(&entry.ext_handle);
+            oriel.foreign_toplevel_list_state.remove_toplevel(&entry.ext_handle);
         }
     }
 
-    let dh = lindos.display_handle.clone();
+    let dh = oriel.display_handle.clone();
     for window in &windows {
         let id = window.id();
         let title = window.title();
         let app_id = window.app_id();
         let states = wlr_states(window);
-        let parent = shell::parent_window(lindos, window).map(|p| p.id());
+        let parent = shell::parent_window(oriel, window).map(|p| p.id());
 
-        if !lindos.foreign_toplevel_manager_state.toplevels.contains_key(&id) {
+        if !oriel.foreign_toplevel_manager_state.toplevels.contains_key(&id) {
             let ext_handle =
-                lindos.foreign_toplevel_list_state.new_toplevel::<State>(title.clone(), app_id.clone());
+                oriel.foreign_toplevel_list_state.new_toplevel::<State>(title.clone(), app_id.clone());
             let entry = ToplevelEntry {
                 window: window.clone(),
                 title,
@@ -214,9 +209,9 @@ pub fn refresh(lindos: &mut Lindos) {
                 ext_handle,
                 handles: Vec::new(),
             };
-            lindos.foreign_toplevel_manager_state.toplevels.insert(id, entry);
+            oriel.foreign_toplevel_manager_state.toplevels.insert(id, entry);
 
-            let managers = lindos.foreign_toplevel_manager_state.managers.clone();
+            let managers = oriel.foreign_toplevel_manager_state.managers.clone();
             let mut handles = Vec::new();
             for manager in &managers {
                 let Some(handle) = create_handle(&dh, manager, id) else {
@@ -224,19 +219,19 @@ pub fn refresh(lindos: &mut Lindos) {
                 };
                 let mut outputs = HashSet::new();
                 send_full_state(
-                    lindos,
+                    oriel,
                     &handle,
-                    &lindos.foreign_toplevel_manager_state.toplevels[&id],
+                    &oriel.foreign_toplevel_manager_state.toplevels[&id],
                     &mut outputs,
                 );
                 handles.push((handle, outputs));
             }
-            lindos.foreign_toplevel_manager_state.toplevels.get_mut(&id).unwrap().handles = handles;
+            oriel.foreign_toplevel_manager_state.toplevels.get_mut(&id).unwrap().handles = handles;
             continue;
         }
 
         // Existing window: send only what changed.
-        let mut entry = lindos.foreign_toplevel_manager_state.toplevels.remove(&id).unwrap();
+        let mut entry = oriel.foreign_toplevel_manager_state.toplevels.remove(&id).unwrap();
         let title_changed = entry.title != title;
         let app_id_changed = entry.app_id != app_id;
         let states_changed = entry.states != states;
@@ -270,7 +265,7 @@ pub fn refresh(lindos: &mut Lindos) {
                 changed = true;
             }
             if let Some(client) = handle.client() {
-                let current = client_outputs(lindos, &entry.window, &client);
+                let current = client_outputs(oriel, &entry.window, &client);
                 for gone in sent_outputs.difference(&current) {
                     if let Ok(output) = gone.upgrade() {
                         handle.output_leave(&output);
@@ -287,7 +282,7 @@ pub fn refresh(lindos: &mut Lindos) {
             }
             if parent_changed && handle.version() >= 3 {
                 let parent_handle = entry.parent.and_then(|pid| {
-                    lindos
+                    oriel
                         .foreign_toplevel_manager_state
                         .toplevels
                         .get(&pid)
@@ -301,10 +296,10 @@ pub fn refresh(lindos: &mut Lindos) {
                 handle.done();
             }
         }
-        lindos.foreign_toplevel_manager_state.toplevels.insert(id, entry);
+        oriel.foreign_toplevel_manager_state.toplevels.insert(id, entry);
     }
 
-    lindos.foreign_toplevel_list_state.cleanup_closed_handles();
+    oriel.foreign_toplevel_list_state.cleanup_closed_handles();
 }
 
 impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerGlobalData {
@@ -317,19 +312,19 @@ impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerGlobalData 
         data_init: &mut DataInit<'_, State>,
     ) {
         let manager = data_init.init(resource, ManagerData);
-        let lindos = &mut state.lindos;
-        let dh = lindos.display_handle.clone();
+        let oriel = &mut state.oriel;
+        let dh = oriel.display_handle.clone();
 
         // Announce every existing window to the new manager.
-        let ids: Vec<usize> = lindos.foreign_toplevel_manager_state.toplevels.keys().copied().collect();
+        let ids: Vec<usize> = oriel.foreign_toplevel_manager_state.toplevels.keys().copied().collect();
         for id in ids {
             let Some(handle) = create_handle(&dh, &manager, id) else {
                 continue;
             };
             let mut outputs = HashSet::new();
-            let entry = &lindos.foreign_toplevel_manager_state.toplevels[&id];
-            send_full_state(lindos, &handle, entry, &mut outputs);
-            lindos
+            let entry = &oriel.foreign_toplevel_manager_state.toplevels[&id];
+            send_full_state(oriel, &handle, entry, &mut outputs);
+            oriel
                 .foreign_toplevel_manager_state
                 .toplevels
                 .get_mut(&id)
@@ -337,7 +332,7 @@ impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerGlobalData 
                 .handles
                 .push((handle, outputs));
         }
-        lindos.foreign_toplevel_manager_state.managers.push(manager);
+        oriel.foreign_toplevel_manager_state.managers.push(manager);
     }
 
     fn can_view(&self, client: &Client) -> bool {
@@ -357,7 +352,7 @@ impl Dispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerData {
     ) {
         match request {
             zwlr_foreign_toplevel_manager_v1::Request::Stop => {
-                state.lindos.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
+                state.oriel.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
                 resource.finished();
             }
             _ => unreachable!(),
@@ -365,7 +360,7 @@ impl Dispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerData {
     }
 
     fn destroyed(&self, state: &mut State, _client: ClientId, resource: &ZwlrForeignToplevelManagerV1) {
-        state.lindos.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
+        state.oriel.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
     }
 }
 
@@ -381,8 +376,8 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for HandleData {
     ) {
         use zwlr_foreign_toplevel_handle_v1::Request;
 
-        let lindos = &mut state.lindos;
-        let Some(window) = lindos
+        let oriel = &mut state.oriel;
+        let Some(window) = oriel
             .foreign_toplevel_manager_state
             .toplevels
             .get(&self.window_id)
@@ -395,32 +390,32 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for HandleData {
         match request {
             Request::Activate { .. } => {
                 debug!(title = window.title(), "Dock activated window");
-                shell::activate_window(lindos, &window);
+                shell::activate_window(oriel, &window);
             }
             Request::Close => window.close(),
             Request::SetMaximized => {
-                shell::activate_window(lindos, &window);
-                shell::set_maximized(lindos, &window, true);
+                shell::activate_window(oriel, &window);
+                shell::set_maximized(oriel, &window, true);
             }
-            Request::UnsetMaximized => shell::set_maximized(lindos, &window, false),
-            Request::SetMinimized => shell::minimize(lindos, &window),
-            Request::UnsetMinimized => shell::activate_window(lindos, &window),
+            Request::UnsetMaximized => shell::set_maximized(oriel, &window, false),
+            Request::SetMinimized => shell::minimize(oriel, &window),
+            Request::UnsetMinimized => shell::activate_window(oriel, &window),
             Request::SetFullscreen { output } => {
                 let output = output.as_ref().and_then(Output::from_resource);
-                shell::activate_window(lindos, &window);
-                shell::set_fullscreen(lindos, &window, true, output);
+                shell::activate_window(oriel, &window);
+                shell::set_fullscreen(oriel, &window, true, output);
             }
-            Request::UnsetFullscreen => shell::set_fullscreen(lindos, &window, false, None),
-            // Used for minimize animations; Lindos has none yet.
+            Request::UnsetFullscreen => shell::set_fullscreen(oriel, &window, false, None),
+            // Used for minimize animations; Oriel has none yet.
             Request::SetRectangle { .. } => {}
             Request::Destroy => {}
             _ => {}
         }
-        lindos.foreign_toplevel_refresh();
+        oriel.foreign_toplevel_refresh();
     }
 
     fn destroyed(&self, state: &mut State, _client: ClientId, resource: &ZwlrForeignToplevelHandleV1) {
-        if let Some(entry) = state.lindos.foreign_toplevel_manager_state.toplevels.get_mut(&self.window_id) {
+        if let Some(entry) = state.oriel.foreign_toplevel_manager_state.toplevels.get_mut(&self.window_id) {
             entry.handles.retain(|(h, _)| h != resource);
         }
     }

@@ -1,4 +1,4 @@
-//! Nested backend: runs Lindos in a window of another Wayland or X11
+//! Nested backend: runs Oriel in a window of another Wayland or X11
 //! session. Intended for development of the compositor and the shell.
 
 use std::time::Duration;
@@ -32,7 +32,7 @@ use tracing::{error, info, warn};
 use super::RenderResult;
 use crate::{
     render::{CLEAR_COLOR, output_elements},
-    state::{Lindos, State},
+    state::{Oriel, State},
 };
 
 const REFRESH_MHZ: i32 = 60_000;
@@ -46,7 +46,7 @@ pub struct Winit {
 impl Winit {
     pub fn new(loop_handle: &LoopHandle<'static, State>) -> anyhow::Result<Self> {
         let attributes = WindowAttributes::default()
-            .with_title("Lindos (nested)")
+            .with_title("Oriel (nested)")
             .with_surface_size(LogicalSize::new(1440.0, 900.0))
             .with_visible(true);
         let (backend, winit_loop) = winit::init_from_attributes::<GlesRenderer>(attributes)
@@ -60,7 +60,7 @@ impl Winit {
             PhysicalProperties {
                 size: (0, 0).into(),
                 subpixel: Subpixel::Unknown,
-                make: "Lindos".into(),
+                make: "Oriel".into(),
                 model: "Nested".into(),
                 serial_number: "0".into(),
             },
@@ -73,29 +73,29 @@ impl Winit {
         loop_handle
             .insert_source(winit_loop, |event, _, state| match event {
                 WinitEvent::Resized { size, .. } => {
-                    let State { backend, lindos } = state;
+                    let State { backend, oriel } = state;
                     let super::Backend::Winit(winit) = backend else {
                         return;
                     };
                     let mode = Mode { size, refresh: REFRESH_MHZ };
                     winit.output.change_current_state(Some(mode), None, None, None);
                     winit.output.set_preferred(mode);
-                    lindos.on_outputs_changed();
+                    oriel.on_outputs_changed();
                 }
                 WinitEvent::Input(event) => crate::input::process_input_event(state, event),
                 WinitEvent::Focus(false) => crate::input::release_all_keys(state),
                 WinitEvent::Focus(true) => {}
-                WinitEvent::Redraw => state.lindos.queue_redraw_all(),
-                WinitEvent::CloseRequested => state.lindos.loop_signal.stop(),
+                WinitEvent::Redraw => state.oriel.queue_redraw_all(),
+                WinitEvent::CloseRequested => state.oriel.loop_signal.stop(),
             })
             .map_err(|err| anyhow!("failed to register the winit event source: {err}"))?;
 
         Ok(Self { backend, output, damage_tracker })
     }
 
-    pub fn init(&mut self, lindos: &mut Lindos) -> anyhow::Result<()> {
+    pub fn init(&mut self, oriel: &mut Oriel) -> anyhow::Result<()> {
         let renderer = self.backend.renderer();
-        lindos.shm_state.update_formats(renderer.shm_formats());
+        oriel.shm_state.update_formats(renderer.shm_formats());
 
         // linux-dmabuf v4+ (with feedback) needs the render node. Mesa's EGL
         // (used by Avalonia's default WSI swapchain) requires it.
@@ -108,48 +108,48 @@ impl Winit {
                 let feedback = DmabufFeedbackBuilder::new(node.dev_id(), formats)
                     .build()
                     .context("failed to build dmabuf feedback")?;
-                lindos
+                oriel
                     .dmabuf_state
-                    .create_global_with_default_feedback::<State>(&lindos.display_handle, &feedback)
+                    .create_global_with_default_feedback::<State>(&oriel.display_handle, &feedback)
             }
             None => {
                 warn!("No render node for the host EGL display; exposing linux-dmabuf v3 only");
-                lindos.dmabuf_state.create_global::<State>(&lindos.display_handle, formats)
+                oriel.dmabuf_state.create_global::<State>(&oriel.display_handle, formats)
             }
         };
-        lindos.dmabuf_global = Some(global);
+        oriel.dmabuf_global = Some(global);
 
-        if let Err(err) = renderer.bind_wl_display(&lindos.display_handle) {
+        if let Err(err) = renderer.bind_wl_display(&oriel.display_handle) {
             info!("EGL wl_display binding unavailable: {err}");
         }
 
         // We draw our own cursor, so hide the host's.
         self.backend.window().set_cursor_visible(false);
 
-        lindos.add_output(self.output.clone(), Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
+        oriel.add_output(self.output.clone(), Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
         Ok(())
     }
 
     pub fn capture(
         &mut self,
-        lindos: &mut Lindos,
+        oriel: &mut Oriel,
         output: &Output,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         crate::screenshot::capture::<_, smithay::backend::renderer::gles::GlesTexture>(
             self.backend.renderer(),
-            lindos,
+            oriel,
             output,
         )
     }
 
-    pub fn render(&mut self, lindos: &mut Lindos, output: &Output) -> RenderResult {
+    pub fn render(&mut self, oriel: &mut Oriel, output: &Output) -> RenderResult {
         let interval = Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64);
 
         let age = self.backend.buffer_age().unwrap_or(0);
         let damage_tracker = &mut self.damage_tracker;
         let result =
             self.backend.bind().map_err(|e| anyhow!("{e}")).and_then(|(renderer, mut framebuffer)| {
-                let elements = output_elements(lindos, renderer, output, true);
+                let elements = output_elements(oriel, renderer, output, true);
                 damage_tracker
                     .render_output(renderer, &mut framebuffer, age, &elements, CLEAR_COLOR)
                     .map(|res| (res.damage.cloned(), res.states))
@@ -166,7 +166,7 @@ impl Winit {
                 return RenderResult::Skipped;
             }
         };
-        lindos.update_primary_scanout_output(output, &states);
+        oriel.update_primary_scanout_output(output, &states);
 
         let Some(damage) = damage else {
             return RenderResult::NoDamage;
@@ -176,9 +176,9 @@ impl Winit {
             return RenderResult::Skipped;
         }
 
-        let mut feedback = lindos.take_presentation_feedback(output, &states);
+        let mut feedback = oriel.take_presentation_feedback(output, &states);
         feedback.presented(
-            lindos.clock.now(),
+            oriel.clock.now(),
             Refresh::fixed(interval),
             0,
             wp_presentation_feedback::Kind::Vsync,
@@ -187,9 +187,9 @@ impl Winit {
         // The host compositor paces us through eglSwapBuffers; emulate the
         // vblank one refresh interval later.
         let output = output.clone();
-        let _ = lindos.loop_handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
-            let now = state.lindos.clock.now().into();
-            state.lindos.on_vblank(&output, now);
+        let _ = oriel.loop_handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
+            let now = state.oriel.clock.now().into();
+            state.oriel.on_vblank(&output, now);
             TimeoutAction::Drop
         });
         RenderResult::Submitted

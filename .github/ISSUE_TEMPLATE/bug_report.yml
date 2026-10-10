@@ -1,11 +1,11 @@
 name: Bug report
-description: Something in Lindos is broken or behaves oddly
+description: Something in Oriel is broken or behaves oddly
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for trying Lindos! It's an early alpha, so reports are very welcome.
+        Thanks for trying Oriel! It's an early alpha, so reports are very welcome.
         The more of the details below you can give, the quicker it can be fixed.
   - type: textarea
     id: what
@@ -24,9 +24,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Lindos version
-      description: The output of `lindos-compositor --version`, or the commit you built from.
-      placeholder: lindos-compositor 0.0.1
+      label: Oriel version
+      description: The output of `oriel-compositor --version`, or the commit you built from.
+      placeholder: oriel-compositor 0.0.1
     validations:
       required: true
   - type: input
@@ -48,7 +48,7 @@ body:
   - type: dropdown
     id: start
     attributes:
-      label: How do you start Lindos?
+      label: How do you start Oriel?
       options:
         - From the login screen
         - From a text console (tty)
@@ -59,6 +59,6 @@ body:
     attributes:
       label: Log
       description: |
-        `~/.local/state/lindos/session.log` from the session where it happened (or `session.log.old` if you have logged in again since).
+        `~/.local/state/oriel/session.log` from the session where it happened (or `session.log.old` if you have logged in again since).
         It holds the compositor's and the shell's messages. Remove anything private before pasting.
       render: text

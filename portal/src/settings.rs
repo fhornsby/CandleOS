@@ -3,7 +3,7 @@
 //! the GNOME desktop keys GTK and Electron apps look for (fonts, icon and
 //! cursor themes, title bar buttons).
 //!
-//! They live in gsettings for now, where Laurel Settings writes them; read
+//! They live in gsettings for now, where Oriel Settings writes them; read
 //! with the `gsettings` tool and followed with `gsettings monitor`.
 
 use std::{
@@ -30,7 +30,7 @@ const A11Y: &str = "org.gnome.desktop.a11y.interface";
 /// The schemas passed on to apps, as they are.
 const SCHEMAS: &[&str] = &[INTERFACE, "org.gnome.desktop.wm.preferences", A11Y, "org.gnome.desktop.sound"];
 
-/// The accent colours Laurel Settings offers (GNOME's), as sRGB.
+/// The accent colours Oriel Settings offers (GNOME's), as sRGB.
 const ACCENTS: &[(&str, u32)] = &[
     ("blue", 0x3584e4),
     ("teal", 0x2190a4),

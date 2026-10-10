@@ -2,7 +2,7 @@
 //!
 //! A minimal binding: start a transaction for the current user, answer the
 //! password prompts with the typed password, authenticate, end. The PAM
-//! service is `lindos-lock` (`resources/pam.d/lindos-lock`), falling back to
+//! service is `oriel-lock` (`resources/pam.d/oriel-lock`), falling back to
 //! `login` when it is not installed.
 
 use std::{
@@ -116,11 +116,10 @@ unsafe fn free_secret(s: *mut c_char) {
 }
 
 fn service() -> &'static CStr {
-    let installed =
-        ["/etc/pam.d/lindos-lock", "/usr/lib/pam.d/lindos-lock", "/usr/local/etc/pam.d/lindos-lock"]
-            .iter()
-            .any(|p| Path::new(p).exists());
-    if installed { c"lindos-lock" } else { c"login" }
+    let installed = ["/etc/pam.d/oriel-lock", "/usr/lib/pam.d/oriel-lock", "/usr/local/etc/pam.d/oriel-lock"]
+        .iter()
+        .any(|p| Path::new(p).exists());
+    if installed { c"oriel-lock" } else { c"login" }
 }
 
 /// The login name of the current user.

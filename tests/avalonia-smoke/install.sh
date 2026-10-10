@@ -1,21 +1,21 @@
 #!/bin/sh
 # Install the Avalonia smoke test for the current user, with a start menu
-# entry, so it can be launched from Lindos like any other app.
+# entry, so it can be launched from Oriel like any other app.
 #
 #   tests/avalonia-smoke/install.sh              build and install
 #   tests/avalonia-smoke/install.sh --uninstall  remove it again
 #
 # Output (including startup errors) goes to
-# ~/.local/state/lindos/avalonia-smoke.log, since apps started from the menu
+# ~/.local/state/oriel/avalonia-smoke.log, since apps started from the menu
 # have no terminal.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 state=${XDG_STATE_HOME:-$HOME/.local/state}
-lib=$HOME/.local/lib/lindos-avalonia-smoke
-desktop=$data/applications/org.lindos.AvaloniaSmoke.desktop
-log=$state/lindos/avalonia-smoke.log
+lib=$HOME/.local/lib/oriel-avalonia-smoke
+desktop=$data/applications/io.github.fhornsby.Oriel.AvaloniaSmoke.desktop
+log=$state/oriel/avalonia-smoke.log
 
 if [ "${1:-}" = "--uninstall" ]; then
     rm -rf "$lib" "$desktop"
@@ -60,7 +60,7 @@ cat > "$desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
 Name=Avalonia Smoke Test
-Comment=Checks Avalonia's native Wayland backend on Lindos
+Comment=Checks Avalonia's native Wayland backend on Oriel
 Keywords=avalonia;test;wayland;
 Exec="$lib/launch"
 Icon=$lib/icon.svg

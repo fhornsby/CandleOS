@@ -1,4 +1,4 @@
-//! The lock screen: `lindos-shell lock`.
+//! The lock screen: `oriel-shell lock`.
 //!
 //! Runs as its own process on `ext-session-lock-v1`, so if it crashes the
 //! session stays locked (the compositor keeps an opaque cover until a new

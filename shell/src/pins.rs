@@ -1,6 +1,6 @@
 //! The apps pinned to the taskbar, in order: what the user set up with
 //! "Pin to taskbar" and by dragging. Kept in
-//! `~/.config/lindos/taskbar.toml`, separate from `shell.toml` so the shell
+//! `~/.config/oriel/taskbar.toml`, separate from `shell.toml` so the shell
 //! can rewrite it without touching the user's own config file.
 
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ pub fn save(pinned: &[String]) {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        let text = format!("# The taskbar's pinned apps; Lindos rewrites this file.\n{text}");
+        let text = format!("# The taskbar's pinned apps; Oriel rewrites this file.\n{text}");
         let tmp = path.with_extension("toml.tmp");
         std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn round_trip() {
-        let file = TaskbarFile { pinned: vec!["firefox".into(), "io.github.fhornsby.LaurelFiles".into()] };
+        let file = TaskbarFile { pinned: vec!["firefox".into(), "io.github.fhornsby.Oriel.Files".into()] };
         let text = toml::to_string(&file).unwrap();
         let back: TaskbarFile = toml::from_str(&text).unwrap();
         assert_eq!(back.pinned, file.pinned);

@@ -5,7 +5,7 @@
 //!   honours idle inhibitors (video players, presentations).
 //! - logind's `Lock` signal (`loginctl lock-session`) and `PrepareForSleep`
 //!   start the locker; a delay inhibitor holds suspend until it is up.
-//! - The locker is `lindos-shell lock`, a separate process (see `lock.rs`).
+//! - The locker is `oriel-shell lock`, a separate process (see `lock.rs`).
 
 use std::{
     os::unix::process::CommandExt,
@@ -54,7 +54,7 @@ pub fn lock() {
     if LOCKER_RUNNING.load(Ordering::Acquire) {
         return;
     }
-    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("lindos-shell"));
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("oriel-shell"));
     let mut command = Command::new(exe);
     command.arg("lock").stdin(Stdio::null());
     // SAFETY: setsid is async-signal-safe.
@@ -268,7 +268,7 @@ async fn watch_logind(lock_before_sleep: bool, output: &mut mpsc::Sender<Event>)
 /// A delay inhibitor for sleep: logind waits (up to its InhibitDelayMaxSec)
 /// until the returned descriptor is closed.
 async fn inhibit(manager: &zbus::Proxy<'_>) -> Option<OwnedFd> {
-    match manager.call("Inhibit", &("sleep", "Lindos", "Lock the screen before sleeping", "delay")).await {
+    match manager.call("Inhibit", &("sleep", "Oriel", "Lock the screen before sleeping", "delay")).await {
         Ok(fd) => Some(fd),
         Err(err) => {
             warn!("Cannot delay sleep for locking: {err}");
@@ -319,7 +319,7 @@ pub fn autostart(terminal: &[String]) {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
     if let Some(runtime) = runtime {
-        let marker = runtime.join(format!("lindos-autostart-{}", display.replace('/', "_")));
+        let marker = runtime.join(format!("oriel-autostart-{}", display.replace('/', "_")));
         if std::fs::OpenOptions::new().write(true).create_new(true).open(&marker).is_err() {
             debug!("Autostart already ran in this session");
             return;
@@ -342,7 +342,7 @@ pub fn autostart(terminal: &[String]) {
     }
 }
 
-/// Autostart entries that apply to Lindos, user entries overriding system
+/// Autostart entries that apply to Oriel, user entries overriding system
 /// ones of the same file name.
 fn autostart_entries() -> Vec<DesktopEntry> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -390,7 +390,7 @@ fn applies(entry: &DesktopEntry) -> bool {
     if entry.hidden() || entry.type_().is_some_and(|t| t != "Application") {
         return false;
     }
-    let ours = |list: Option<Vec<&str>>| list.map(|l| l.iter().any(|d| d.eq_ignore_ascii_case("Lindos")));
+    let ours = |list: Option<Vec<&str>>| list.map(|l| l.iter().any(|d| d.eq_ignore_ascii_case("Oriel")));
     if ours(entry.only_show_in()) == Some(false) || ours(entry.not_show_in()) == Some(true) {
         return false;
     }
@@ -429,8 +429,8 @@ mod tests {
         assert!(applies(&entry("")));
         assert!(!applies(&entry("Hidden=true")));
         assert!(!applies(&entry("OnlyShowIn=GNOME;KDE;")));
-        assert!(applies(&entry("OnlyShowIn=XFCE;Lindos;")));
-        assert!(!applies(&entry("NotShowIn=Lindos;")));
+        assert!(applies(&entry("OnlyShowIn=XFCE;Oriel;")));
+        assert!(!applies(&entry("NotShowIn=Oriel;")));
         assert!(!applies(&entry("X-GNOME-Autostart-enabled=false")));
         assert!(!applies(&entry("TryExec=/nonexistent/program")));
         assert!(applies(&entry("TryExec=sh")));

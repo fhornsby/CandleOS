@@ -1,7 +1,7 @@
 //! Xwayland integration.
 //!
 //! Avalonia uses its X11 backend unless an application opts into
-//! `UseWayland()`, so a large share of Lindos applications will be X11
+//! `UseWayland()`, so a large share of Oriel applications will be X11
 //! clients. This module starts Xwayland, runs Smithay's X11 window manager,
 //! bridges the clipboard and primary selection in both directions, and
 //! exports the output scale so X11 toolkits render at native resolution on
@@ -41,7 +41,7 @@ use tracing::{debug, error, info, warn};
 use crate::{
     handlers::seat::SelectionData,
     shell::{self, focus::KeyboardFocusTarget, grabs, window_state},
-    state::{Lindos, State},
+    state::{Oriel, State},
 };
 
 /// Restart Xwayland at most this many times in a short period.
@@ -100,9 +100,9 @@ impl XwaylandState {
 
 /// Spawn Xwayland. The X11 window manager attaches once it is ready.
 pub fn start(state: &mut State) {
-    let lindos = &mut state.lindos;
+    let oriel = &mut state.oriel;
     let spawned = XWayland::spawn(
-        &lindos.display_handle,
+        &oriel.display_handle,
         None,
         std::iter::empty::<(String, String)>(),
         ["-force-xrandr-emulation"],
@@ -118,35 +118,31 @@ pub fn start(state: &mut State) {
             return;
         }
     };
-    lindos.xwayland.client = Some(client.clone());
+    oriel.xwayland.client = Some(client.clone());
 
-    let res = lindos.loop_handle.insert_source(xwayland, move |event, _, state| match event {
+    let res = oriel.loop_handle.insert_source(xwayland, move |event, _, state| match event {
         XWaylandEvent::Ready { x11_socket, display_number } => {
-            let lindos = &mut state.lindos;
-            let wm = X11Wm::start_wm(
-                lindos.loop_handle.clone(),
-                &lindos.display_handle,
-                x11_socket,
-                client.clone(),
-            );
+            let oriel = &mut state.oriel;
+            let wm =
+                X11Wm::start_wm(oriel.loop_handle.clone(), &oriel.display_handle, x11_socket, client.clone());
             match wm {
                 Ok(mut wm) => {
-                    if let Some(image) = lindos.cursor.default_image(1) {
+                    if let Some(image) = oriel.cursor.default_image(1) {
                         let _ = wm.set_cursor(
                             &image.pixels_rgba,
                             Size::from((image.width as u16, image.height as u16)),
                             Point::from((image.xhot as u16, image.yhot as u16)),
                         );
                     }
-                    lindos.xwayland.xwm = Some(wm);
-                    lindos.xwayland.display = Some(display_number);
-                    lindos.xwayland.blur_watcher =
-                        crate::xwayland_blur::BlurWatcher::start(display_number, &lindos.loop_handle);
-                    lindos.xwayland.scale_applied = false;
+                    oriel.xwayland.xwm = Some(wm);
+                    oriel.xwayland.display = Some(display_number);
+                    oriel.xwayland.blur_watcher =
+                        crate::xwayland_blur::BlurWatcher::start(display_number, &oriel.loop_handle);
+                    oriel.xwayland.scale_applied = false;
                     info!(display = format!(":{display_number}"), "Xwayland ready");
-                    update_scale(lindos);
-                    export_session_environment(lindos, true);
-                    if let Some(command) = lindos.xwayland.pending_command.take() {
+                    update_scale(oriel);
+                    export_session_environment(oriel, true);
+                    if let Some(command) = oriel.xwayland.pending_command.take() {
                         run_session_command(state, command);
                     }
                 }
@@ -155,8 +151,8 @@ pub fn start(state: &mut State) {
         }
         XWaylandEvent::Error => {
             warn!("Xwayland exited during startup");
-            state.lindos.xwayland.client = None;
-            if let Some(command) = state.lindos.xwayland.pending_command.take() {
+            state.oriel.xwayland.client = None;
+            if let Some(command) = state.oriel.xwayland.pending_command.take() {
                 run_session_command(state, command);
             }
         }
@@ -175,27 +171,27 @@ pub fn start(state: &mut State) {
 /// read one of the two). This is the "applications scale themselves" policy
 /// of other Wayland desktops. Outputs with a smaller scale show X11 windows
 /// downscaled, which stays sharp.
-pub fn update_scale(lindos: &mut Lindos) {
-    let Some(client) = lindos.xwayland.client.clone() else {
+pub fn update_scale(oriel: &mut Oriel) {
+    let Some(client) = oriel.xwayland.client.clone() else {
         return;
     };
-    let scale = lindos.space.outputs().map(|o| o.current_scale().fractional_scale()).fold(1.0_f64, f64::max);
+    let scale = oriel.space.outputs().map(|o| o.current_scale().fractional_scale()).fold(1.0_f64, f64::max);
     crate::handlers::client_compositor_state(&client).set_client_scale(scale);
 
-    let Some(display) = lindos.xwayland.display else {
+    let Some(display) = oriel.xwayland.display else {
         return;
     };
-    let unchanged = (lindos.xwayland.scale - scale).abs() < f64::EPSILON && lindos.xwayland.scale_applied;
+    let unchanged = (oriel.xwayland.scale - scale).abs() < f64::EPSILON && oriel.xwayland.scale_applied;
     if unchanged {
         return;
     }
-    lindos.xwayland.scale = scale;
-    lindos.xwayland.scale_applied = true;
+    oriel.xwayland.scale = scale;
+    oriel.xwayland.scale_applied = true;
 
     let dpi = (96.0 * scale).round() as i32;
     // GTK only supports integer window scaling; the remainder goes into DPI.
     let gdk_scale = scale.floor().max(1.0);
-    if let Some(xwm) = lindos.xwayland.xwm.as_mut() {
+    if let Some(xwm) = oriel.xwayland.xwm.as_mut() {
         let settings = [
             ("Xft/DPI".to_owned(), XSettingsValue::Integer(dpi * 1024)),
             ("Gdk/WindowScalingFactor".to_owned(), XSettingsValue::Integer(gdk_scale as i32)),
@@ -243,26 +239,26 @@ fn set_xft_dpi(display: u32, dpi: i32) {
 /// Make WAYLAND_DISPLAY (and DISPLAY once Xwayland runs) visible to systemd
 /// user services and D-Bus activated programs, most importantly
 /// xdg-desktop-portal, which Avalonia uses for file dialogs and settings.
-pub fn export_session_environment(lindos: &mut Lindos, with_display: bool) {
-    for command in session_environment_commands(lindos, with_display) {
-        lindos.spawn(&command);
+pub fn export_session_environment(oriel: &mut Oriel, with_display: bool) {
+    for command in session_environment_commands(oriel, with_display) {
+        oriel.spawn(&command);
     }
 }
 
-/// The commands that do the export, to run with `lindos.spawn_env`; none
+/// The commands that do the export, to run with `oriel.spawn_env`; none
 /// when it is skipped.
-pub fn session_environment_commands(lindos: &mut Lindos, with_display: bool) -> Vec<Vec<String>> {
-    if lindos.xwayland.display.is_none() && with_display {
+pub fn session_environment_commands(oriel: &mut Oriel, with_display: bool) -> Vec<Vec<String>> {
+    if oriel.xwayland.display.is_none() && with_display {
         return Vec::new();
     }
-    if with_display && let Some(display) = lindos.xwayland.display {
-        lindos.spawn_env.vars.insert("DISPLAY".into(), format!(":{display}").into());
+    if with_display && let Some(display) = oriel.xwayland.display {
+        oriel.spawn_env.vars.insert("DISPLAY".into(), format!(":{display}").into());
     }
-    if std::env::var_os("LINDOS_NO_SESSION_ENV").is_some() {
+    if std::env::var_os("ORIEL_NO_SESSION_ENV").is_some() {
         return Vec::new();
     }
     // Only meaningful for real sessions; nested/headless runs skip this.
-    if !lindos.export_session_env {
+    if !oriel.export_session_env {
         return Vec::new();
     }
     let mut vars = vec!["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"];
@@ -279,15 +275,15 @@ pub fn session_environment_commands(lindos: &mut Lindos, with_display: bool) -> 
 /// Run the command given on the command line once Xwayland is up (if it
 /// is being started), and stop the compositor when the command exits.
 pub fn start_session_command(state: &mut State, command: Vec<String>) {
-    let lindos = &mut state.lindos;
-    if lindos.xwayland.client.is_none() || lindos.xwayland.display.is_some() {
+    let oriel = &mut state.oriel;
+    if oriel.xwayland.client.is_none() || oriel.xwayland.display.is_some() {
         run_session_command(state, command);
         return;
     }
-    lindos.xwayland.pending_command = Some(command);
+    oriel.xwayland.pending_command = Some(command);
     // Never wait forever on a broken Xwayland.
-    let _ = lindos.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(10)), |_, _, state| {
-        if let Some(command) = state.lindos.xwayland.pending_command.take() {
+    let _ = oriel.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(10)), |_, _, state| {
+        if let Some(command) = state.oriel.xwayland.pending_command.take() {
             warn!("Xwayland did not become ready; starting the session command without it");
             run_session_command(state, command);
         }
@@ -296,12 +292,12 @@ pub fn start_session_command(state: &mut State, command: Vec<String>) {
 }
 
 fn run_session_command(state: &mut State, command: Vec<String>) {
-    let lindos = &mut state.lindos;
+    let oriel = &mut state.oriel;
     let Some((program, args)) = command.split_first() else {
         return;
     };
-    let mut env = lindos.spawn_env.clone();
-    if let Some(display) = lindos.xwayland.display {
+    let mut env = oriel.spawn_env.clone();
+    if let Some(display) = oriel.xwayland.display {
         env.vars.insert("DISPLAY".into(), format!(":{display}").into());
     }
     let child =
@@ -310,46 +306,46 @@ fn run_session_command(state: &mut State, command: Vec<String>) {
         Ok(child) => child,
         Err(err) => {
             error!(?command, "Failed to start session command: {err}");
-            lindos.loop_signal.stop();
+            oriel.loop_signal.stop();
             return;
         }
     };
     info!(?command, pid = child.id(), "Started session command");
-    let _ = lindos.loop_handle.insert_source(
+    let _ = oriel.loop_handle.insert_source(
         Timer::from_duration(Duration::from_millis(100)),
         move |_, _, state| match child.try_wait() {
             Ok(Some(status)) => {
                 info!(%status, "Session command exited, stopping compositor");
                 // Shell convention: 128 + signal number for signal deaths.
-                state.lindos.session_command_status = status
+                state.oriel.session_command_status = status
                     .code()
                     .or_else(|| std::os::unix::process::ExitStatusExt::signal(&status).map(|s| 128 + s));
-                state.lindos.loop_signal.stop();
+                state.oriel.loop_signal.stop();
                 TimeoutAction::Drop
             }
             Ok(None) => TimeoutAction::ToDuration(Duration::from_millis(100)),
             Err(err) => {
                 warn!("Failed to wait for session command: {err}");
-                state.lindos.loop_signal.stop();
+                state.oriel.loop_signal.stop();
                 TimeoutAction::Drop
             }
         },
     );
 }
 
-fn find_window(lindos: &Lindos, window: &X11Surface) -> Option<Window> {
-    lindos
+fn find_window(oriel: &Oriel, window: &X11Surface) -> Option<Window> {
+    oriel
         .space
         .elements()
-        .chain(lindos.minimized_windows.iter())
-        .chain(lindos.hidden_windows.iter())
+        .chain(oriel.minimized_windows.iter())
+        .chain(oriel.hidden_windows.iter())
         .find(|w| w.x11_surface() == Some(window))
         .cloned()
 }
 
 impl XwmHandler for State {
     fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
-        self.lindos.xwayland.xwm.as_mut().expect("X11 event without a window manager")
+        self.oriel.xwayland.xwm.as_mut().expect("X11 event without a window manager")
     }
 
     fn new_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
@@ -363,16 +359,16 @@ impl XwmHandler for State {
         }
         let wants_fullscreen = window.is_fullscreen();
         let wants_maximized = window.is_maximized();
-        if let Some(watcher) = &self.lindos.xwayland.blur_watcher {
+        if let Some(watcher) = &self.oriel.xwayland.blur_watcher {
             watcher.watch(window.window_id());
         }
         let window = Window::new_x11_window(window);
         window_state(&window);
-        shell::map_x11_window(&mut self.lindos, window.clone());
+        shell::map_x11_window(&mut self.oriel, window.clone());
         if wants_fullscreen {
-            shell::set_fullscreen(&mut self.lindos, &window, true, None);
+            shell::set_fullscreen(&mut self.oriel, &window, true, None);
         } else if wants_maximized {
-            shell::set_maximized(&mut self.lindos, &window, true);
+            shell::set_maximized(&mut self.oriel, &window, true);
         }
     }
 
@@ -382,13 +378,13 @@ impl XwmHandler for State {
         let location = window.geometry().loc;
         let window = Window::new_x11_window(window);
         window.override_z_index(RenderZindex::Overlay as u8);
-        self.lindos.space.map_element(window, location, false);
-        self.lindos.queue_redraw_all();
+        self.oriel.space.map_element(window, location, false);
+        self.oriel.queue_redraw_all();
     }
 
     fn unmapped_window(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::remove_window(&mut self.lindos, &elem);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::remove_window(&mut self.oriel, &elem);
         }
         if !window.is_override_redirect() {
             let _ = window.set_mapped(false);
@@ -396,8 +392,8 @@ impl XwmHandler for State {
     }
 
     fn destroyed_window(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::remove_window(&mut self.lindos, &elem);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::remove_window(&mut self.oriel, &elem);
         }
     }
 
@@ -411,8 +407,8 @@ impl XwmHandler for State {
         h: Option<u32>,
         _reorder: Option<Reorder>,
     ) {
-        let lindos = &mut self.lindos;
-        let mapped = find_window(lindos, &window);
+        let oriel = &mut self.oriel;
+        let mapped = find_window(oriel, &window);
         let mut geo = window.last_configure();
         let constrained = mapped.as_ref().is_some_and(|w| {
             let state = window_state(w);
@@ -453,73 +449,73 @@ impl XwmHandler for State {
         if !window.is_override_redirect() {
             return;
         }
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            self.lindos.space.relocate_element(&elem, geometry.loc);
-            self.lindos.queue_redraw_all();
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            self.oriel.space.relocate_element(&elem, geometry.loc);
+            self.oriel.queue_redraw_all();
         }
     }
 
     fn maximize_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::set_maximized(&mut self.lindos, &elem, true);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::set_maximized(&mut self.oriel, &elem, true);
         }
     }
 
     fn unmaximize_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::set_maximized(&mut self.lindos, &elem, false);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::set_maximized(&mut self.oriel, &elem, false);
         }
     }
 
     fn fullscreen_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::set_fullscreen(&mut self.lindos, &elem, true, None);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::set_fullscreen(&mut self.oriel, &elem, true, None);
         }
     }
 
     fn unfullscreen_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::set_fullscreen(&mut self.lindos, &elem, false, None);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::set_fullscreen(&mut self.oriel, &elem, false, None);
         }
     }
 
     fn above_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(window) = find_window(&self.lindos, &window) {
-            shell::set_above(&mut self.lindos, &window, true);
+        if let Some(window) = find_window(&self.oriel, &window) {
+            shell::set_above(&mut self.oriel, &window, true);
         }
     }
 
     fn unabove_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(window) = find_window(&self.lindos, &window) {
-            shell::set_above(&mut self.lindos, &window, false);
+        if let Some(window) = find_window(&self.oriel, &window) {
+            shell::set_above(&mut self.oriel, &window, false);
         }
     }
 
     fn minimize_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::minimize(&mut self.lindos, &elem);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::minimize(&mut self.oriel, &elem);
         }
     }
 
     fn unminimize_request(&mut self, _xwm: XwmId, window: X11Surface) {
-        if let Some(elem) = find_window(&self.lindos, &window) {
-            shell::activate_window(&mut self.lindos, &elem);
+        if let Some(elem) = find_window(&self.oriel, &window) {
+            shell::activate_window(&mut self.oriel, &elem);
         }
     }
 
     fn resize_request(&mut self, _xwm: XwmId, window: X11Surface, _button: u32, edges: X11ResizeEdge) {
-        let Some(elem) = find_window(&self.lindos, &window) else {
+        let Some(elem) = find_window(&self.oriel, &window) else {
             return;
         };
-        let seat = self.lindos.seat.clone();
+        let seat = self.oriel.seat.clone();
         grabs::start_resize(self, &seat, &elem, edges.into(), SERIAL_COUNTER.next_serial());
     }
 
     fn move_request(&mut self, _xwm: XwmId, window: X11Surface, _button: u32) {
-        let Some(elem) = find_window(&self.lindos, &window) else {
+        let Some(elem) = find_window(&self.oriel, &window) else {
             return;
         };
-        let seat = self.lindos.seat.clone();
+        let seat = self.oriel.seat.clone();
         grabs::start_move(self, &seat, &elem, SERIAL_COUNTER.next_serial());
     }
 
@@ -533,25 +529,25 @@ impl XwmHandler for State {
         // Allow an X11 client to move focus between its own windows, but
         // not to steal focus from other applications.
         let focused_is_same_client = currently_active.is_some_and(|active| {
-            self.lindos.focused_window.as_ref().and_then(|w| w.x11_surface()).is_some_and(|f| *f == active)
+            self.oriel.focused_window.as_ref().and_then(|w| w.x11_surface()).is_some_and(|f| *f == active)
                 && active.pid() == window.pid()
         });
-        if focused_is_same_client && let Some(elem) = find_window(&self.lindos, &window) {
-            shell::activate_window(&mut self.lindos, &elem);
+        if focused_is_same_client && let Some(elem) = find_window(&self.oriel, &window) {
+            shell::activate_window(&mut self.oriel, &elem);
         }
     }
 
     fn allow_selection_access(&mut self, xwm: XwmId, _selection: SelectionTarget) -> bool {
         // Only the focused X11 client may read or own the clipboard.
         matches!(
-            self.lindos.keyboard.current_focus(),
+            self.oriel.keyboard.current_focus(),
             Some(KeyboardFocusTarget::Window(w))
                 if w.x11_surface().and_then(|x| x.xwm_id()) == Some(xwm)
         )
     }
 
     fn send_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_type: String, fd: OwnedFd) {
-        let seat = &self.lindos.seat;
+        let seat = &self.oriel.seat;
         let result = match selection {
             SelectionTarget::Clipboard => {
                 // A selection the compositor owns (a screenshot) is ours to send.
@@ -579,8 +575,8 @@ impl XwmHandler for State {
     }
 
     fn new_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_types: Vec<String>) {
-        let dh = &self.lindos.display_handle;
-        let seat = &self.lindos.seat;
+        let dh = &self.oriel.display_handle;
+        let seat = &self.oriel.seat;
         match selection {
             SelectionTarget::Clipboard => {
                 set_data_device_selection(dh, seat, mime_types, SelectionData::Xwayland)
@@ -590,8 +586,8 @@ impl XwmHandler for State {
     }
 
     fn cleared_selection(&mut self, _xwm: XwmId, selection: SelectionTarget) {
-        let dh = &self.lindos.display_handle;
-        let seat = &self.lindos.seat;
+        let dh = &self.oriel.display_handle;
+        let seat = &self.oriel.seat;
         match selection {
             SelectionTarget::Clipboard => {
                 if current_data_device_selection_userdata(seat)
@@ -612,37 +608,37 @@ impl XwmHandler for State {
 
     fn disconnected(&mut self, _xwm: XwmId) {
         warn!("Xwayland disconnected");
-        let lindos = &mut self.lindos;
-        lindos.xwayland.xwm = None;
-        lindos.xwayland.client = None;
-        lindos.xwayland.display = None;
-        lindos.spawn_env.vars.remove("DISPLAY");
+        let oriel = &mut self.oriel;
+        oriel.xwayland.xwm = None;
+        oriel.xwayland.client = None;
+        oriel.xwayland.display = None;
+        oriel.spawn_env.vars.remove("DISPLAY");
 
         // Drop X11 windows that died with the server.
-        let dead: Vec<Window> = lindos
+        let dead: Vec<Window> = oriel
             .space
             .elements()
-            .chain(lindos.minimized_windows.iter())
-            .chain(lindos.hidden_windows.iter())
+            .chain(oriel.minimized_windows.iter())
+            .chain(oriel.hidden_windows.iter())
             .filter(|w| w.is_x11())
             .cloned()
             .collect();
         for window in dead {
-            shell::remove_window(lindos, &window);
+            shell::remove_window(oriel, &window);
         }
 
-        if !lindos.config.xwayland.enable {
+        if !oriel.config.xwayland.enable {
             return;
         }
         let now = Instant::now();
-        lindos.xwayland.restarts.retain(|t| now.duration_since(*t) < RESTART_WINDOW);
-        if lindos.xwayland.restarts.len() as u32 >= MAX_RESTARTS {
+        oriel.xwayland.restarts.retain(|t| now.duration_since(*t) < RESTART_WINDOW);
+        if oriel.xwayland.restarts.len() as u32 >= MAX_RESTARTS {
             error!("Xwayland keeps crashing; not restarting it again");
             return;
         }
-        lindos.xwayland.restarts.push(now);
+        oriel.xwayland.restarts.push(now);
         let _ =
-            lindos.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, state| {
+            oriel.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, state| {
                 info!("Restarting Xwayland");
                 start(state);
                 TimeoutAction::Drop

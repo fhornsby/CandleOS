@@ -64,9 +64,9 @@ glyph!(
     r#"<path d="M14 4.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H14"/><path d="M10.5 12H20M16.5 8.5 20 12l-3.5 3.5"/>"#
 );
 
-/// The Lindos mark on the start button: a blue squircle with a light
+/// The Oriel mark on the start button: a blue squircle with a light
 /// "window" whose lower-left corner forms an L.
-pub fn lindos_logo() -> Handle {
+pub fn oriel_logo() -> Handle {
     static BYTES: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <defs>
     <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">

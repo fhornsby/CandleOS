@@ -22,7 +22,7 @@ use smithay::{
 use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke, Transform as SkTransform};
 
 use super::{configure_geometry, decorations, output_for_window, window_state};
-use crate::state::Lindos;
+use crate::state::Oriel;
 
 /// How close to a screen edge the pointer must be to snap.
 const EDGE: f64 = 6.0;
@@ -63,9 +63,9 @@ fn zone_frame(area: Rectangle<i32, Logical>, zone: Zone) -> Rectangle<i32, Logic
 }
 
 /// The window's content rectangle in a zone (below its title bar).
-fn zone_content(lindos: &Lindos, window: &Window, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
-    let mut frame = zone_frame(lindos.usable_area(output), zone);
-    if decorations::is_server_side(lindos, window) {
+fn zone_content(oriel: &Oriel, window: &Window, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
+    let mut frame = zone_frame(oriel.usable_area(output), zone);
+    if decorations::is_server_side(oriel, window) {
         frame.loc.y += decorations::TITLEBAR_HEIGHT;
         frame.size.h = (frame.size.h - decorations::TITLEBAR_HEIGHT).max(1);
     }
@@ -73,13 +73,13 @@ fn zone_content(lindos: &Lindos, window: &Window, output: &Output, zone: Zone) -
 }
 
 /// The snap target for the pointer at `pointer`, if it is at an edge.
-pub fn target_at(lindos: &Lindos, pointer: Point<f64, Logical>) -> Option<(Output, Target)> {
-    let output = lindos.space.output_under(pointer).next()?.clone();
-    let geo = lindos.space.output_geometry(&output)?.to_f64();
+pub fn target_at(oriel: &Oriel, pointer: Point<f64, Logical>) -> Option<(Output, Target)> {
+    let output = oriel.space.output_under(pointer).next()?.clone();
+    let geo = oriel.space.output_geometry(&output)?.to_f64();
     let (left, top) = (geo.loc.x, geo.loc.y);
     let (right, bottom) = (left + geo.size.w - 1.0, top + geo.size.h - 1.0);
     // An edge shared with another screen is not a screen edge.
-    let open = |x: f64, y: f64| lindos.space.output_under(Point::from((x, y))).next().is_none();
+    let open = |x: f64, y: f64| oriel.space.output_under(Point::from((x, y))).next().is_none();
     let at_left = pointer.x <= left + EDGE && open(left - 1.0, pointer.y);
     let at_right = pointer.x >= right - EDGE && open(right + 1.0, pointer.y);
     let at_top = pointer.y <= top + EDGE && open(pointer.x, top - 1.0);
@@ -99,8 +99,8 @@ pub fn target_at(lindos: &Lindos, pointer: Point<f64, Logical>) -> Option<(Outpu
 }
 
 /// The outline shown while dragging over a snap target.
-pub fn preview_frame(lindos: &Lindos, output: &Output, target: Target) -> Rectangle<i32, Logical> {
-    let area = lindos.usable_area(output);
+pub fn preview_frame(oriel: &Oriel, output: &Output, target: Target) -> Rectangle<i32, Logical> {
+    let area = oriel.usable_area(output);
     match target {
         Target::Zone(zone) => zone_frame(area, zone),
         Target::Maximize => area,
@@ -113,16 +113,16 @@ pub fn is_snapped(window: &Window) -> bool {
 
 /// Snap `window` into `zone`, or (`None`) give it back its size from
 /// before it was snapped.
-pub fn set_snapped(lindos: &mut Lindos, window: &Window, zone: Option<Zone>) {
+pub fn set_snapped(oriel: &mut Oriel, window: &Window, zone: Option<Zone>) {
     if window_state(window).fullscreen_output.is_some() {
         return;
     }
-    let Some(output) = output_for_window(lindos, window) else {
+    let Some(output) = output_for_window(oriel, window) else {
         return;
     };
     match zone {
         Some(zone) => {
-            let current = lindos.space.element_geometry(window);
+            let current = oriel.space.element_geometry(window);
             let was_maximized = {
                 let mut state = window_state(window);
                 // Keep the size from before snapping or maximizing.
@@ -133,8 +133,8 @@ pub fn set_snapped(lindos: &mut Lindos, window: &Window, zone: Option<Zone>) {
                 std::mem::replace(&mut state.maximized, false)
             };
             set_tiled_states(window, Some(zone), was_maximized);
-            let area = zone_content(lindos, window, &output, zone);
-            configure_geometry(lindos, window, area);
+            let area = zone_content(oriel, window, &output, zone);
+            configure_geometry(oriel, window, area);
         }
         None => {
             let restore = {
@@ -146,7 +146,7 @@ pub fn set_snapped(lindos: &mut Lindos, window: &Window, zone: Option<Zone>) {
             };
             set_tiled_states(window, None, false);
             match restore {
-                Some(geometry) => configure_geometry(lindos, window, geometry),
+                Some(geometry) => configure_geometry(oriel, window, geometry),
                 None => {
                     if let Some(toplevel) = window.toplevel() {
                         toplevel.with_pending_state(|state| state.size = None);
@@ -156,7 +156,7 @@ pub fn set_snapped(lindos: &mut Lindos, window: &Window, zone: Option<Zone>) {
             }
         }
     }
-    lindos.foreign_toplevel_refresh();
+    oriel.foreign_toplevel_refresh();
 }
 
 /// Tell the client which of its edges touch others, so it can square off
@@ -205,21 +205,21 @@ fn set_tiled_states(window: &Window, zone: Option<Zone>, was_maximized: bool) {
 }
 
 /// Keep a snapped window filling its zone when the screen changes.
-pub fn refit(lindos: &mut Lindos, window: &Window) {
+pub fn refit(oriel: &mut Oriel, window: &Window) {
     let Some(zone) = window_state(window).snapped else {
         return;
     };
-    if let Some(output) = output_for_window(lindos, window) {
-        let area = zone_content(lindos, window, &output, zone);
-        if lindos.space.element_geometry(window) != Some(area) {
-            configure_geometry(lindos, window, area);
+    if let Some(output) = output_for_window(oriel, window) {
+        let area = zone_content(oriel, window, &output, zone);
+        if oriel.space.element_geometry(window) != Some(area) {
+            configure_geometry(oriel, window, area);
         }
     }
 }
 
 /// Super+Left and Super+Right, like Windows: snap to that half; from the
 /// other half, go back to the old size.
-pub fn snap_side(lindos: &mut Lindos, window: &Window, left: bool) {
+pub fn snap_side(oriel: &mut Oriel, window: &Window, left: bool) {
     let current = window_state(window).snapped;
     let next = match (current, left) {
         (Some(Zone::Right | Zone::TopRight | Zone::BottomRight), true)
@@ -227,32 +227,32 @@ pub fn snap_side(lindos: &mut Lindos, window: &Window, left: bool) {
         (_, true) => Some(Zone::Left),
         (_, false) => Some(Zone::Right),
     };
-    set_snapped(lindos, window, next);
+    set_snapped(oriel, window, next);
 }
 
 /// Super+Up: a half becomes the top quarter; anything else maximizes.
-pub fn snap_up(lindos: &mut Lindos, window: &Window) {
+pub fn snap_up(oriel: &mut Oriel, window: &Window) {
     match window_state(window).snapped {
-        Some(Zone::Left) => set_snapped(lindos, window, Some(Zone::TopLeft)),
-        Some(Zone::Right) => set_snapped(lindos, window, Some(Zone::TopRight)),
-        Some(Zone::BottomLeft) => set_snapped(lindos, window, Some(Zone::Left)),
-        Some(Zone::BottomRight) => set_snapped(lindos, window, Some(Zone::Right)),
+        Some(Zone::Left) => set_snapped(oriel, window, Some(Zone::TopLeft)),
+        Some(Zone::Right) => set_snapped(oriel, window, Some(Zone::TopRight)),
+        Some(Zone::BottomLeft) => set_snapped(oriel, window, Some(Zone::Left)),
+        Some(Zone::BottomRight) => set_snapped(oriel, window, Some(Zone::Right)),
         Some(Zone::TopLeft | Zone::TopRight) => {}
-        None => super::set_maximized(lindos, window, true),
+        None => super::set_maximized(oriel, window, true),
     }
 }
 
 /// Super+Down: a half becomes the bottom quarter, a maximized window goes
 /// back to its size, and a plain one is minimized.
-pub fn snap_down(lindos: &mut Lindos, window: &Window) {
+pub fn snap_down(oriel: &mut Oriel, window: &Window) {
     match window_state(window).snapped {
-        Some(Zone::Left) => set_snapped(lindos, window, Some(Zone::BottomLeft)),
-        Some(Zone::Right) => set_snapped(lindos, window, Some(Zone::BottomRight)),
-        Some(Zone::TopLeft) => set_snapped(lindos, window, Some(Zone::Left)),
-        Some(Zone::TopRight) => set_snapped(lindos, window, Some(Zone::Right)),
-        Some(Zone::BottomLeft | Zone::BottomRight) => super::minimize(lindos, window),
-        None if window_state(window).maximized => super::set_maximized(lindos, window, false),
-        None => super::minimize(lindos, window),
+        Some(Zone::Left) => set_snapped(oriel, window, Some(Zone::BottomLeft)),
+        Some(Zone::Right) => set_snapped(oriel, window, Some(Zone::BottomRight)),
+        Some(Zone::TopLeft) => set_snapped(oriel, window, Some(Zone::Left)),
+        Some(Zone::TopRight) => set_snapped(oriel, window, Some(Zone::Right)),
+        Some(Zone::BottomLeft | Zone::BottomRight) => super::minimize(oriel, window),
+        None if window_state(window).maximized => super::set_maximized(oriel, window, false),
+        None => super::minimize(oriel, window),
     }
 }
 
@@ -271,7 +271,7 @@ impl Preview {
 
 /// The preview as a render element for an output at `output_loc`.
 pub fn preview_element<R>(
-    lindos: &mut Lindos,
+    oriel: &mut Oriel,
     renderer: &mut R,
     output_loc: Point<i32, Logical>,
     scale: Scale<f64>,
@@ -280,7 +280,7 @@ where
     R: Renderer + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let preview = lindos.snap_preview.as_mut()?;
+    let preview = oriel.snap_preview.as_mut()?;
     // Inset a little, so the windows around it show.
     let frame =
         Rectangle::new(preview.frame.loc + Point::from((6, 6)), preview.frame.size - Size::from((12, 12)));

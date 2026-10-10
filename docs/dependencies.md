@@ -1,6 +1,6 @@
 # Dependency policy
 
-Lindos is a new desktop, not a re-skin of GNOME or KDE, and it avoids
+Oriel is a new desktop, not a re-skin of GNOME or KDE, and it avoids
 depending on big-tech stacks where a community alternative exists.
 
 ## Preferred
@@ -20,7 +20,7 @@ depending on big-tech stacks where a community alternative exists.
 
 ## Avoided
 
-* **GTK, GLib/GObject/GIO** and **Qt**: not linked by Lindos components.
+* **GTK, GLib/GObject/GIO** and **Qt**: not linked by Oriel components.
   System daemons that use them internally (NetworkManager, UPower, BlueZ
   tools, PipeWire's WirePlumber) are fine to *talk to* over D-Bus or their
   native protocols, but we never link their client libraries (libnm,
@@ -38,10 +38,10 @@ depending on big-tech stacks where a community alternative exists.
   worth its weight.
 * Avalonia uses Skia internally for app rendering; that is Avalonia's
   choice, and the apps are the user's own.
-* `lindos-portal` is the xdg-desktop-portal backend (zbus, no GLib); the
+* `oriel-portal` is the xdg-desktop-portal backend (zbus, no GLib); the
   portal frontend itself is the distribution's xdg-desktop-portal, which
-  every toolkit talks to. `resources/lindos-portals.conf` falls back to the
-  `gtk` backend only for portals Lindos does not implement, and only if it
+  every toolkit talks to. `resources/oriel-portals.conf` falls back to the
+  `gtk` backend only for portals Oriel does not implement, and only if it
   is installed.
 
 `cargo tree` for the compositor and the shell contains no GTK, GLib, Qt,

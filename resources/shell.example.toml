@@ -1,30 +1,30 @@
-# Example Lindos shell configuration.
-# Copy to ~/.config/lindos/shell.toml. Every setting is optional.
+# Example Oriel shell configuration.
+# Copy to ~/.config/oriel/shell.toml. Every setting is optional.
 
-# Pin apps by right-clicking them (Lindos saves those pins to
-# ~/.config/lindos/taskbar.toml, which then wins over this setting).
+# Pin apps by right-clicking them (Oriel saves those pins to
+# ~/.config/oriel/taskbar.toml, which then wins over this setting).
 # Desktop file IDs (without ".desktop") pinned to the taskbar and the start
 # menu, in order. When unset, an installed file manager, browser, office
 # apps, settings and terminal are pinned.
-# pinned = ["org.gnome.Nautilus", "firefox", "libreoffice-writer", "io.github.fhornsby.LaurelSettings"]
+# pinned = ["org.gnome.Nautilus", "firefox", "libreoffice-writer", "io.github.fhornsby.Oriel.Settings"]
 
 clock-24h = true
 
-# Wallpaper image (PNG, JPEG, ...). Defaults to the Lindos wallpaper.
-# wallpaper = "/usr/share/backgrounds/lindos/lindos-default.jpg"
+# Wallpaper image (PNG, JPEG, ...). Defaults to the Oriel wallpaper.
+# wallpaper = "/usr/share/backgrounds/oriel/oriel-default.jpg"
 wallpaper-mode = "fill"   # fill, fit, stretch or center
 
 # icon-theme = "Adwaita"
 
 # Used for apps with Terminal=true in their desktop file. Default: the
 # default terminal (xdg-terminal-exec or x-terminal-emulator), else the
-# first installed of laurel-terminal, alacritty, foot and xterm.
+# first installed of oriel-terminal, alacritty, foot and xterm.
 # terminal = ["alacritty", "-e"]
 
-# Default: the first installed of laurel-settings, lindos-settings,
+# Default: the first installed of oriel-settings, oriel-settings,
 # gnome-control-center and systemsettings.
-# settings-command = ["laurel-settings"]
-# Empty: the built-in lock screen (lindos-shell lock).
+# settings-command = ["oriel-settings"]
+# Empty: the built-in lock screen (oriel-shell lock).
 lock-command = []
 sleep-command = ["systemctl", "suspend"]
 restart-command = ["systemctl", "reboot"]
@@ -32,7 +32,7 @@ shutdown-command = ["systemctl", "poweroff"]
 logout-command = ["loginctl", "terminate-session", "self"]
 
 # Run the XDG autostart entries (~/.config/autostart, /etc/xdg/autostart)
-# that apply to Lindos, once per session.
+# that apply to Oriel, once per session.
 autostart = true
 
 # Idle handling (minutes; 0 = never). Apps that inhibit idle (video players)

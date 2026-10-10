@@ -86,7 +86,7 @@ static REFRESH: LazyLock<Notify> = LazyLock::new(Notify::new);
 
 /// Root of sysfs; overridable for tests.
 fn sysfs() -> PathBuf {
-    std::env::var_os("LINDOS_SYSFS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/sys"))
+    std::env::var_os("ORIEL_SYSFS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/sys"))
 }
 
 fn read(path: PathBuf) -> Option<String> {
@@ -359,7 +359,7 @@ mod tests {
 
     #[test]
     fn reads_fake_sysfs() {
-        let dir = std::env::temp_dir().join(format!("lindos-sysfs-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("oriel-sysfs-{}", std::process::id()));
         let bat = dir.join("class/power_supply/BAT0");
         let bl = dir.join("class/backlight/intel_backlight");
         std::fs::create_dir_all(&bat).unwrap();
@@ -372,10 +372,10 @@ mod tests {
         std::fs::write(bl.join("max_brightness"), "1000").unwrap();
         std::fs::write(bl.join("brightness"), "250").unwrap();
         // SAFETY: tests in this module do not read the variable concurrently.
-        unsafe { std::env::set_var("LINDOS_SYSFS", &dir) };
+        unsafe { std::env::set_var("ORIEL_SYSFS", &dir) };
         assert_eq!(battery(), Some(Battery { percent: 75, charging: true, full: false }));
         assert_eq!(backlight().map(|b| b.percent().round() as i32), Some(25));
-        unsafe { std::env::remove_var("LINDOS_SYSFS") };
+        unsafe { std::env::remove_var("ORIEL_SYSFS") };
         let _ = std::fs::remove_dir_all(dir);
     }
 }

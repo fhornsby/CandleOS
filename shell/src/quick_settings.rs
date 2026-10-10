@@ -133,7 +133,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("lindos-start-menu".into()),
+                    namespace: Some("oriel-start-menu".into()),
                 },
                 id,
             }))

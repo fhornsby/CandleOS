@@ -1,10 +1,10 @@
 #!/bin/sh
-# Session entry point started by the display manager (see lindos.desktop).
+# Session entry point started by the display manager (see oriel.desktop).
 #
 # Can also be run by hand from a text console.
 set -e
 
-# Find lindos-compositor and lindos-shell next to this script, whatever PATH
+# Find oriel-compositor and oriel-shell next to this script, whatever PATH
 # the display manager gives the session.
 here=$(dirname "$(readlink -f "$0")")
 case ":$PATH:" in
@@ -12,8 +12,8 @@ case ":$PATH:" in
     *) export PATH="$here:$PATH" ;;
 esac
 
-export XDG_CURRENT_DESKTOP=Lindos
-export XDG_SESSION_DESKTOP=Lindos
+export XDG_CURRENT_DESKTOP=Oriel
+export XDG_SESSION_DESKTOP=Oriel
 export XDG_SESSION_TYPE=wayland
 
 # Toolkits: prefer native Wayland. Avalonia apps still default to X11 unless
@@ -22,14 +22,14 @@ export QT_QPA_PLATFORM="wayland;xcb"
 export GDK_BACKEND="wayland,x11"
 export SDL_VIDEODRIVER="wayland,x11"
 export MOZ_ENABLE_WAYLAND=1
-# Qt apps go through the portal for file dialogs (Laurel Files) and, from
+# Qt apps go through the portal for file dialogs (Oriel Files) and, from
 # Qt 6.5, the colour scheme; without the plugin Qt keeps its own theme.
 export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
 export _JAVA_AWT_WM_NONREPARENTING=1
 
 # The compositor's output goes to a log file (and the journal when started
 # by a display manager). The previous session's log is kept as .old.
-log_dir=${XDG_STATE_HOME:-$HOME/.local/state}/lindos
+log_dir=${XDG_STATE_HOME:-$HOME/.local/state}/oriel
 mkdir -p "$log_dir"
 log=$log_dir/session.log
 [ -f "$log" ] && mv -f "$log" "$log.old"
@@ -44,10 +44,10 @@ if [ -t 2 ]; then
     # Started by hand from a text console: the screen belongs to the
     # compositor while it runs, so say what went wrong once it exits.
     status=0
-    lindos-compositor "$@" >"$log" 2>&1 || status=$?
+    oriel-compositor "$@" >"$log" 2>&1 || status=$?
     if [ "$status" -ne 0 ]; then
         # Warnings, errors and the final error message, without backtraces.
-        echo "lindos-compositor exited with status $status. From $log:" >&2
+        echo "oriel-compositor exited with status $status. From $log:" >&2
         awk '/ (ERROR|WARN) /{print; next} /^Error:/{p=1} /^Stack backtrace:/{p=0} p' "$log" | tail -n 30 >&2
         echo "(the whole log is in $log)" >&2
     fi
@@ -55,7 +55,7 @@ if [ -t 2 ]; then
 fi
 
 if [ "$systemd_user" -eq 1 ] && command -v systemd-cat >/dev/null 2>&1; then
-    lindos-compositor "$@" 2>&1 | tee "$log" | systemd-cat --identifier=lindos-compositor
+    oriel-compositor "$@" 2>&1 | tee "$log" | systemd-cat --identifier=oriel-compositor
 else
-    exec lindos-compositor "$@" >"$log" 2>&1
+    exec oriel-compositor "$@" >"$log" 2>&1
 fi

@@ -1,6 +1,6 @@
 //! Window management policy.
 //!
-//! Lindos is a floating (stacking) window manager, like the desktops
+//! Oriel is a floating (stacking) window manager, like the desktops
 //! Avalonia applications are designed for:
 //!
 //! * toplevels are mapped when they commit their first buffer, centred on
@@ -46,7 +46,7 @@ use smithay::{
 };
 use tracing::{debug, warn};
 
-use crate::{state::Lindos, utils::center_in};
+use crate::{state::Oriel, utils::center_in};
 
 pub use grabs::ResizeState;
 
@@ -86,13 +86,13 @@ pub struct WindowState {
 const ABOVE_Z: u8 = 35;
 
 /// Whether `window`, or a window it is transient for, is always on top.
-fn effective_above(lindos: &Lindos, window: &Window) -> bool {
+fn effective_above(oriel: &Oriel, window: &Window) -> bool {
     let mut current = window.clone();
     for _ in 0..32 {
         if window_state(&current).above {
             return true;
         }
-        match parent_window(lindos, &current) {
+        match parent_window(oriel, &current) {
             Some(parent) => current = parent,
             None => break,
         }
@@ -102,9 +102,9 @@ fn effective_above(lindos: &Lindos, window: &Window) -> bool {
 
 /// Apply always-on-top as z-indices: such windows, and their dialogs, stay
 /// above every other window.
-pub fn sync_window_layers(lindos: &mut Lindos) {
+pub fn sync_window_layers(oriel: &mut Oriel) {
     use smithay::desktop::space::{RenderZindex, SpaceElement};
-    let windows: Vec<Window> = lindos.space.elements().cloned().collect();
+    let windows: Vec<Window> = oriel.space.elements().cloned().collect();
     let mut changed = false;
     for window in windows {
         let current = SpaceElement::z_index(&window);
@@ -112,26 +112,26 @@ pub fn sync_window_layers(lindos: &mut Lindos) {
         if current > RenderZindex::Top as u8 {
             continue;
         }
-        let wanted = if effective_above(lindos, &window) { ABOVE_Z } else { RenderZindex::Shell as u8 };
+        let wanted = if effective_above(oriel, &window) { ABOVE_Z } else { RenderZindex::Shell as u8 };
         if current != wanted {
             window.override_z_index(wanted);
             // The space orders by z-index when an element is (re)inserted.
-            lindos.space.raise_element(&window, false);
+            oriel.space.raise_element(&window, false);
             changed = true;
         }
     }
     if changed {
-        lindos.queue_redraw_all();
+        oriel.queue_redraw_all();
     }
 }
 
-pub fn set_above(lindos: &mut Lindos, window: &Window, above: bool) {
+pub fn set_above(oriel: &mut Oriel, window: &Window, above: bool) {
     window_state(window).above = above;
     if let Some(x11) = window.x11_surface() {
         let _ = x11.set_above(above);
     }
-    sync_window_layers(lindos);
-    raise_window(lindos, window);
+    sync_window_layers(oriel);
+    raise_window(oriel, window);
 }
 
 /// An app ID for a client that did not set one: the program name, or for
@@ -287,41 +287,41 @@ fn has_buffer(surface: &WlSurface) -> bool {
 }
 
 /// The window this window is transient for, if it is known and alive.
-pub fn parent_window(lindos: &Lindos, window: &Window) -> Option<Window> {
+pub fn parent_window(oriel: &Oriel, window: &Window) -> Option<Window> {
     match window.underlying_surface() {
         WindowSurface::Wayland(toplevel) => {
             let parent = toplevel.parent()?;
-            lindos.window_for_surface(&parent)
+            oriel.window_for_surface(&parent)
         }
         WindowSurface::X11(x11) => {
             let parent_id = x11.is_transient_for()?;
-            lindos
+            oriel
                 .space
                 .elements()
-                .chain(lindos.minimized_windows.iter())
-                .chain(lindos.hidden_windows.iter())
+                .chain(oriel.minimized_windows.iter())
+                .chain(oriel.hidden_windows.iter())
                 .find(|w| w.x11_surface().is_some_and(|x| x.window_id() == parent_id))
                 .cloned()
         }
     }
 }
 
-fn children_of(lindos: &Lindos, window: &Window) -> Vec<Window> {
-    lindos
+fn children_of(oriel: &Oriel, window: &Window) -> Vec<Window> {
+    oriel
         .space
         .elements()
-        .filter(|w| *w != window && parent_window(lindos, w).as_ref() == Some(window))
+        .filter(|w| *w != window && parent_window(oriel, w).as_ref() == Some(window))
         .cloned()
         .collect()
 }
 
 /// The deepest mapped modal dialog of `window`, if any.
-pub fn modal_child_of(lindos: &Lindos, window: &Window) -> Option<Window> {
+pub fn modal_child_of(oriel: &Oriel, window: &Window) -> Option<Window> {
     let mut current = window.clone();
     let mut found = None;
     // Bounded walk: a malicious client could build a parent cycle.
     for _ in 0..32 {
-        let Some(child) = children_of(lindos, &current).into_iter().find(|c| c.is_modal()) else {
+        let Some(child) = children_of(oriel, &current).into_iter().find(|c| c.is_modal()) else {
             break;
         };
         found = Some(child.clone());
@@ -332,24 +332,24 @@ pub fn modal_child_of(lindos: &Lindos, window: &Window) -> Option<Window> {
 
 /// Raise a window and, after it, all its transient children so that dialogs
 /// never end up behind their parent.
-pub fn raise_window(lindos: &mut Lindos, window: &Window) {
+pub fn raise_window(oriel: &mut Oriel, window: &Window) {
     let mut stack = vec![window.clone()];
     let mut visited = Vec::new();
     while let Some(window) = stack.pop() {
         if visited.contains(&window) || visited.len() > 64 {
             continue;
         }
-        lindos.space.raise_element(&window, false);
+        oriel.space.raise_element(&window, false);
         if let Some(x11) = window.x11_surface() {
-            lindos.xwayland.raise_window(x11);
+            oriel.xwayland.raise_window(x11);
         }
-        let mut children = children_of(lindos, &window);
+        let mut children = children_of(oriel, &window);
         // Keep the children's relative order: raise bottom-most first.
         children.reverse();
         stack.extend(children);
         visited.push(window);
     }
-    lindos.queue_redraw_all();
+    oriel.queue_redraw_all();
 }
 
 // -------------------------------------------------------------------------
@@ -357,34 +357,34 @@ pub fn raise_window(lindos: &mut Lindos, window: &Window) {
 // -------------------------------------------------------------------------
 
 /// A client created a new xdg_toplevel. It is mapped on its first buffer.
-pub fn new_toplevel(lindos: &mut Lindos, toplevel: ToplevelSurface) {
+pub fn new_toplevel(oriel: &mut Oriel, toplevel: ToplevelSurface) {
     let window = Window::new_wayland_window(toplevel);
     window_state(&window);
-    lindos.unmapped_windows.push(window);
+    oriel.unmapped_windows.push(window);
 }
 
 /// Handle a commit on the root surface of an xdg toplevel.
-pub fn toplevel_commit(lindos: &mut Lindos, surface: &WlSurface) {
+pub fn toplevel_commit(oriel: &mut Oriel, surface: &WlSurface) {
     if let Some(index) =
-        lindos.unmapped_windows.iter().position(|w| w.wl_surface().as_deref() == Some(surface))
+        oriel.unmapped_windows.iter().position(|w| w.wl_surface().as_deref() == Some(surface))
     {
-        let window = lindos.unmapped_windows[index].clone();
+        let window = oriel.unmapped_windows[index].clone();
         let Some(toplevel) = window.toplevel().cloned() else {
             return;
         };
         if !toplevel.is_initial_configure_sent() {
-            send_initial_configure(lindos, &window, &toplevel);
+            send_initial_configure(oriel, &window, &toplevel);
             return;
         }
         window.on_commit();
         if has_buffer(surface) {
-            lindos.unmapped_windows.remove(index);
-            map_new_window(lindos, window);
+            oriel.unmapped_windows.remove(index);
+            map_new_window(oriel, window);
         }
         return;
     }
 
-    let Some(window) = lindos.window_for_surface(surface) else {
+    let Some(window) = oriel.window_for_surface(surface) else {
         return;
     };
     window.on_commit();
@@ -392,31 +392,31 @@ pub fn toplevel_commit(lindos: &mut Lindos, surface: &WlSurface) {
     if !has_buffer(surface) {
         // A null buffer unmaps the toplevel; it may map again later.
         debug!(title = window.title(), "Toplevel unmapped by client");
-        lindos.space.unmap_elem(&window);
-        lindos.minimized_windows.retain(|w| w != &window);
-        lindos.hidden_windows.retain(|w| w != &window);
-        lindos.unmapped_windows.push(window.clone());
+        oriel.space.unmap_elem(&window);
+        oriel.minimized_windows.retain(|w| w != &window);
+        oriel.hidden_windows.retain(|w| w != &window);
+        oriel.unmapped_windows.push(window.clone());
         {
             let mut state = window_state(&window);
             state.minimized = false;
             state.pending_location = None;
         }
-        if lindos.focused_window.as_ref() == Some(&window) {
-            lindos.focused_window = None;
+        if oriel.focused_window.as_ref() == Some(&window) {
+            oriel.focused_window = None;
         }
-        lindos.queue_redraw_all();
+        oriel.queue_redraw_all();
         return;
     }
 
-    apply_pending_location(lindos, &window);
-    grabs::handle_resize_commit(lindos, &window);
+    apply_pending_location(oriel, &window);
+    grabs::handle_resize_commit(oriel, &window);
 }
 
-fn send_initial_configure(lindos: &mut Lindos, window: &Window, toplevel: &ToplevelSurface) {
-    let output = parent_window(lindos, window)
-        .and_then(|p| lindos.space.outputs_for_element(&p).into_iter().next())
-        .or_else(|| lindos.active_output());
-    let area = output.as_ref().map(|o| lindos.usable_area(o));
+fn send_initial_configure(oriel: &mut Oriel, window: &Window, toplevel: &ToplevelSurface) {
+    let output = parent_window(oriel, window)
+        .and_then(|p| oriel.space.outputs_for_element(&p).into_iter().next())
+        .or_else(|| oriel.active_output());
+    let area = output.as_ref().map(|o| oriel.usable_area(o));
     // The activated state is deliberately *not* part of the initial
     // configure, although xdg-shell allows it: Avalonia 12.1 applies the
     // initial configure before its window core subscribes to activation
@@ -445,7 +445,7 @@ fn send_initial_configure(lindos: &mut Lindos, window: &Window, toplevel: &Tople
     toplevel.send_configure();
 }
 
-fn map_new_window(lindos: &mut Lindos, window: Window) {
+fn map_new_window(oriel: &mut Oriel, window: Window) {
     let wants_maximized = window
         .toplevel()
         .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Maximized)));
@@ -453,38 +453,38 @@ fn map_new_window(lindos: &mut Lindos, window: Window) {
         .toplevel()
         .is_some_and(|t| t.with_pending_state(|s| s.states.contains(xdg_toplevel::State::Fullscreen)));
 
-    let location = initial_location(lindos, &window);
+    let location = initial_location(oriel, &window);
     debug!(title = window.title(), app_id = window.app_id(), ?location, "Mapping window");
-    workspaces::adopt(lindos, &window);
-    lindos.space.map_element(window.clone(), location, false);
-    lindos.animations.window_opened(&window);
+    workspaces::adopt(oriel, &window);
+    oriel.space.map_element(window.clone(), location, false);
+    oriel.animations.window_opened(&window);
 
     if wants_fullscreen {
         let output = window
             .toplevel()
             .and_then(|t| t.with_pending_state(|s| s.fullscreen_output.clone()))
             .and_then(|o| Output::from_resource(&o));
-        set_fullscreen(lindos, &window, true, output);
+        set_fullscreen(oriel, &window, true, output);
     } else if wants_maximized {
         // Remember a sensible geometry to restore to.
-        let geo = lindos.space.element_geometry(&window).unwrap_or_default();
+        let geo = oriel.space.element_geometry(&window).unwrap_or_default();
         window_state(&window).restore_geometry = Some(geo);
-        set_maximized(lindos, &window, true);
+        set_maximized(oriel, &window, true);
     }
 
-    sync_window_layers(lindos);
-    lindos.focus_window(&window);
-    lindos.foreign_toplevel_refresh();
+    sync_window_layers(oriel);
+    oriel.focus_window(&window);
+    oriel.foreign_toplevel_refresh();
 }
 
 /// Map an X11 window that asked to be mapped.
-pub fn map_x11_window(lindos: &mut Lindos, window: Window) {
-    let location = initial_location(lindos, &window);
-    workspaces::adopt(lindos, &window);
-    lindos.space.map_element(window.clone(), location, false);
+pub fn map_x11_window(oriel: &mut Oriel, window: Window) {
+    let location = initial_location(oriel, &window);
+    workspaces::adopt(oriel, &window);
+    oriel.space.map_element(window.clone(), location, false);
     // Menus and tooltips (override-redirect) appear at once.
     if window.x11_surface().is_some_and(|x| !x.is_override_redirect()) {
-        lindos.animations.window_opened(&window);
+        oriel.animations.window_opened(&window);
     }
     if let Some(x11) = window.x11_surface() {
         let geo = Rectangle::new(location, window.geometry().size);
@@ -492,46 +492,46 @@ pub fn map_x11_window(lindos: &mut Lindos, window: Window) {
             warn!("Failed to configure X11 window: {err}");
         }
     }
-    sync_window_layers(lindos);
-    lindos.focus_window(&window);
-    lindos.foreign_toplevel_refresh();
+    sync_window_layers(oriel);
+    oriel.focus_window(&window);
+    oriel.foreign_toplevel_refresh();
 }
 
 /// Remove every trace of a destroyed or unmapped window.
-pub fn remove_window(lindos: &mut Lindos, window: &Window) {
-    lindos.space.unmap_elem(window);
-    lindos.minimized_windows.retain(|w| w != window);
-    lindos.unmapped_windows.retain(|w| w != window);
-    lindos.hidden_windows.retain(|w| w != window);
-    if lindos.focused_window.as_ref() == Some(window) {
-        lindos.focused_window = None;
+pub fn remove_window(oriel: &mut Oriel, window: &Window) {
+    oriel.space.unmap_elem(window);
+    oriel.minimized_windows.retain(|w| w != window);
+    oriel.unmapped_windows.retain(|w| w != window);
+    oriel.hidden_windows.retain(|w| w != window);
+    if oriel.focused_window.as_ref() == Some(window) {
+        oriel.focused_window = None;
         // Give focus back to the parent of a closed dialog.
-        if let Some(parent) = parent_window(lindos, window)
-            && lindos.space.elements().any(|w| *w == parent)
+        if let Some(parent) = parent_window(oriel, window)
+            && oriel.space.elements().any(|w| *w == parent)
         {
-            lindos.focused_window = Some(parent);
+            oriel.focused_window = Some(parent);
         }
     }
-    lindos.queue_redraw_all();
-    lindos.foreign_toplevel_refresh();
+    oriel.queue_redraw_all();
+    oriel.foreign_toplevel_refresh();
 }
 
 /// Where to place a newly mapped window (its content; the title bar of a
 /// decorated window goes above).
-fn initial_location(lindos: &Lindos, window: &Window) -> Point<i32, Logical> {
-    let inset = decoration_inset_for_placement(lindos, window);
-    let frame_loc = initial_frame_location(lindos, window, inset);
+fn initial_location(oriel: &Oriel, window: &Window) -> Point<i32, Logical> {
+    let inset = decoration_inset_for_placement(oriel, window);
+    let frame_loc = initial_frame_location(oriel, window, inset);
     frame_loc + Point::from((0, inset))
 }
 
 /// Title bar height a window will have once mapped. Wayland windows may not
 /// have acked server-side decorations yet when they are placed.
-fn decoration_inset_for_placement(lindos: &Lindos, window: &Window) -> i32 {
+fn decoration_inset_for_placement(oriel: &Oriel, window: &Window) -> i32 {
     let server_side = match window.toplevel() {
         Some(toplevel) => {
             toplevel.with_pending_state(|s| s.decoration_mode == Some(DecorationMode::ServerSide))
         }
-        None => decorations::is_server_side(lindos, window),
+        None => decorations::is_server_side(oriel, window),
     };
     if server_side && window_state(window).fullscreen_output.is_none() {
         decorations::TITLEBAR_HEIGHT
@@ -540,33 +540,33 @@ fn decoration_inset_for_placement(lindos: &Lindos, window: &Window) -> i32 {
     }
 }
 
-fn initial_frame_location(lindos: &Lindos, window: &Window, inset: i32) -> Point<i32, Logical> {
+fn initial_frame_location(oriel: &Oriel, window: &Window, inset: i32) -> Point<i32, Logical> {
     let size = window.geometry().size + Size::from((0, inset));
 
-    if let Some(parent) = parent_window(lindos, window)
-        && let Some(parent_geo) = decorations::frame_geometry(lindos, &parent)
+    if let Some(parent) = parent_window(oriel, window)
+        && let Some(parent_geo) = decorations::frame_geometry(oriel, &parent)
     {
         let mut loc = center_in(parent_geo, size);
         // Keep the dialog on the parent's output.
-        if let Some(output) = lindos.space.outputs_for_element(&parent).first() {
-            loc = clamp_into(lindos.usable_area(output), Rectangle::new(loc, size));
+        if let Some(output) = oriel.space.outputs_for_element(&parent).first() {
+            loc = clamp_into(oriel.usable_area(output), Rectangle::new(loc, size));
         }
         return loc;
     }
 
-    let Some(output) = lindos.active_output() else {
+    let Some(output) = oriel.active_output() else {
         return Point::from((0, 0));
     };
-    let area = lindos.usable_area(&output);
+    let area = oriel.usable_area(&output);
     let mut loc = center_in(area, size);
     // Cascade so that windows opened in a row do not stack exactly.
     let step = 32;
     for _ in 0..20 {
-        let occupied = lindos
+        let occupied = oriel
             .space
             .elements()
             .filter(|w| *w != window)
-            .any(|w| decorations::frame_geometry(lindos, w).map(|g| g.loc) == Some(loc));
+            .any(|w| decorations::frame_geometry(oriel, w).map(|g| g.loc) == Some(loc));
         if !occupied {
             break;
         }
@@ -585,7 +585,7 @@ fn clamp_into(area: Rectangle<i32, Logical>, rect: Rectangle<i32, Logical>) -> P
     Point::from((rect.loc.x.clamp(area.loc.x, max_x), rect.loc.y.clamp(area.loc.y, max_y)))
 }
 
-fn apply_pending_location(lindos: &mut Lindos, window: &Window) {
+fn apply_pending_location(oriel: &mut Oriel, window: &Window) {
     let Some(toplevel) = window.toplevel() else {
         return;
     };
@@ -598,51 +598,51 @@ fn apply_pending_location(lindos: &mut Lindos, window: &Window) {
         return;
     }
     window_state(window).pending_location = None;
-    lindos.space.relocate_element(window, location);
-    lindos.queue_redraw_all();
+    oriel.space.relocate_element(window, location);
+    oriel.queue_redraw_all();
 }
 
 /// Ask the window to take `geometry`. Wayland windows move once the client
 /// commits the new size; X11 windows are configured synchronously.
-fn configure_geometry(lindos: &mut Lindos, window: &Window, geometry: Rectangle<i32, Logical>) {
+fn configure_geometry(oriel: &mut Oriel, window: &Window, geometry: Rectangle<i32, Logical>) {
     match window.underlying_surface() {
         WindowSurface::Wayland(toplevel) => {
             toplevel.with_pending_state(|state| state.size = Some(geometry.size));
             match toplevel.send_pending_configure() {
                 Some(serial) => window_state(window).pending_location = Some((serial, geometry.loc)),
-                None => lindos.space.relocate_element(window, geometry.loc),
+                None => oriel.space.relocate_element(window, geometry.loc),
             }
         }
         WindowSurface::X11(x11) => {
             if let Err(err) = x11.configure(geometry) {
                 warn!("Failed to configure X11 window: {err}");
             }
-            lindos.space.relocate_element(window, geometry.loc);
+            oriel.space.relocate_element(window, geometry.loc);
         }
     }
-    lindos.queue_redraw_all();
+    oriel.queue_redraw_all();
 }
 
-fn output_for_window(lindos: &Lindos, window: &Window) -> Option<Output> {
-    lindos.space.outputs_for_element(window).into_iter().next().or_else(|| lindos.active_output())
+fn output_for_window(oriel: &Oriel, window: &Window) -> Option<Output> {
+    oriel.space.outputs_for_element(window).into_iter().next().or_else(|| oriel.active_output())
 }
 
 // -------------------------------------------------------------------------
 // State changes
 // -------------------------------------------------------------------------
 
-pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
+pub fn set_maximized(oriel: &mut Oriel, window: &Window, maximized: bool) {
     if window_state(window).fullscreen_output.is_some() {
         // Remember the request; it applies when leaving fullscreen.
         window_state(window).maximized = maximized;
         return;
     }
-    let Some(output) = output_for_window(lindos, window) else {
+    let Some(output) = output_for_window(oriel, window) else {
         return;
     };
 
     if maximized {
-        let current = lindos.space.element_geometry(window);
+        let current = oriel.space.element_geometry(window);
         {
             let mut state = window_state(window);
             // A snapped window already keeps its size from before.
@@ -660,7 +660,7 @@ pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
                 }
             });
         }
-        let area = maximized_content_area(lindos, window, &output);
+        let area = maximized_content_area(oriel, window, &output);
         match window.underlying_surface() {
             WindowSurface::Wayland(toplevel) => {
                 toplevel.with_pending_state(|state| {
@@ -671,7 +671,7 @@ pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
                 let _ = x11.set_maximized(true);
             }
         }
-        configure_geometry(lindos, window, area);
+        configure_geometry(oriel, window, area);
     } else {
         let restore = {
             let mut state = window_state(window);
@@ -689,7 +689,7 @@ pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
             }
         }
         match restore {
-            Some(geometry) => configure_geometry(lindos, window, geometry),
+            Some(geometry) => configure_geometry(oriel, window, geometry),
             None => {
                 if let Some(toplevel) = window.toplevel() {
                     toplevel.with_pending_state(|state| state.size = None);
@@ -698,28 +698,28 @@ pub fn set_maximized(lindos: &mut Lindos, window: &Window, maximized: bool) {
             }
         }
     }
-    lindos.foreign_toplevel_refresh();
+    oriel.foreign_toplevel_refresh();
 }
 
 /// The usable area of `output` minus the title bar, if the window has one.
-pub fn maximized_content_area(lindos: &Lindos, window: &Window, output: &Output) -> Rectangle<i32, Logical> {
-    let mut area = lindos.usable_area(output);
-    let inset = if decorations::is_server_side(lindos, window) { decorations::TITLEBAR_HEIGHT } else { 0 };
+pub fn maximized_content_area(oriel: &Oriel, window: &Window, output: &Output) -> Rectangle<i32, Logical> {
+    let mut area = oriel.usable_area(output);
+    let inset = if decorations::is_server_side(oriel, window) { decorations::TITLEBAR_HEIGHT } else { 0 };
     area.loc.y += inset;
     area.size.h = (area.size.h - inset).max(1);
     area
 }
 
-pub fn set_fullscreen(lindos: &mut Lindos, window: &Window, fullscreen: bool, output: Option<Output>) {
+pub fn set_fullscreen(oriel: &mut Oriel, window: &Window, fullscreen: bool, output: Option<Output>) {
     if fullscreen {
-        let Some(output) = output.or_else(|| output_for_window(lindos, window)) else {
+        let Some(output) = output.or_else(|| output_for_window(oriel, window)) else {
             return;
         };
-        let Some(output_geo) = lindos.space.output_geometry(&output) else {
+        let Some(output_geo) = oriel.space.output_geometry(&output) else {
             return;
         };
         {
-            let current = lindos.space.element_geometry(window);
+            let current = oriel.space.element_geometry(window);
             let mut state = window_state(window);
             if state.fullscreen_output.is_none() && !state.maximized {
                 state.restore_geometry = current.or(state.restore_geometry);
@@ -728,7 +728,7 @@ pub fn set_fullscreen(lindos: &mut Lindos, window: &Window, fullscreen: bool, ou
         }
         match window.underlying_surface() {
             WindowSurface::Wayland(toplevel) => {
-                let client = lindos.display_handle.get_client(toplevel.wl_surface().id()).ok();
+                let client = oriel.display_handle.get_client(toplevel.wl_surface().id()).ok();
                 let wl_output = client.and_then(|c| output.client_outputs(&c).next());
                 toplevel.with_pending_state(|state| {
                     state.states.set(xdg_toplevel::State::Fullscreen);
@@ -739,8 +739,8 @@ pub fn set_fullscreen(lindos: &mut Lindos, window: &Window, fullscreen: bool, ou
                 let _ = x11.set_fullscreen(true);
             }
         }
-        configure_geometry(lindos, window, output_geo);
-        raise_window(lindos, window);
+        configure_geometry(oriel, window, output_geo);
+        raise_window(oriel, window);
     } else {
         let (was_fullscreen, maximized) = {
             let mut state = window_state(window);
@@ -766,11 +766,11 @@ pub fn set_fullscreen(lindos: &mut Lindos, window: &Window, fullscreen: bool, ou
         }
         if maximized {
             window_state(window).maximized = false;
-            set_maximized(lindos, window, true);
+            set_maximized(oriel, window, true);
         } else {
             let restore = window_state(window).restore_geometry.take();
             match restore {
-                Some(geometry) => configure_geometry(lindos, window, geometry),
+                Some(geometry) => configure_geometry(oriel, window, geometry),
                 None => {
                     if let Some(toplevel) = window.toplevel() {
                         toplevel.with_pending_state(|state| state.size = None);
@@ -780,11 +780,11 @@ pub fn set_fullscreen(lindos: &mut Lindos, window: &Window, fullscreen: bool, ou
             }
         }
     }
-    lindos.foreign_toplevel_refresh();
+    oriel.foreign_toplevel_refresh();
 }
 
-pub fn minimize(lindos: &mut Lindos, window: &Window) {
-    let Some(location) = lindos.space.element_location(window) else {
+pub fn minimize(oriel: &mut Oriel, window: &Window) {
+    let Some(location) = oriel.space.element_location(window) else {
         return;
     };
     {
@@ -795,27 +795,27 @@ pub fn minimize(lindos: &mut Lindos, window: &Window) {
     if let Some(x11) = window.x11_surface() {
         let _ = x11.set_hidden(true);
     }
-    lindos.space.unmap_elem(window);
-    if !lindos.minimized_windows.contains(window) {
-        lindos.minimized_windows.push(window.clone());
+    oriel.space.unmap_elem(window);
+    if !oriel.minimized_windows.contains(window) {
+        oriel.minimized_windows.push(window.clone());
     }
-    if lindos.focused_window.as_ref() == Some(window) {
-        lindos.focused_window = None;
+    if oriel.focused_window.as_ref() == Some(window) {
+        oriel.focused_window = None;
     }
-    lindos.queue_redraw_all();
-    lindos.foreign_toplevel_refresh();
+    oriel.queue_redraw_all();
+    oriel.foreign_toplevel_refresh();
 }
 
 /// Bring a window to the front, restoring it if it was minimized.
-pub fn activate_window(lindos: &mut Lindos, window: &Window) {
+pub fn activate_window(oriel: &mut Oriel, window: &Window) {
     // A window on another desktop: go there, as Windows does.
-    if lindos.hidden_windows.contains(window)
-        && let Some(index) = workspaces::desktop_of(lindos, window)
+    if oriel.hidden_windows.contains(window)
+        && let Some(index) = workspaces::desktop_of(oriel, window)
     {
-        workspaces::switch_to(lindos, index);
+        workspaces::switch_to(oriel, index);
     }
-    if let Some(index) = lindos.minimized_windows.iter().position(|w| w == window) {
-        lindos.minimized_windows.remove(index);
+    if let Some(index) = oriel.minimized_windows.iter().position(|w| w == window) {
+        oriel.minimized_windows.remove(index);
         let location = {
             let mut state = window_state(window);
             state.minimized = false;
@@ -824,22 +824,22 @@ pub fn activate_window(lindos: &mut Lindos, window: &Window) {
         if let Some(x11) = window.x11_surface() {
             let _ = x11.set_hidden(false);
         }
-        let location = location.unwrap_or_else(|| initial_location(lindos, window));
-        lindos.space.map_element(window.clone(), location, false);
+        let location = location.unwrap_or_else(|| initial_location(oriel, window));
+        oriel.space.map_element(window.clone(), location, false);
     }
-    if lindos.space.elements().any(|w| w == window) {
-        lindos.focus_window(window);
+    if oriel.space.elements().any(|w| w == window) {
+        oriel.focus_window(window);
     }
 }
 
-pub fn toggle_maximized(lindos: &mut Lindos, window: &Window) {
+pub fn toggle_maximized(oriel: &mut Oriel, window: &Window) {
     let maximized = window_state(window).maximized;
-    set_maximized(lindos, window, !maximized);
+    set_maximized(oriel, window, !maximized);
 }
 
-pub fn toggle_fullscreen(lindos: &mut Lindos, window: &Window) {
+pub fn toggle_fullscreen(oriel: &mut Oriel, window: &Window) {
     let fullscreen = window_state(window).fullscreen_output.is_some();
-    set_fullscreen(lindos, window, !fullscreen, None);
+    set_fullscreen(oriel, window, !fullscreen, None);
 }
 
 pub fn is_fullscreen_on(window: &Window, output: &Output) -> bool {
@@ -852,13 +852,13 @@ pub fn is_fullscreen_on(window: &Window, output: &Output) -> bool {
 
 /// Send configures that accumulated during this loop iteration (activation
 /// changes, size changes). Runs last, after focus was updated.
-pub fn send_pending_configures(lindos: &Lindos) {
-    for window in lindos
+pub fn send_pending_configures(oriel: &Oriel) {
+    for window in oriel
         .space
         .elements()
-        .chain(lindos.minimized_windows.iter())
-        .chain(lindos.unmapped_windows.iter())
-        .chain(lindos.hidden_windows.iter())
+        .chain(oriel.minimized_windows.iter())
+        .chain(oriel.unmapped_windows.iter())
+        .chain(oriel.hidden_windows.iter())
     {
         if let Some(toplevel) = window.toplevel()
             && toplevel.is_initial_configure_sent()
@@ -869,20 +869,20 @@ pub fn send_pending_configures(lindos: &Lindos) {
 }
 
 /// Drop windows whose client went away.
-pub fn refresh_windows(lindos: &mut Lindos) {
-    lindos.minimized_windows.retain(IsAlive::alive);
-    lindos.unmapped_windows.retain(IsAlive::alive);
-    lindos.hidden_windows.retain(IsAlive::alive);
-    if lindos.focused_window.as_ref().is_some_and(|w| !w.alive()) {
-        lindos.focused_window = None;
+pub fn refresh_windows(oriel: &mut Oriel) {
+    oriel.minimized_windows.retain(IsAlive::alive);
+    oriel.unmapped_windows.retain(IsAlive::alive);
+    oriel.hidden_windows.retain(IsAlive::alive);
+    if oriel.focused_window.as_ref().is_some_and(|w| !w.alive()) {
+        oriel.focused_window = None;
     }
 }
 
 /// Keep windows reachable after the output layout changed.
-pub fn fixup_window_positions(lindos: &mut Lindos) {
-    let windows: Vec<Window> = lindos.space.elements().cloned().collect();
+pub fn fixup_window_positions(oriel: &mut Oriel) {
+    let windows: Vec<Window> = oriel.space.elements().cloned().collect();
     let output_areas: Vec<(Output, Rectangle<i32, Logical>)> =
-        lindos.space.outputs().map(|o| (o.clone(), lindos.usable_area(o))).collect();
+        oriel.space.outputs().map(|o| (o.clone(), oriel.usable_area(o))).collect();
 
     for window in windows {
         let (fullscreen, maximized) = {
@@ -891,39 +891,39 @@ pub fn fixup_window_positions(lindos: &mut Lindos) {
         };
         if let Some(weak) = fullscreen {
             match weak.upgrade() {
-                Some(output) if lindos.space.output_geometry(&output).is_some() => {
-                    let geo = lindos.space.output_geometry(&output).unwrap();
-                    if lindos.space.element_geometry(&window) != Some(geo) {
-                        configure_geometry(lindos, &window, geo);
+                Some(output) if oriel.space.output_geometry(&output).is_some() => {
+                    let geo = oriel.space.output_geometry(&output).unwrap();
+                    if oriel.space.element_geometry(&window) != Some(geo) {
+                        configure_geometry(oriel, &window, geo);
                     }
                 }
-                _ => set_fullscreen(lindos, &window, false, None),
+                _ => set_fullscreen(oriel, &window, false, None),
             }
             continue;
         }
         if maximized {
-            if let Some(output) = output_for_window(lindos, &window) {
-                let area = maximized_content_area(lindos, &window, &output);
-                if lindos.space.element_geometry(&window) != Some(area) {
-                    configure_geometry(lindos, &window, area);
+            if let Some(output) = output_for_window(oriel, &window) {
+                let area = maximized_content_area(oriel, &window, &output);
+                if oriel.space.element_geometry(&window) != Some(area) {
+                    configure_geometry(oriel, &window, area);
                 }
             }
             continue;
         }
         if snap::is_snapped(&window) {
-            snap::refit(lindos, &window);
+            snap::refit(oriel, &window);
             continue;
         }
-        let Some(geo) = decorations::frame_geometry(lindos, &window) else {
+        let Some(geo) = decorations::frame_geometry(oriel, &window) else {
             continue;
         };
         // A window is reachable if its title-bar area is on some output.
         let grab_area = Rectangle::new(geo.loc, Size::from((geo.size.w, geo.size.h.min(48))));
         let visible = output_areas.iter().any(|(_, area)| area.overlaps(grab_area));
         if !visible && let Some((_, area)) = output_areas.first() {
-            let inset = decorations::top_inset(lindos, &window);
+            let inset = decorations::top_inset(oriel, &window);
             let loc = center_in(*area, geo.size) + Point::from((0, inset));
-            lindos.space.relocate_element(&window, loc);
+            oriel.space.relocate_element(&window, loc);
             if let Some(x11) = window.x11_surface() {
                 let _ = x11.configure(Rectangle::new(loc, window.geometry().size));
             }
@@ -937,8 +937,8 @@ pub fn fixup_window_positions(lindos: &mut Lindos) {
 
 /// The topmost window on `output`, if it is fullscreen there. Such a window
 /// is drawn above top-layer surfaces (panels, docks).
-pub fn fullscreen_window_on(lindos: &Lindos, output: &Output) -> Option<Window> {
-    let top = lindos.space.elements_for_output(output).last()?;
+pub fn fullscreen_window_on(oriel: &Oriel, output: &Output) -> Option<Window> {
+    let top = oriel.space.elements_for_output(output).last()?;
     is_fullscreen_on(top, output).then(|| top.clone())
 }
 
@@ -953,8 +953,8 @@ mod tests {
             Some("Settings")
         );
         assert_eq!(
-            app_id_from_cmdline(b"/usr/lib/lindos/LindosSettings\0").as_deref(),
-            Some("LindosSettings")
+            app_id_from_cmdline(b"/usr/lib/oriel/DesktopSettings\0").as_deref(),
+            Some("DesktopSettings")
         );
         assert_eq!(app_id_from_cmdline(b"").as_deref(), None);
     }

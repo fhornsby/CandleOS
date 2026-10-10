@@ -30,7 +30,7 @@ pub struct SpawnEnv {
 /// choice first (xdg-terminal-exec reads `xdg-terminals.list`;
 /// x-terminal-emulator is Debian's alternative), then ones we know.
 pub const TERMINALS: &[&str] =
-    &["xdg-terminal-exec", "x-terminal-emulator", "laurel-terminal", "alacritty", "foot", "xterm"];
+    &["xdg-terminal-exec", "x-terminal-emulator", "oriel-terminal", "alacritty", "foot", "xterm"];
 
 /// The first of [`TERMINALS`] found on the children's `PATH`.
 pub fn find_terminal(env: &SpawnEnv) -> Option<&'static str> {
@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn terminal_lookup() {
-        let dir = std::env::temp_dir().join(format!("lindos-terminals-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("oriel-terminals-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let add = |name: &str, mode: u32| {
             let path = dir.join(name);

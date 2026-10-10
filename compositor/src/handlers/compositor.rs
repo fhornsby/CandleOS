@@ -35,13 +35,13 @@ impl BufferHandler for State {
 
 impl ShmHandler for State {
     fn shm_state(&self) -> &ShmState {
-        &self.lindos.shm_state
+        &self.oriel.shm_state
     }
 }
 
 impl CompositorHandler for State {
     fn compositor_state(&mut self) -> &mut CompositorState {
-        &mut self.lindos.compositor_state
+        &mut self.oriel.compositor_state
     }
 
     fn client_compositor_state<'a>(&self, client: &'a Client) -> &'a CompositorClientState {
@@ -64,7 +64,7 @@ impl CompositorHandler for State {
                         .is_some_and(|timer| timer.borrow().timestamp.is_some())
             });
             if waits_for_repaint {
-                state.lindos.queue_redraw_for_surface(surface);
+                state.oriel.queue_redraw_for_surface(surface);
             }
 
             let (dmabuf, acquire_point) = with_states(surface, |states| {
@@ -90,8 +90,8 @@ impl CompositorHandler for State {
                 && let Ok((blocker, source)) = acquire_point.generate_blocker()
             {
                 let client = client.clone();
-                let res = state.lindos.loop_handle.insert_source(source, move |_, _, state| {
-                    let dh = state.lindos.display_handle.clone();
+                let res = state.oriel.loop_handle.insert_source(source, move |_, _, state| {
+                    let dh = state.oriel.display_handle.clone();
                     state.client_compositor_state(&client).blocker_cleared(state, &dh);
                     Ok(())
                 });
@@ -102,8 +102,8 @@ impl CompositorHandler for State {
             }
 
             if let Ok((blocker, source)) = dmabuf.generate_blocker(Interest::READ) {
-                let res = state.lindos.loop_handle.insert_source(source, move |_, _, state| {
-                    let dh = state.lindos.display_handle.clone();
+                let res = state.oriel.loop_handle.insert_source(source, move |_, _, state| {
+                    let dh = state.oriel.display_handle.clone();
                     state.client_compositor_state(&client).blocker_cleared(state, &dh);
                     Ok(())
                 });
@@ -124,31 +124,31 @@ impl CompositorHandler for State {
             return;
         }
         let root = shell::root_surface(surface);
-        let lindos = &mut self.lindos;
+        let oriel = &mut self.oriel;
 
         if root == *surface && get_role(surface) == Some(XDG_TOPLEVEL_ROLE) {
-            shell::toplevel_commit(lindos, surface);
-        } else if let Some(window) = lindos.window_for_surface(&root) {
+            shell::toplevel_commit(oriel, surface);
+        } else if let Some(window) = oriel.window_for_surface(&root) {
             // Subsurface of a window, or an Xwayland window surface.
             window.on_commit();
             if window.is_x11() {
-                shell::grabs::handle_resize_commit(lindos, &window);
+                shell::grabs::handle_resize_commit(oriel, &window);
             }
         }
 
         // Popups: send the initial configure on their first commit.
-        lindos.popups.commit(surface);
-        if let Some(PopupKind::Xdg(popup)) = lindos.popups.find_popup(surface)
+        oriel.popups.commit(surface);
+        if let Some(PopupKind::Xdg(popup)) = oriel.popups.find_popup(surface)
             && !popup.is_initial_configure_sent()
         {
             // The initial configure is always allowed and cannot fail.
             let _ = popup.send_configure();
         }
 
-        super::layer_shell::layer_commit(lindos, &root);
+        super::layer_shell::layer_commit(oriel, &root);
 
         // Cursor surfaces: apply buffer offsets to the hotspot.
-        if matches!(lindos.cursor.status(), CursorImageStatus::Surface(s) if *s == *surface) {
+        if matches!(oriel.cursor.status(), CursorImageStatus::Surface(s) if *s == *surface) {
             with_states(surface, |states| {
                 let delta = states.cached_state.get::<SurfaceAttributes>().current().buffer_delta.take();
                 if let (Some(delta), Some(attrs)) = (delta, states.data_map.get::<CursorImageSurfaceData>()) {
@@ -158,7 +158,7 @@ impl CompositorHandler for State {
             });
         }
 
-        if let Some(icon) = lindos.dnd_icon.as_mut()
+        if let Some(icon) = oriel.dnd_icon.as_mut()
             && icon.surface == *surface
         {
             with_states(surface, |states| {
@@ -173,21 +173,21 @@ impl CompositorHandler for State {
             });
         }
 
-        lindos.queue_redraw_for_surface(surface);
+        oriel.queue_redraw_for_surface(surface);
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
         // A destroyed lock surface must stop being drawn immediately; the
         // session stays locked (black) until a new lock client takes over.
-        for state in self.lindos.output_state.values_mut() {
+        for state in self.oriel.output_state.values_mut() {
             if state.lock_surface.as_ref().is_some_and(|l| l.wl_surface() == surface) {
                 state.lock_surface = None;
             }
         }
-        let outputs: Vec<_> = self.lindos.space.outputs().cloned().collect();
+        let outputs: Vec<_> = self.oriel.space.outputs().cloned().collect();
         for output in outputs {
             if layer_map_for_output(&output).layers().any(|l| l.wl_surface() == surface) {
-                self.lindos.queue_redraw(&output);
+                self.oriel.queue_redraw(&output);
             }
         }
     }
@@ -195,7 +195,7 @@ impl CompositorHandler for State {
 
 impl DmabufHandler for State {
     fn dmabuf_state(&mut self) -> &mut DmabufState {
-        &mut self.lindos.dmabuf_state
+        &mut self.oriel.dmabuf_state
     }
 
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
@@ -209,6 +209,6 @@ impl DmabufHandler for State {
 
 impl DrmSyncobjHandler for State {
     fn drm_syncobj_state(&mut self) -> Option<&mut DrmSyncobjState> {
-        self.lindos.syncobj_state.as_mut()
+        self.oriel.syncobj_state.as_mut()
     }
 }

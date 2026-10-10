@@ -1,6 +1,6 @@
 [package]
-name = "lindos-protocol-check"
-description = "Checks that a Wayland compositor provides what Lindos clients (Avalonia apps, the iced shell) need"
+name = "oriel-protocol-check"
+description = "Checks that a Wayland compositor provides what Oriel clients (Avalonia apps, the iced shell) need"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

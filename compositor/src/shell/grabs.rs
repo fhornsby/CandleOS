@@ -22,7 +22,7 @@ use smithay::{
 use super::{WindowExt, window_state};
 use crate::{
     shell::focus::PointerFocusTarget,
-    state::{Lindos, State},
+    state::{Oriel, State},
 };
 
 bitflags::bitflags! {
@@ -84,7 +84,7 @@ pub enum ResizeState {
 }
 
 /// Re-anchor a window being resized from the top/left edge after a commit.
-pub fn handle_resize_commit(lindos: &mut Lindos, window: &Window) {
+pub fn handle_resize_commit(oriel: &mut Oriel, window: &Window) {
     let state = window_state(window).resize;
     let data = match state {
         ResizeState::Resizing(data) | ResizeState::WaitingForFinalAck(data, _) => data,
@@ -97,7 +97,7 @@ pub fn handle_resize_commit(lindos: &mut Lindos, window: &Window) {
     if !data.edges.intersects(ResizeEdge::TOP_LEFT) {
         return;
     }
-    let Some(mut location) = lindos.space.element_location(window) else {
+    let Some(mut location) = oriel.space.element_location(window) else {
         return;
     };
     let size = window.geometry().size;
@@ -107,7 +107,7 @@ pub fn handle_resize_commit(lindos: &mut Lindos, window: &Window) {
     if data.edges.intersects(ResizeEdge::TOP) {
         location.y = data.initial_location.y + (data.initial_size.h - size.h);
     }
-    lindos.space.relocate_element(window, location);
+    oriel.space.relocate_element(window, location);
 }
 
 /// The client acked a configure; progress the resize state machine.
@@ -131,7 +131,7 @@ fn clamp_size(window: &Window, size: Size<i32, Logical>) -> Size<i32, Logical> {
 }
 
 fn resize_to(
-    lindos: &mut Lindos,
+    oriel: &mut Oriel,
     window: &Window,
     data: &ResizeData,
     delta: Point<f64, Logical>,
@@ -159,7 +159,7 @@ fn resize_to(
             toplevel.send_pending_configure();
         }
         WindowSurface::X11(x11) => {
-            let mut location = lindos.space.element_location(window).unwrap_or(data.initial_location);
+            let mut location = oriel.space.element_location(window).unwrap_or(data.initial_location);
             if data.edges.intersects(ResizeEdge::LEFT) {
                 location.x = data.initial_location.x + (data.initial_size.w - size.w);
             }
@@ -167,14 +167,14 @@ fn resize_to(
                 location.y = data.initial_location.y + (data.initial_size.h - size.h);
             }
             let _ = x11.configure(Rectangle::new(location, size));
-            lindos.space.relocate_element(window, location);
+            oriel.space.relocate_element(window, location);
         }
     }
     size
 }
 
 fn finish_resize(
-    lindos: &mut Lindos,
+    oriel: &mut Oriel,
     window: &Window,
     data: ResizeData,
     size: Size<i32, Logical>,
@@ -196,7 +196,7 @@ fn finish_resize(
             window_state(window).resize = ResizeState::NotResizing;
         }
     }
-    lindos.queue_redraw_all();
+    oriel.queue_redraw_all();
 }
 
 /// Start an interactive resize if `serial` matches an active implicit grab
@@ -208,8 +208,8 @@ pub fn start_resize(
     edges: ResizeEdge,
     serial: Serial,
 ) {
-    let lindos = &mut state.lindos;
-    let Some(geometry) = lindos.space.element_geometry(window) else {
+    let oriel = &mut state.oriel;
+    let Some(geometry) = oriel.space.element_geometry(window) else {
         return;
     };
     if window_state(window).fullscreen_output.is_some() {
@@ -253,7 +253,7 @@ pub fn start_move(state: &mut State, seat: &Seat<State>, window: &Window, serial
         && let Some(start_data) = touch.grab_start_data()
         && grab_focus_matches(&start_data.focus, window)
     {
-        let initial_location = prepare_move(&mut state.lindos, window, start_data.location);
+        let initial_location = prepare_move(&mut state.oriel, window, start_data.location);
         let grab = TouchMoveGrab { start_data, window: window.clone(), initial_location };
         touch.set_grab(state, grab, serial);
         return;
@@ -269,7 +269,7 @@ pub fn start_move(state: &mut State, seat: &Seat<State>, window: &Window, serial
     if !has_grab || !grab_focus_matches(&start_data.focus, window) {
         return;
     }
-    let initial_location = prepare_move(&mut state.lindos, window, start_data.location);
+    let initial_location = prepare_move(&mut state.oriel, window, start_data.location);
     let grab = PointerMoveGrab { start_data, window: window.clone(), initial_location, snap: None };
     pointer.set_grab(state, grab, serial, Focus::Clear);
 }
@@ -289,8 +289,8 @@ fn grab_focus_matches(focus: &Option<(PointerFocusTarget, Point<f64, Logical>)>,
 
 /// Dragging a maximized window un-maximizes it, keeping the grabbed point
 /// under the pointer at the same relative position.
-fn prepare_move(lindos: &mut Lindos, window: &Window, pointer: Point<f64, Logical>) -> Point<i32, Logical> {
-    let geometry = lindos.space.element_geometry(window).unwrap_or_default();
+fn prepare_move(oriel: &mut Oriel, window: &Window, pointer: Point<f64, Logical>) -> Point<i32, Logical> {
+    let geometry = oriel.space.element_geometry(window).unwrap_or_default();
     let (maximized, snapped, fullscreen, restore) = {
         let state = window_state(window);
         (state.maximized, state.snapped.is_some(), state.fullscreen_output.is_some(), state.restore_geometry)
@@ -308,14 +308,14 @@ fn prepare_move(lindos: &mut Lindos, window: &Window, pointer: Point<f64, Logica
         Point::from(((pointer.x - fraction * restore_size.w as f64).round() as i32, geometry.loc.y));
     window_state(window).restore_geometry = Some(Rectangle::new(new_loc, restore_size));
     if maximized {
-        super::set_maximized(lindos, window, false);
+        super::set_maximized(oriel, window, false);
     } else {
-        super::snap::set_snapped(lindos, window, None);
+        super::snap::set_snapped(oriel, window, None);
     }
     // The location is applied immediately for the grab; drop the pending
     // move from the unmaximize so it does not snap back later.
     window_state(window).pending_location = None;
-    lindos.space.relocate_element(window, new_loc);
+    oriel.space.relocate_element(window, new_loc);
     new_loc
 }
 
@@ -328,16 +328,16 @@ pub struct PointerMoveGrab {
 }
 
 impl PointerMoveGrab {
-    fn update_snap(&mut self, lindos: &mut Lindos, pointer: Point<f64, Logical>) {
-        let snap = super::snap::target_at(lindos, pointer);
+    fn update_snap(&mut self, oriel: &mut Oriel, pointer: Point<f64, Logical>) {
+        let snap = super::snap::target_at(oriel, pointer);
         if snap == self.snap {
             return;
         }
-        lindos.snap_preview = snap.as_ref().map(|(output, target)| {
-            super::snap::Preview::new(super::snap::preview_frame(lindos, output, *target))
+        oriel.snap_preview = snap.as_ref().map(|(output, target)| {
+            super::snap::Preview::new(super::snap::preview_frame(oriel, output, *target))
         });
         self.snap = snap;
-        lindos.queue_redraw_all();
+        oriel.queue_redraw_all();
     }
 }
 
@@ -356,19 +356,19 @@ impl PointerGrab<State> for PointerMoveGrab {
         }
         let delta = event.location - self.start_data.location;
         let mut location: Point<i32, Logical> = (self.initial_location.to_f64() + delta).to_i32_round();
-        let lindos = &mut data.lindos;
+        let oriel = &mut data.oriel;
         // Keep the title bar reachable: never above the top of the layout.
         if let Some(top) =
-            lindos.space.outputs().filter_map(|o| lindos.space.output_geometry(o)).map(|g| g.loc.y).min()
+            oriel.space.outputs().filter_map(|o| oriel.space.output_geometry(o)).map(|g| g.loc.y).min()
         {
-            location.y = location.y.max(top + super::decorations::top_inset(lindos, &self.window));
+            location.y = location.y.max(top + super::decorations::top_inset(oriel, &self.window));
         }
-        lindos.space.relocate_element(&self.window, location);
+        oriel.space.relocate_element(&self.window, location);
         if let Some(x11) = self.window.x11_surface() {
             let _ = x11.configure(Rectangle::new(location, self.window.geometry().size));
         }
-        lindos.queue_redraw_all();
-        self.update_snap(lindos, event.location);
+        oriel.queue_redraw_all();
+        self.update_snap(oriel, event.location);
     }
 
     fn relative_motion(
@@ -467,9 +467,9 @@ impl PointerGrab<State> for PointerMoveGrab {
 
     /// Released over a screen edge: snap there.
     fn unset(&mut self, data: &mut State) {
-        let lindos = &mut data.lindos;
-        if lindos.snap_preview.take().is_some() {
-            lindos.queue_redraw_all();
+        let oriel = &mut data.oriel;
+        if oriel.snap_preview.take().is_some() {
+            oriel.queue_redraw_all();
         }
         let Some((_, target)) = self.snap.take() else {
             return;
@@ -478,8 +478,8 @@ impl PointerGrab<State> for PointerMoveGrab {
             return;
         }
         match target {
-            super::snap::Target::Maximize => super::set_maximized(lindos, &self.window, true),
-            super::snap::Target::Zone(zone) => super::snap::set_snapped(lindos, &self.window, Some(zone)),
+            super::snap::Target::Maximize => super::set_maximized(oriel, &self.window, true),
+            super::snap::Target::Zone(zone) => super::snap::set_snapped(oriel, &self.window, Some(zone)),
         }
     }
 }
@@ -505,7 +505,7 @@ impl PointerGrab<State> for PointerResizeGrab {
             return;
         }
         let delta = event.location - self.start_data.location;
-        self.last_size = resize_to(&mut data.lindos, &self.window, &self.data, delta);
+        self.last_size = resize_to(&mut data.oriel, &self.window, &self.data, delta);
     }
 
     fn relative_motion(
@@ -522,7 +522,7 @@ impl PointerGrab<State> for PointerResizeGrab {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
             handle.unset_grab(self, data, event.serial, event.time, true);
-            finish_resize(&mut data.lindos, &self.window, self.data, self.last_size, event.serial);
+            finish_resize(&mut data.oriel, &self.window, self.data, self.last_size, event.serial);
         }
     }
 
@@ -651,11 +651,11 @@ impl TouchGrab<State> for TouchMoveGrab {
         }
         let delta = event.location - self.start_data.location;
         let location = (self.initial_location.to_f64() + delta).to_i32_round();
-        data.lindos.space.relocate_element(&self.window, location);
+        data.oriel.space.relocate_element(&self.window, location);
         if let Some(x11) = self.window.x11_surface() {
             let _ = x11.configure(Rectangle::new(location, self.window.geometry().size));
         }
-        data.lindos.queue_redraw_all();
+        data.oriel.queue_redraw_all();
     }
 
     fn frame(&mut self, _data: &mut State, _handle: &mut TouchInnerHandle<'_, State>) {}
@@ -717,7 +717,7 @@ impl TouchGrab<State> for TouchResizeGrab {
             return;
         }
         handle.unset_grab(self, data);
-        finish_resize(&mut data.lindos, &self.window, self.data, self.last_size, event.serial);
+        finish_resize(&mut data.oriel, &self.window, self.data, self.last_size, event.serial);
     }
 
     fn motion(
@@ -735,7 +735,7 @@ impl TouchGrab<State> for TouchResizeGrab {
             return;
         }
         let delta = event.location - self.start_data.location;
-        self.last_size = resize_to(&mut data.lindos, &self.window, &self.data, delta);
+        self.last_size = resize_to(&mut data.oriel, &self.window, &self.data, delta);
     }
 
     fn frame(&mut self, _data: &mut State, _handle: &mut TouchInnerHandle<'_, State>) {}
@@ -744,7 +744,7 @@ impl TouchGrab<State> for TouchResizeGrab {
         handle.cancel(data);
         handle.unset_grab(self, data);
         let serial = smithay::utils::SERIAL_COUNTER.next_serial();
-        finish_resize(&mut data.lindos, &self.window, self.data, self.last_size, serial);
+        finish_resize(&mut data.oriel, &self.window, self.data, self.last_size, serial);
     }
 
     fn shape(

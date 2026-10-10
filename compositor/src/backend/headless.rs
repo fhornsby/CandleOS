@@ -5,8 +5,8 @@
 //! import is limited to shared memory. Rendering uses OpenGL ES on an EGL
 //! device (a software rasterizer such as llvmpipe is fine), so effects like
 //! blur are exercised too; without EGL it falls back to Pixman. Set
-//! `LINDOS_HEADLESS_RENDERER=pixman` to force the fallback, and
-//! `LINDOS_HEADLESS_DUMP_DIR` to have the latest frame of every output written
+//! `ORIEL_HEADLESS_RENDERER=pixman` to force the fallback, and
+//! `ORIEL_HEADLESS_DUMP_DIR` to have the latest frame of every output written
 //! there as a PNG.
 
 use std::{collections::HashMap, path::PathBuf, time::Duration};
@@ -37,8 +37,8 @@ use tracing::{info, warn};
 use super::RenderResult;
 use crate::{
     Cli,
-    render::{CLEAR_COLOR, LindosRenderer, output_elements},
-    state::Lindos,
+    render::{CLEAR_COLOR, OrielRenderer, output_elements},
+    state::Oriel,
 };
 
 const REFRESH_MHZ: i32 = 60_000;
@@ -110,7 +110,7 @@ fn gles_renderer() -> anyhow::Result<GlesRenderer> {
 impl Headless {
     pub fn new(cli: &Cli) -> anyhow::Result<Self> {
         let size = parse_size(&cli.headless_size)?;
-        let forced = std::env::var("LINDOS_HEADLESS_RENDERER").unwrap_or_default();
+        let forced = std::env::var("ORIEL_HEADLESS_RENDERER").unwrap_or_default();
         let renderer = match forced.as_str() {
             "pixman" => HeadlessRenderer::Pixman(PixmanRenderer::new().context("creating Pixman renderer")?),
             "gles" => HeadlessRenderer::Gles(gles_renderer()?),
@@ -135,7 +135,7 @@ impl Headless {
                     // 96 DPI, so automatic scale guessing yields 1.0.
                     size: ((size.w as f64 * 25.4 / 96.0) as i32, (size.h as f64 * 25.4 / 96.0) as i32).into(),
                     subpixel: Subpixel::Unknown,
-                    make: "Lindos".into(),
+                    make: "Oriel".into(),
                     model: "Headless".into(),
                     serial_number: idx.to_string(),
                 },
@@ -153,22 +153,22 @@ impl Headless {
             outputs
                 .insert(name, HeadlessOutput { output, target: None, damage_tracker, rendered_once: false });
         }
-        let dump_dir = std::env::var_os("LINDOS_HEADLESS_DUMP_DIR").map(PathBuf::from);
+        let dump_dir = std::env::var_os("ORIEL_HEADLESS_DUMP_DIR").map(PathBuf::from);
         if let Some(dir) = &dump_dir {
             std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
         }
         Ok(Self { renderer, outputs, dump_dir })
     }
 
-    pub fn reconnect_output(&mut self, lindos: &mut Lindos, name: &str) {
+    pub fn reconnect_output(&mut self, oriel: &mut Oriel, name: &str) {
         let Some(target) = self.outputs.get_mut(name) else {
             return;
         };
         let output = target.output.clone();
-        if lindos.output_state.contains_key(&output) {
-            lindos.remove_output(&output);
+        if oriel.output_state.contains_key(&output) {
+            oriel.remove_output(&output);
         }
-        let config = lindos.config.output(name).cloned();
+        let config = oriel.config.output(name).cloned();
         if config.as_ref().is_some_and(|c| !c.enable) {
             return;
         }
@@ -186,17 +186,17 @@ impl Headless {
         let scale = config.as_ref().and_then(|c| c.scale).map(Scale::Fractional);
         output.change_current_state(mode, transform, scale, None);
         target.damage_tracker = OutputDamageTracker::from_output(&output);
-        lindos.add_output(output, Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
+        oriel.add_output(output, Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
     }
 
-    pub fn output_infos(&self, lindos: &Lindos) -> Vec<crate::displays::OutputInfo> {
+    pub fn output_infos(&self, oriel: &Oriel) -> Vec<crate::displays::OutputInfo> {
         use crate::displays::{ModeInfo, OutputInfo};
         self.outputs
             .values()
             .map(|target| {
                 let output = &target.output;
-                if lindos.output_state.contains_key(output) {
-                    return OutputInfo::from_output(output, lindos);
+                if oriel.output_state.contains_key(output) {
+                    return OutputInfo::from_output(output, oriel);
                 }
                 let props = output.physical_properties();
                 let preferred = output.preferred_mode();
@@ -223,27 +223,27 @@ impl Headless {
             .collect()
     }
 
-    pub fn init(&mut self, lindos: &mut Lindos) -> anyhow::Result<()> {
+    pub fn init(&mut self, oriel: &mut Oriel) -> anyhow::Result<()> {
         let formats: Vec<_> = match &self.renderer {
             HeadlessRenderer::Gles(r) => r.shm_formats().collect(),
             HeadlessRenderer::Pixman(r) => r.shm_formats().collect(),
         };
-        lindos.shm_state.update_formats(formats);
+        oriel.shm_state.update_formats(formats);
         let mut names: Vec<_> = self.outputs.keys().cloned().collect();
         names.sort();
         for name in names {
             let output = self.outputs[&name].output.clone();
-            if let Some(config) = lindos.config.output(&name) {
+            if let Some(config) = oriel.config.output(&name) {
                 let scale = config.scale.map(Scale::Fractional);
                 output.change_current_state(None, Some(config.transform.into()), scale, None);
             }
-            lindos.add_output(output, Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
+            oriel.add_output(output, Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
         }
         info!(outputs = self.outputs.len(), "Headless backend ready");
         Ok(())
     }
 
-    pub fn render(&mut self, lindos: &mut Lindos, output: &Output) -> RenderResult {
+    pub fn render(&mut self, oriel: &mut Oriel, output: &Output) -> RenderResult {
         let interval = Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64);
         let Some(target) = self.outputs.get_mut(&output.name()) else {
             return RenderResult::Skipped;
@@ -283,7 +283,7 @@ impl Headless {
                 buffer,
                 &mut target.damage_tracker,
                 &mut target.rendered_once,
-                lindos,
+                oriel,
                 output,
                 buffer_size,
                 dump_path.as_deref(),
@@ -293,7 +293,7 @@ impl Headless {
                 buffer,
                 &mut target.damage_tracker,
                 &mut target.rendered_once,
-                lindos,
+                oriel,
                 output,
                 buffer_size,
                 dump_path.as_deref(),
@@ -304,18 +304,18 @@ impl Headless {
             return RenderResult::NoDamage;
         };
 
-        let mut feedback = lindos.take_presentation_feedback(output, &states);
+        let mut feedback = oriel.take_presentation_feedback(output, &states);
         feedback.presented(
-            lindos.clock.now(),
+            oriel.clock.now(),
             Refresh::fixed(interval),
             0,
             wp_presentation_feedback::Kind::empty(),
         );
 
         let output = output.clone();
-        let _ = lindos.loop_handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
-            let now = state.lindos.clock.now().into();
-            state.lindos.on_vblank(&output, now);
+        let _ = oriel.loop_handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
+            let now = state.oriel.clock.now().into();
+            state.oriel.on_vblank(&output, now);
             TimeoutAction::Drop
         });
         RenderResult::Submitted
@@ -323,13 +323,13 @@ impl Headless {
 
     pub fn capture(
         &mut self,
-        lindos: &mut Lindos,
+        oriel: &mut Oriel,
         output: &Output,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         match &mut self.renderer {
-            HeadlessRenderer::Gles(r) => crate::screenshot::capture::<_, GlesTexture>(r, lindos, output),
+            HeadlessRenderer::Gles(r) => crate::screenshot::capture::<_, GlesTexture>(r, oriel, output),
             HeadlessRenderer::Pixman(r) => {
-                crate::screenshot::capture::<_, Image<'static, 'static>>(r, lindos, output)
+                crate::screenshot::capture::<_, Image<'static, 'static>>(r, oriel, output)
             }
         }
     }
@@ -350,16 +350,16 @@ fn render_to<R, T>(
     buffer: &mut T,
     damage_tracker: &mut OutputDamageTracker,
     rendered_once: &mut bool,
-    lindos: &mut Lindos,
+    oriel: &mut Oriel,
     output: &Output,
     buffer_size: Size<i32, Buffer>,
     dump_path: Option<&std::path::Path>,
 ) -> Option<smithay::backend::renderer::element::RenderElementStates>
 where
-    R: LindosRenderer + Bind<T> + ExportMem,
+    R: OrielRenderer + Bind<T> + ExportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let elements = output_elements(lindos, renderer, output, true);
+    let elements = output_elements(oriel, renderer, output, true);
     let mut framebuffer = match renderer.bind(buffer) {
         Ok(fb) => fb,
         Err(err) => {
@@ -379,7 +379,7 @@ where
     *rendered_once = true;
     let damaged = result.damage.is_some();
     let states = result.states;
-    lindos.update_primary_scanout_output(output, &states);
+    oriel.update_primary_scanout_output(output, &states);
     if !damaged {
         return None;
     }

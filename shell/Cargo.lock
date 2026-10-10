@@ -2228,32 +2228,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lindos-shell"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "chrono",
- "freedesktop-desktop-entry",
- "freedesktop-icons",
- "iced",
- "iced_layershell",
- "iced_runtime",
- "iced_sessionlock",
- "iced_wayland_subscriber",
- "image",
- "libc",
- "serde",
- "tokio",
- "toml",
- "tracing",
- "tracing-subscriber",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "zbus",
-]
-
-[[package]]
 name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3080,6 +3054,32 @@ checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "oriel-shell"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "freedesktop-desktop-entry",
+ "freedesktop-icons",
+ "iced",
+ "iced_layershell",
+ "iced_runtime",
+ "iced_sessionlock",
+ "iced_wayland_subscriber",
+ "image",
+ "libc",
+ "serde",
+ "tokio",
+ "toml",
+ "tracing",
+ "tracing-subscriber",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "zbus",
 ]
 
 [[package]]

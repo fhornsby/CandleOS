@@ -21,9 +21,9 @@ impl Screenshot {
         info!(app_id, "Screenshot");
         let reply = connection
             .call_method(
-                Some("org.lindos.Compositor"),
-                "/org/lindos/Compositor",
-                Some("org.lindos.Compositor1"),
+                Some("io.github.fhornsby.Oriel.Compositor"),
+                "/io/github/fhornsby/Oriel/Compositor",
+                Some("io.github.fhornsby.Oriel.Compositor1"),
                 "Screenshot",
                 &(),
             )

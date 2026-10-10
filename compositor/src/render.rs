@@ -46,12 +46,12 @@ use crate::{
     cursor::RenderCursor,
     protocols::blur::BlurRegion,
     shell::{self, WindowExt},
-    state::Lindos,
+    state::Oriel,
 };
 
 /// What the render code needs from a renderer beyond Smithay's traits:
 /// OpenGL ES access for effects. Pixman has none and draws no blur.
-pub trait LindosRenderer: Renderer + ImportAll + ImportMem + Sized {
+pub trait OrielRenderer: Renderer + ImportAll + ImportMem + Sized {
     /// Whether blur can be rendered right now.
     fn supports_blur(&self) -> bool;
     /// The OpenGL ES renderer that runs effect shaders.
@@ -71,7 +71,7 @@ pub trait LindosRenderer: Renderer + ImportAll + ImportMem + Sized {
     fn import_gles_texture(&mut self, texture: GlesTexture) -> Option<<Self as RendererSuper>::TextureId>;
 }
 
-/// Shared implementation of [`LindosRenderer::render_offscreen`].
+/// Shared implementation of [`OrielRenderer::render_offscreen`].
 pub fn render_offscreen_with<R, E>(
     renderer: &mut R,
     target: &mut GlesTexture,
@@ -92,7 +92,7 @@ where
     Ok(result.damage.is_some())
 }
 
-impl LindosRenderer for GlesRenderer {
+impl OrielRenderer for GlesRenderer {
     fn supports_blur(&self) -> bool {
         true
     }
@@ -117,7 +117,7 @@ impl LindosRenderer for GlesRenderer {
     }
 }
 
-impl LindosRenderer for PixmanRenderer {
+impl OrielRenderer for PixmanRenderer {
     fn supports_blur(&self) -> bool {
         false
     }
@@ -183,27 +183,27 @@ struct PendingBlur {
 /// example on a hardware cursor plane managed elsewhere, or in screen
 /// captures that exclude it).
 pub fn output_elements<R>(
-    lindos: &mut Lindos,
+    oriel: &mut Oriel,
     renderer: &mut R,
     output: &Output,
     include_cursor: bool,
 ) -> Vec<OutputRenderElement<R>>
 where
-    R: LindosRenderer,
+    R: OrielRenderer,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut elements = Vec::new();
-    let Some(output_geo) = lindos.space.output_geometry(output) else {
+    let Some(output_geo) = oriel.space.output_geometry(output) else {
         return elements;
     };
     let scale = Scale::from(output.current_scale().fractional_scale());
 
     if include_cursor {
-        elements.extend(cursor_elements(lindos, renderer, output));
+        elements.extend(cursor_elements(oriel, renderer, output));
     }
 
-    if lindos.lock_state.is_locked() {
-        let Some(state) = lindos.output_state.get_mut(output) else {
+    if oriel.lock_state.is_locked() {
+        let Some(state) = oriel.output_state.get_mut(output) else {
             return elements;
         };
         if let Some(lock) = &state.lock_surface {
@@ -235,13 +235,13 @@ where
 
     let mut blurs: Vec<PendingBlur> = Vec::new();
     // The window menu, above everything but the cursor, with blur behind.
-    let menu_geometry = lindos.window_menu.as_ref().map(|m| m.geometry());
+    let menu_geometry = oriel.window_menu.as_ref().map(|m| m.geometry());
     if let Some(menu_geometry) = menu_geometry
-        && let Some(element) = crate::shell::window_menu::element(lindos, renderer, output_geo.loc, scale)
+        && let Some(element) = crate::shell::window_menu::element(oriel, renderer, output_geo.loc, scale)
     {
         let start = elements.len();
         elements.push(OutputRenderElement::Memory(element));
-        if lindos.blur_enabled() {
+        if oriel.blur_enabled() {
             let area = Rectangle::new(menu_geometry.loc - output_geo.loc, menu_geometry.size)
                 .to_physical_precise_round(scale);
             let request = BlurRequest {
@@ -253,12 +253,12 @@ where
         }
     }
     // The Alt+Tab switcher, above the windows and panels, blurred behind.
-    let card_area = crate::shell::switcher::card_area(lindos, output);
-    if let Some((thumbnails, card)) = crate::shell::switcher::elements(lindos, renderer, output, scale) {
+    let card_area = crate::shell::switcher::card_area(oriel, output);
+    if let Some((thumbnails, card)) = crate::shell::switcher::elements(oriel, renderer, output, scale) {
         elements.extend(thumbnails.into_iter().map(OutputRenderElement::Thumbnail));
         let start = elements.len();
         elements.push(OutputRenderElement::Memory(card));
-        if lindos.blur_enabled()
+        if oriel.blur_enabled()
             && let Some(area) = card_area
         {
             let request = BlurRequest {
@@ -272,18 +272,18 @@ where
 
     // Where a dragged window would snap: under the dragged (topmost)
     // window, over the others.
-    let snap_preview = lindos
+    let snap_preview = oriel
         .snap_preview
         .as_ref()
         .is_some_and(|p| p.frame.overlaps(output_geo))
-        .then(|| crate::shell::snap::preview_element(lindos, renderer, output_geo.loc, scale))
+        .then(|| crate::shell::snap::preview_element(oriel, renderer, output_geo.loc, scale))
         .flatten();
-    lindos.animations.prune();
+    oriel.animations.prune();
     {
         let map = layer_map_for_output(output);
         // How each popup is drawn while it opens.
         let layer_looks: std::collections::HashMap<_, crate::animation::Look> =
-            map.layers().map(|l| (l.wl_surface().id(), lindos.animations.layer(l))).collect();
+            map.layers().map(|l| (l.wl_surface().id(), oriel.animations.layer(l))).collect();
         let layer_elements = |renderer: &mut R,
                               layer: Layer,
                               out: &mut Vec<OutputRenderElement<R>>,
@@ -306,7 +306,7 @@ where
                     .into_iter()
                     .map(OutputRenderElement::Surface),
                 );
-                if let Some(request) = layer_blur(lindos, surface, geo, scale) {
+                if let Some(request) = layer_blur(oriel, surface, geo, scale) {
                     blurs.push(PendingBlur { insert_at: out.len(), surface: start..out.len(), request });
                 }
             }
@@ -336,7 +336,7 @@ where
             let surface = start..out.len();
             // Front to back: window, title bar, blur, shadow.
             let decorations = shell::decorations::elements(
-                lindos,
+                oriel,
                 renderer,
                 window,
                 location - output_geo.loc,
@@ -349,7 +349,7 @@ where
                 out.extend(decorations.titlebar.into_iter().map(OutputRenderElement::Memory));
                 shadow = decorations.shadow;
             }
-            if let Some(request) = window_blur(lindos, window, render_loc, scale) {
+            if let Some(request) = window_blur(oriel, window, render_loc, scale) {
                 blurs.push(PendingBlur { insert_at: out.len(), surface, request });
             }
             out.extend(shadow.into_iter().map(OutputRenderElement::Memory));
@@ -359,16 +359,16 @@ where
                                window: &Window,
                                out: &mut Vec<OutputRenderElement<R>>,
                                blurs: &mut Vec<PendingBlur>| {
-            let Some(location) = lindos.space.element_location(window) else {
+            let Some(location) = oriel.space.element_location(window) else {
                 return;
             };
-            let look = lindos.animations.window(window, width);
+            let look = oriel.animations.window(window, width);
             window_elements_at(renderer, window, location, look, out, blurs);
         };
         // The desktop being left, sliding out under the new one.
         let outgoing_elements =
             |renderer: &mut R, out: &mut Vec<OutputRenderElement<R>>, blurs: &mut Vec<PendingBlur>| {
-                let (Some(look), Some(slide)) = (lindos.animations.outgoing(width), &lindos.animations.slide)
+                let (Some(look), Some(slide)) = (oriel.animations.outgoing(width), &oriel.animations.slide)
                 else {
                     return;
                 };
@@ -381,7 +381,7 @@ where
             };
 
         // Windows on this output, topmost first.
-        let windows: Vec<Window> = lindos.space.elements_for_output(output).rev().cloned().collect();
+        let windows: Vec<Window> = oriel.space.elements_for_output(output).rev().cloned().collect();
         let (above_layers, normal): (Vec<Window>, Vec<Window>) =
             windows.into_iter().partition(|w| SpaceElement::z_index(w) > RenderZindex::Top as u8);
 
@@ -390,7 +390,7 @@ where
             window_elements(renderer, window, &mut elements, &mut blurs);
         }
 
-        let fullscreen = shell::fullscreen_window_on(lindos, output);
+        let fullscreen = shell::fullscreen_window_on(oriel, output);
         let mut normal = normal.into_iter();
         if let Some(fullscreen) = &fullscreen {
             // The topmost window covers the whole output: draw it above the
@@ -417,20 +417,20 @@ where
         }
     }
 
-    apply_blurs(lindos, renderer, output, &mut elements, blurs);
+    apply_blurs(oriel, renderer, output, &mut elements, blurs);
     elements
 }
 
 /// Compute the pending blurs, bottom-most first so that blurs higher up see
 /// the ones below them, and insert them under their surfaces.
 fn apply_blurs<R>(
-    lindos: &mut Lindos,
+    oriel: &mut Oriel,
     renderer: &mut R,
     output: &Output,
     elements: &mut Vec<OutputRenderElement<R>>,
     mut blurs: Vec<PendingBlur>,
 ) where
-    R: LindosRenderer,
+    R: OrielRenderer,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let Some(mode) = output.current_mode() else {
@@ -438,8 +438,8 @@ fn apply_blurs<R>(
     };
     let output_size = output.current_transform().transform_size(mode.size);
     let scale = Scale::from(output.current_scale().fractional_scale());
-    let config = lindos.config.blur.clone();
-    let Some(state) = lindos.output_state.get_mut(output) else {
+    let config = oriel.config.blur.clone();
+    let Some(state) = oriel.output_state.get_mut(output) else {
         return;
     };
     state.blur.begin_frame();
@@ -474,7 +474,7 @@ fn surface_key(surface: &WlSurface) -> u64 {
 /// asked for through a protocol, else policy blur with the alpha threshold
 /// in `policy`, if set.
 fn surface_blur(
-    lindos: &Lindos,
+    oriel: &Oriel,
     surface: &WlSurface,
     region: Option<BlurRegion>,
     origin: Point<i32, Logical>,
@@ -482,7 +482,7 @@ fn surface_blur(
     scale: Scale<f64>,
     policy: Option<f32>,
 ) -> Option<BlurRequest> {
-    if !lindos.blur_enabled() {
+    if !oriel.blur_enabled() {
         return None;
     }
     let to_output = |r: Rectangle<i32, Logical>| -> Rectangle<i32, Physical> {
@@ -509,38 +509,38 @@ fn surface_blur(
 }
 
 fn layer_blur(
-    lindos: &Lindos,
+    oriel: &Oriel,
     layer: &LayerSurface,
     geo: Rectangle<i32, Logical>,
     scale: Scale<f64>,
 ) -> Option<BlurRequest> {
     let surface = layer.wl_surface();
-    let config = &lindos.config.blur;
+    let config = &oriel.config.blur;
     let policy = config
         .layer_namespaces
         .iter()
         .any(|n| n == layer.namespace())
         .then_some(config.layer_alpha_threshold);
     let bbox = Rectangle::from_size(geo.size);
-    surface_blur(lindos, surface, crate::protocols::blur::current(surface), geo.loc, bbox, scale, policy)
+    surface_blur(oriel, surface, crate::protocols::blur::current(surface), geo.loc, bbox, scale, policy)
 }
 
 fn window_blur(
-    lindos: &Lindos,
+    oriel: &Oriel,
     window: &Window,
     origin: Point<i32, Logical>,
     scale: Scale<f64>,
 ) -> Option<BlurRequest> {
     let surface = window.wl_surface()?;
     let app_id = window.app_id();
-    let config = &lindos.config.blur;
+    let config = &oriel.config.blur;
     let listed = !app_id.is_empty() && config.app_ids.iter().any(|a| a.eq_ignore_ascii_case(&app_id));
     // Or the app asked over D-Bus (RequestBlur).
-    let asked = !lindos.blur_pids.is_empty()
+    let asked = !oriel.blur_pids.is_empty()
         && surface
             .client()
-            .and_then(|c| c.get_credentials(&lindos.display_handle).ok())
-            .is_some_and(|c| u32::try_from(c.pid).is_ok_and(|pid| lindos.blur_pids.contains(&pid)));
+            .and_then(|c| c.get_credentials(&oriel.display_handle).ok())
+            .is_some_and(|c| u32::try_from(c.pid).is_ok_and(|pid| oriel.blur_pids.contains(&pid)));
     let policy = (listed || asked).then_some(config.window_alpha_threshold);
     let region = crate::protocols::blur::current(&surface).or_else(|| shell::x11_blur_region(window));
     // The surface itself, without popups or subsurfaces sticking out.
@@ -550,25 +550,25 @@ fn window_blur(
             .get::<smithay::backend::renderer::utils::RendererSurfaceStateUserData>()
             .and_then(|d| d.lock().unwrap().surface_size())
     })?;
-    surface_blur(lindos, &surface, region, origin, Rectangle::from_size(size), scale, policy)
+    surface_blur(oriel, &surface, region, origin, Rectangle::from_size(size), scale, policy)
 }
 
-fn cursor_elements<R>(lindos: &Lindos, renderer: &mut R, output: &Output) -> Vec<OutputRenderElement<R>>
+fn cursor_elements<R>(oriel: &Oriel, renderer: &mut R, output: &Output) -> Vec<OutputRenderElement<R>>
 where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mut elements = Vec::new();
-    let Some(output_geo) = lindos.space.output_geometry(output) else {
+    let Some(output_geo) = oriel.space.output_geometry(output) else {
         return elements;
     };
-    let pointer_pos = lindos.pointer.current_location();
+    let pointer_pos = oriel.pointer.current_location();
     let scale = Scale::from(output.current_scale().fractional_scale());
     let int_scale = output.current_scale().integer_scale();
     let local = pointer_pos - output_geo.loc.to_f64();
 
     // Drag icon follows the pointer even when the cursor itself is hidden.
-    if let Some(icon) = &lindos.dnd_icon {
+    if let Some(icon) = &oriel.dnd_icon {
         let loc = (local + icon.offset.to_f64()).to_physical(scale).to_i32_round();
         elements.extend(
             render_elements_from_surface_tree(renderer, &icon.surface, loc, scale, 1.0, Kind::Unspecified)
@@ -581,7 +581,7 @@ where
         return elements;
     }
 
-    match lindos.cursor.render_cursor(int_scale) {
+    match oriel.cursor.render_cursor(int_scale) {
         RenderCursor::Hidden => {}
         RenderCursor::Surface { surface, hotspot } => {
             let loc = (local - hotspot.to_f64()).to_physical(scale).to_i32_round();
@@ -594,13 +594,13 @@ where
             elements.splice(0..0, cursor);
         }
         RenderCursor::Named { icon, scale: cursor_scale, cursor } => {
-            let elapsed = lindos.start_time.elapsed();
+            let elapsed = oriel.start_time.elapsed();
             let (idx, image) = cursor.frame(elapsed);
             let hotspot = Point::<f64, Logical>::from((
                 image.xhot as f64 / cursor_scale as f64,
                 image.yhot as f64 / cursor_scale as f64,
             ));
-            let buffer = lindos.cursor.buffer(icon, cursor_scale, idx, image);
+            let buffer = oriel.cursor.buffer(icon, cursor_scale, idx, image);
             let loc = (local - hotspot).to_physical(scale);
             if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(
                 renderer,

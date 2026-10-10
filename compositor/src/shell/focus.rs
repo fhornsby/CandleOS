@@ -442,12 +442,12 @@ impl TabletToolTarget<State> for NoTarget {
 
 /// Drag-and-drop offer data for either a Wayland or an X11 drop target, so
 /// that DnD works in every direction between Wayland and Xwayland clients.
-pub enum LindosOfferData<S: Source> {
+pub enum OrielOfferData<S: Source> {
     Wayland(WlOfferData<S>),
     X11(XwmOfferData<S>),
 }
 
-impl<S: Source> OfferData for LindosOfferData<S> {
+impl<S: Source> OfferData for OrielOfferData<S> {
     fn disable(&self) {
         match self {
             Self::Wayland(data) => data.disable(),
@@ -472,7 +472,7 @@ impl<S: Source> OfferData for LindosOfferData<S> {
 
 impl DndFocus<State> for PointerFocusTarget {
     type OfferData<S>
-        = LindosOfferData<S>
+        = OrielOfferData<S>
     where
         S: Source;
 
@@ -484,12 +484,12 @@ impl DndFocus<State> for PointerFocusTarget {
         seat: &Seat<State>,
         location: Point<f64, Logical>,
         serial: &Serial,
-    ) -> Option<LindosOfferData<S>> {
+    ) -> Option<OrielOfferData<S>> {
         match self {
             Self::WlSurface(surface) => DndFocus::enter(surface, data, dh, source, seat, location, serial)
-                .map(LindosOfferData::Wayland),
+                .map(OrielOfferData::Wayland),
             Self::X11Surface(surface) => {
-                DndFocus::enter(surface, data, dh, source, seat, location, serial).map(LindosOfferData::X11)
+                DndFocus::enter(surface, data, dh, source, seat, location, serial).map(OrielOfferData::X11)
             }
             // Nothing can be dropped on a title bar.
             Self::Decoration(_) => None,
@@ -499,19 +499,19 @@ impl DndFocus<State> for PointerFocusTarget {
     fn motion<S: Source>(
         &self,
         data: &mut State,
-        offer: Option<&mut LindosOfferData<S>>,
+        offer: Option<&mut OrielOfferData<S>>,
         seat: &Seat<State>,
         location: Point<f64, Logical>,
         time: InputTime,
     ) {
         match (self, offer) {
-            (Self::WlSurface(surface), Some(LindosOfferData::Wayland(offer))) => {
+            (Self::WlSurface(surface), Some(OrielOfferData::Wayland(offer))) => {
                 DndFocus::motion(surface, data, Some(offer), seat, location, time)
             }
             (Self::WlSurface(surface), None) => {
                 DndFocus::<State>::motion::<S>(surface, data, None, seat, location, time)
             }
-            (Self::X11Surface(surface), Some(LindosOfferData::X11(offer))) => {
+            (Self::X11Surface(surface), Some(OrielOfferData::X11(offer))) => {
                 DndFocus::motion(surface, data, Some(offer), seat, location, time)
             }
             (Self::X11Surface(surface), None) => {
@@ -521,13 +521,13 @@ impl DndFocus<State> for PointerFocusTarget {
         }
     }
 
-    fn leave<S: Source>(&self, data: &mut State, offer: Option<&mut LindosOfferData<S>>, seat: &Seat<State>) {
+    fn leave<S: Source>(&self, data: &mut State, offer: Option<&mut OrielOfferData<S>>, seat: &Seat<State>) {
         match (self, offer) {
-            (Self::WlSurface(surface), Some(LindosOfferData::Wayland(offer))) => {
+            (Self::WlSurface(surface), Some(OrielOfferData::Wayland(offer))) => {
                 DndFocus::leave(surface, data, Some(offer), seat)
             }
             (Self::WlSurface(surface), None) => DndFocus::<State>::leave::<S>(surface, data, None, seat),
-            (Self::X11Surface(surface), Some(LindosOfferData::X11(offer))) => {
+            (Self::X11Surface(surface), Some(OrielOfferData::X11(offer))) => {
                 DndFocus::leave(surface, data, Some(offer), seat)
             }
             (Self::X11Surface(surface), None) => DndFocus::<State>::leave::<S>(surface, data, None, seat),
@@ -535,13 +535,13 @@ impl DndFocus<State> for PointerFocusTarget {
         }
     }
 
-    fn drop<S: Source>(&self, data: &mut State, offer: Option<&mut LindosOfferData<S>>, seat: &Seat<State>) {
+    fn drop<S: Source>(&self, data: &mut State, offer: Option<&mut OrielOfferData<S>>, seat: &Seat<State>) {
         match (self, offer) {
-            (Self::WlSurface(surface), Some(LindosOfferData::Wayland(offer))) => {
+            (Self::WlSurface(surface), Some(OrielOfferData::Wayland(offer))) => {
                 DndFocus::drop(surface, data, Some(offer), seat)
             }
             (Self::WlSurface(surface), None) => DndFocus::<State>::drop::<S>(surface, data, None, seat),
-            (Self::X11Surface(surface), Some(LindosOfferData::X11(offer))) => {
+            (Self::X11Surface(surface), Some(OrielOfferData::X11(offer))) => {
                 DndFocus::drop(surface, data, Some(offer), seat)
             }
             (Self::X11Surface(surface), None) => DndFocus::<State>::drop::<S>(surface, data, None, seat),

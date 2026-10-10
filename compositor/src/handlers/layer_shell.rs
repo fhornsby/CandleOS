@@ -1,5 +1,5 @@
 //! wlr-layer-shell: panels, docks, notifications, launchers and wallpapers
-//! of the Lindos shell (written with iced) are layer surfaces.
+//! of the Oriel shell (written with iced) are layer surfaces.
 
 use smithay::{
     desktop::{LayerSurface, PopupKind, WindowSurfaceType, layer_map_for_output},
@@ -18,11 +18,11 @@ use smithay::{
 };
 use tracing::{debug, warn};
 
-use crate::state::{Lindos, State};
+use crate::state::{Oriel, State};
 
 impl WlrLayerShellHandler for State {
     fn shell_state(&mut self) -> &mut WlrLayerShellState {
-        &mut self.lindos.layer_shell_state
+        &mut self.oriel.layer_shell_state
     }
 
     fn new_layer_surface(
@@ -32,8 +32,8 @@ impl WlrLayerShellHandler for State {
         layer: Layer,
         namespace: String,
     ) {
-        let lindos = &mut self.lindos;
-        let output = output.as_ref().and_then(Output::from_resource).or_else(|| lindos.active_output());
+        let oriel = &mut self.oriel;
+        let output = output.as_ref().and_then(Output::from_resource).or_else(|| oriel.active_output());
         let Some(output) = output else {
             // No outputs at all: the surface cannot be shown anywhere.
             surface.send_close();
@@ -49,38 +49,38 @@ impl WlrLayerShellHandler for State {
     fn new_popup(&mut self, _parent: WlrLayerSurface, popup: PopupSurface) {
         // The popup was tracked in XdgShellHandler::new_popup before its
         // parent was known; position it now relative to the layer surface.
-        super::xdg_shell::unconstrain_popup(&self.lindos, &popup);
-        if self.lindos.popups.find_popup(popup.wl_surface()).is_none()
-            && let Err(err) = self.lindos.popups.track_popup(PopupKind::from(popup))
+        super::xdg_shell::unconstrain_popup(&self.oriel, &popup);
+        if self.oriel.popups.find_popup(popup.wl_surface()).is_none()
+            && let Err(err) = self.oriel.popups.track_popup(PopupKind::from(popup))
         {
             warn!("Failed to track layer popup: {err}");
         }
     }
 
     fn layer_destroyed(&mut self, surface: WlrLayerSurface) {
-        let lindos = &mut self.lindos;
-        let found = lindos.space.outputs().find_map(|o| {
+        let oriel = &mut self.oriel;
+        let found = oriel.space.outputs().find_map(|o| {
             let map = layer_map_for_output(o);
             map.layers().find(|l| l.layer_surface() == &surface).cloned().map(|layer| (o.clone(), layer))
         });
         if let Some((output, layer)) = found {
             let zone_before = layer_map_for_output(&output).non_exclusive_zone();
             layer_map_for_output(&output).unmap_layer(&layer);
-            if lindos.layer_focus.as_ref() == Some(&layer) {
-                lindos.layer_focus = None;
+            if oriel.layer_focus.as_ref() == Some(&layer) {
+                oriel.layer_focus = None;
             }
             let zone_after = layer_map_for_output(&output).non_exclusive_zone();
             if zone_before != zone_after {
-                crate::shell::fixup_window_positions(lindos);
+                crate::shell::fixup_window_positions(oriel);
             }
-            lindos.queue_redraw(&output);
+            oriel.queue_redraw(&output);
         }
     }
 }
 
 /// Handle a commit on a (potential) layer surface root.
-pub fn layer_commit(lindos: &mut Lindos, surface: &WlSurface) {
-    let Some(output) = lindos
+pub fn layer_commit(oriel: &mut Oriel, surface: &WlSurface) {
+    let Some(output) = oriel
         .space
         .outputs()
         .find(|o| layer_map_for_output(o).layer_for_surface(surface, WindowSurfaceType::TOPLEVEL).is_some())
@@ -114,7 +114,7 @@ pub fn layer_commit(lindos: &mut Lindos, surface: &WlSurface) {
     if zone_before != zone_after {
         // A panel or dock appeared, disappeared or resized: refit
         // maximized windows and keep everything reachable.
-        crate::shell::fixup_window_positions(lindos);
+        crate::shell::fixup_window_positions(oriel);
     }
-    lindos.queue_redraw(&output);
+    oriel.queue_redraw(&output);
 }

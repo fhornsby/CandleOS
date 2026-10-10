@@ -1,4 +1,4 @@
-//! The parts of `~/.config/lindos/settings.toml` (desktop settings written by
+//! The parts of `~/.config/oriel/settings.toml` (desktop settings written by
 //! settings apps; see the shell's `desktop.rs`) that concern the compositor.
 //! The file is checked every second and changes apply straight away:
 //!
@@ -167,28 +167,28 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) {
 }
 
 fn apply(state: &mut State, settings: DesktopSettings) {
-    let lindos = &mut state.lindos;
-    if settings.translucency != lindos.translucency {
+    let oriel = &mut state.oriel;
+    if settings.translucency != oriel.translucency {
         info!(translucency = settings.translucency, "Desktop settings changed");
-        lindos.translucency = settings.translucency;
-        lindos.blur_watch.send_replace(lindos.blur_enabled());
-        lindos.queue_redraw_all();
+        oriel.translucency = settings.translucency;
+        oriel.blur_watch.send_replace(oriel.blur_enabled());
+        oriel.queue_redraw_all();
     }
 
-    if settings.night_shift != lindos.night_shift {
+    if settings.night_shift != oriel.night_shift {
         info!(night_shift = ?settings.night_shift, "Night Shift settings changed");
-        lindos.night_shift = settings.night_shift.clone();
+        oriel.night_shift = settings.night_shift.clone();
         crate::night_shift::update(state);
     }
-    let lindos = &mut state.lindos;
-    if settings.screen_off_after != lindos.screen_off_after {
+    let oriel = &mut state.oriel;
+    if settings.screen_off_after != oriel.screen_off_after {
         info!(after = ?settings.screen_off_after, "Screen off time changed");
-        lindos.screen_off_after = settings.screen_off_after;
+        oriel.screen_off_after = settings.screen_off_after;
     }
 
-    let input = settings.input(&lindos.input_from_file);
-    let old = std::mem::replace(&mut lindos.config.input, input.clone());
-    let keyboard = lindos.keyboard.clone();
+    let input = settings.input(&oriel.input_from_file);
+    let old = std::mem::replace(&mut oriel.config.input, input.clone());
+    let keyboard = oriel.keyboard.clone();
     let layout = |k: &crate::config::KeyboardConfig| {
         (k.rules.clone(), k.model.clone(), k.layout.clone(), k.variant.clone(), k.options.clone())
     };
@@ -203,7 +203,7 @@ fn apply(state: &mut State, settings: DesktopSettings) {
     {
         keyboard.change_repeat_info(input.keyboard.repeat_rate, input.keyboard.repeat_delay);
     }
-    let config = state.lindos.config.clone();
+    let config = state.oriel.config.clone();
     state.backend.configure_input_devices(&config);
 }
 

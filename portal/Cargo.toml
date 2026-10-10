@@ -1,6 +1,6 @@
 [package]
-name = "lindos-portal"
-description = "The Lindos xdg-desktop-portal backend: settings, file and app choosers, screenshots"
+name = "oriel-portal"
+description = "The Oriel xdg-desktop-portal backend: settings, file and app choosers, screenshots"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

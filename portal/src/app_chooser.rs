@@ -1,5 +1,5 @@
-//! "Open with…": the app chooser from Laurel Files
-//! (`laurel-files --choose-app …`), which prints the chosen app's id.
+//! "Open with…": the app chooser from Oriel Files
+//! (`oriel-files --choose-app …`), which prints the chosen app's id.
 
 use tracing::info;
 use zbus::{ObjectServer, interface, zvariant::ObjectPath};

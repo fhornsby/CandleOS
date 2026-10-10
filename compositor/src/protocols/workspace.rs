@@ -22,7 +22,7 @@ use wayland_protocols::ext::workspace::v1::server::{
     ext_workspace_manager_v1::{self, ExtWorkspaceManagerV1},
 };
 
-use crate::state::{Lindos, State};
+use crate::state::{Oriel, State};
 
 const VERSION: u32 = 1;
 
@@ -79,31 +79,31 @@ impl WorkspaceManagerState {
 }
 
 /// The client's `wl_output`s for every output in the layout.
-fn client_outputs(lindos: &Lindos, client: &Client) -> HashSet<Weak<WlOutput>> {
-    lindos.space.outputs().flat_map(|o| o.client_outputs(client)).map(|o| o.downgrade()).collect()
+fn client_outputs(oriel: &Oriel, client: &Client) -> HashSet<Weak<WlOutput>> {
+    oriel.space.outputs().flat_map(|o| o.client_outputs(client)).map(|o| o.downgrade()).collect()
 }
 
-fn state_bits(lindos: &Lindos, id: u32) -> u32 {
-    if lindos.workspaces.active_id() == id { ext_workspace_handle_v1::State::Active.bits() } else { 0 }
+fn state_bits(oriel: &Oriel, id: u32) -> u32 {
+    if oriel.workspaces.active_id() == id { ext_workspace_handle_v1::State::Active.bits() } else { 0 }
 }
 
 /// Tell every manager about changed desktops and outputs.
-pub fn refresh(lindos: &mut Lindos) {
-    let dh = lindos.display_handle.clone();
-    let mut instances = std::mem::take(&mut lindos.workspace_manager_state.instances);
+pub fn refresh(oriel: &mut Oriel) {
+    let dh = oriel.display_handle.clone();
+    let mut instances = std::mem::take(&mut oriel.workspace_manager_state.instances);
     for instance in &mut instances {
-        sync_instance(lindos, &dh, instance);
+        sync_instance(oriel, &dh, instance);
     }
-    lindos.workspace_manager_state.instances = instances;
+    oriel.workspace_manager_state.instances = instances;
 }
 
-fn sync_instance(lindos: &Lindos, dh: &DisplayHandle, instance: &mut Instance) {
+fn sync_instance(oriel: &Oriel, dh: &DisplayHandle, instance: &mut Instance) {
     let Some(client) = instance.manager.client() else {
         return;
     };
     let mut changed = false;
 
-    let outputs = client_outputs(lindos, &client);
+    let outputs = client_outputs(oriel, &client);
     for gone in instance.outputs.difference(&outputs) {
         if let Ok(output) = gone.upgrade() {
             instance.group.output_leave(&output);
@@ -118,7 +118,7 @@ fn sync_instance(lindos: &Lindos, dh: &DisplayHandle, instance: &mut Instance) {
     }
     instance.outputs = outputs;
 
-    let ids = lindos.workspaces.ids().to_vec();
+    let ids = oriel.workspaces.ids().to_vec();
     instance.workspaces.retain(|(id, handle, _, _)| {
         if ids.contains(id) {
             return true;
@@ -129,8 +129,8 @@ fn sync_instance(lindos: &Lindos, dh: &DisplayHandle, instance: &mut Instance) {
         false
     });
     for (index, id) in ids.iter().copied().enumerate() {
-        let name = lindos.workspaces.name(index);
-        let state = state_bits(lindos, id);
+        let name = oriel.workspaces.name(index);
+        let state = state_bits(oriel, id);
         match instance.workspaces.iter_mut().find(|(i, _, _, _)| *i == id) {
             Some((_, handle, sent_name, sent_state)) => {
                 if *sent_name != name {
@@ -194,11 +194,11 @@ impl GlobalDispatch2<ExtWorkspaceManagerV1, State> for ManagerGlobalData {
         group.capabilities(GroupCapabilities::CreateWorkspace);
         let mut instance =
             Instance { manager, group, outputs: HashSet::new(), workspaces: Vec::new(), pending: Vec::new() };
-        let lindos = &mut state.lindos;
-        sync_instance(lindos, dh, &mut instance);
+        let oriel = &mut state.oriel;
+        sync_instance(oriel, dh, &mut instance);
         // An empty update still ends with done.
         instance.manager.done();
-        lindos.workspace_manager_state.instances.push(instance);
+        oriel.workspace_manager_state.instances.push(instance);
     }
 
     fn can_view(&self, client: &Client) -> bool {
@@ -216,10 +216,10 @@ impl Dispatch2<ExtWorkspaceManagerV1, State> for ManagerData {
         _dh: &DisplayHandle,
         _data_init: &mut DataInit<'_, State>,
     ) {
-        let lindos = &mut state.lindos;
+        let oriel = &mut state.oriel;
         match request {
             ext_workspace_manager_v1::Request::Commit => {
-                let pending = lindos
+                let pending = oriel
                     .workspace_manager_state
                     .instances
                     .iter_mut()
@@ -230,21 +230,21 @@ impl Dispatch2<ExtWorkspaceManagerV1, State> for ManagerData {
                     debug!(?request, "Workspace request");
                     match request {
                         Pending::Activate(id) => {
-                            if let Some(index) = lindos.workspaces.index_of(id) {
-                                crate::shell::workspaces::switch_to(lindos, index);
+                            if let Some(index) = oriel.workspaces.index_of(id) {
+                                crate::shell::workspaces::switch_to(oriel, index);
                             }
                         }
                         Pending::Remove(id) => {
-                            if let Some(index) = lindos.workspaces.index_of(id) {
-                                crate::shell::workspaces::remove(lindos, index);
+                            if let Some(index) = oriel.workspaces.index_of(id) {
+                                crate::shell::workspaces::remove(oriel, index);
                             }
                         }
-                        Pending::Create => crate::shell::workspaces::add(lindos),
+                        Pending::Create => crate::shell::workspaces::add(oriel),
                     }
                 }
             }
             ext_workspace_manager_v1::Request::Stop => {
-                lindos.workspace_manager_state.instances.retain(|i| i.manager != *resource);
+                oriel.workspace_manager_state.instances.retain(|i| i.manager != *resource);
                 resource.finished();
             }
             _ => {}
@@ -252,13 +252,13 @@ impl Dispatch2<ExtWorkspaceManagerV1, State> for ManagerData {
     }
 
     fn destroyed(&self, state: &mut State, _client: ClientId, resource: &ExtWorkspaceManagerV1) {
-        state.lindos.workspace_manager_state.instances.retain(|i| i.manager != *resource);
+        state.oriel.workspace_manager_state.instances.retain(|i| i.manager != *resource);
     }
 }
 
 fn queue(state: &mut State, manager: &ExtWorkspaceManagerV1, request: Pending) {
     if let Some(instance) =
-        state.lindos.workspace_manager_state.instances.iter_mut().find(|i| i.manager == *manager)
+        state.oriel.workspace_manager_state.instances.iter_mut().find(|i| i.manager == *manager)
     {
         instance.pending.push(request);
     }

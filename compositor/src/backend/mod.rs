@@ -13,7 +13,7 @@ use smithay::{
 
 use crate::{
     BackendKind, Cli,
-    state::{Lindos, State},
+    state::{Oriel, State},
 };
 
 /// Outcome of rendering one output.
@@ -49,36 +49,36 @@ impl Backend {
     }
 
     /// Create outputs and backend-dependent globals (dmabuf, syncobj, ...).
-    pub fn init(&mut self, lindos: &mut Lindos) -> anyhow::Result<()> {
+    pub fn init(&mut self, oriel: &mut Oriel) -> anyhow::Result<()> {
         match self {
-            Self::Udev(b) => b.init(lindos),
-            Self::Winit(b) => b.init(lindos),
-            Self::Headless(b) => b.init(lindos),
+            Self::Udev(b) => b.init(oriel),
+            Self::Winit(b) => b.init(oriel),
+            Self::Headless(b) => b.init(oriel),
         }
     }
 
     /// Turn an output off and on again so its configuration (mode, on or
     /// off) applies anew.
-    pub fn reconnect_output(&mut self, lindos: &mut Lindos, name: &str) {
+    pub fn reconnect_output(&mut self, oriel: &mut Oriel, name: &str) {
         match self {
-            Self::Udev(b) => b.reconnect_output(lindos, name),
-            Self::Headless(b) => b.reconnect_output(lindos, name),
+            Self::Udev(b) => b.reconnect_output(oriel, name),
+            Self::Headless(b) => b.reconnect_output(oriel, name),
             Self::Winit(_) => {
-                let output = lindos.space.outputs().find(|o| o.name() == name).cloned();
+                let output = oriel.space.outputs().find(|o| o.name() == name).cloned();
                 if let Some(output) = output {
-                    lindos.reconfigure_output(&output);
+                    oriel.reconfigure_output(&output);
                 }
             }
         }
     }
 
     /// Every connected display, on or off, for the settings app.
-    pub fn output_infos(&self, lindos: &Lindos) -> Vec<crate::displays::OutputInfo> {
+    pub fn output_infos(&self, oriel: &Oriel) -> Vec<crate::displays::OutputInfo> {
         match self {
-            Self::Udev(b) => b.output_infos(lindos),
-            Self::Headless(b) => b.output_infos(lindos),
+            Self::Udev(b) => b.output_infos(oriel),
+            Self::Headless(b) => b.output_infos(oriel),
             Self::Winit(_) => {
-                lindos.space.outputs().map(|o| crate::displays::OutputInfo::from_output(o, lindos)).collect()
+                oriel.space.outputs().map(|o| crate::displays::OutputInfo::from_output(o, oriel)).collect()
             }
         }
     }
@@ -112,16 +112,16 @@ impl Backend {
         }
     }
 
-    pub fn render(&mut self, lindos: &mut Lindos, output: &Output) -> RenderResult {
+    pub fn render(&mut self, oriel: &mut Oriel, output: &Output) -> RenderResult {
         // Nothing to show while the screens are off; the first input
         // turns them on and redraws.
-        if lindos.screens_off {
+        if oriel.screens_off {
             return RenderResult::Skipped;
         }
         match self {
-            Self::Udev(b) => b.render(lindos, output),
-            Self::Winit(b) => b.render(lindos, output),
-            Self::Headless(b) => b.render(lindos, output),
+            Self::Udev(b) => b.render(oriel, output),
+            Self::Winit(b) => b.render(oriel, output),
+            Self::Headless(b) => b.render(oriel, output),
         }
     }
 
@@ -136,13 +136,13 @@ impl Backend {
     /// Read back what `output` shows, without the cursor.
     pub fn capture(
         &mut self,
-        lindos: &mut Lindos,
+        oriel: &mut Oriel,
         output: &Output,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         match self {
-            Self::Udev(b) => b.capture(lindos, output),
-            Self::Winit(b) => b.capture(lindos, output),
-            Self::Headless(b) => b.capture(lindos, output),
+            Self::Udev(b) => b.capture(oriel, output),
+            Self::Winit(b) => b.capture(oriel, output),
+            Self::Headless(b) => b.capture(oriel, output),
         }
     }
 

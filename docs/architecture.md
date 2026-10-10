@@ -1,6 +1,6 @@
 # Compositor architecture
 
-`lindos-compositor` is a single-threaded [calloop](https://github.com/Smithay/calloop)
+`oriel-compositor` is a single-threaded [calloop](https://github.com/Smithay/calloop)
 application built on Smithay. Everything that touches Wayland state runs on
 the main thread.
 
@@ -9,13 +9,13 @@ the main thread.
 ```
 compositor/src/
   main.rs            CLI, logging, event loop
-  state.rs           State = Backend + Lindos; globals, outputs, redraw
+  state.rs           State = Backend + Oriel; globals, outputs, redraw
                      state machine, focus policy, session lock state
   config.rs          compositor.toml
   appearance.rs      light or dark and reduced motion, from the settings portal
-  animation.rs       opening fades and desktop slides (LINDOS_ANIMATION_SLOWDOWN
+  animation.rs       opening fades and desktop slides (ORIEL_ANIMATION_SLOWDOWN
                      slows them down to look at)
-  dbus.rs            org.lindos.Compositor: screenshots for the portal
+  dbus.rs            io.github.fhornsby.Oriel.Compositor: screenshots for the portal
   handlers/          Smithay handler traits, one file per area
     compositor.rs      wl_compositor commits, dmabuf, explicit sync
     xdg_shell.rs       xdg-shell, decoration, dialog, activation, foreign
@@ -46,9 +46,9 @@ compositor/src/
 ```
 
 `State` is what Wayland requests are dispatched to. It is split into
-`backend` and `lindos` so that a backend can borrow the rest of the
+`backend` and `oriel` so that a backend can borrow the rest of the
 compositor mutably while rendering. Code that only needs compositor state
-takes `&mut Lindos`; code that must call into Smithay with the dispatch state
+takes `&mut Oriel`; code that must call into Smithay with the dispatch state
 (keyboard focus changes, releasing commit blockers) lives on `State`.
 
 ## Frame scheduling
@@ -199,7 +199,7 @@ can request it through `_NET_WM_STATE_ABOVE`.
 
 ## Shell
 
-`lindos-shell` (`shell/`, its own Cargo workspace because iced_layershell
+`oriel-shell` (`shell/`, its own Cargo workspace because iced_layershell
 needs a different winit pre-release than Smithay) is one iced daemon:
 
 * a taskbar layer surface per output (bottom, exclusive zone), created by
@@ -211,9 +211,9 @@ needs a different winit pre-release than Smithay) is one iced daemon:
   and drag reorders (pinned apps among themselves, the others among
   themselves), right click opens the app's menu (open, pin/unpin, close)
   and hovering shows its name. The name and the menu are small
-  `lindos-popup` layer surfaces placed from the bar's fixed layout (xdg
+  `oriel-popup` layer surfaces placed from the bar's fixed layout (xdg
   popups from iced_layershell always ask for a grab, wrong for a tooltip).
-  Pins are saved to `~/.config/lindos/taskbar.toml`; a right click in the
+  Pins are saved to `~/.config/oriel/taskbar.toml`; a right click in the
   start menu pins too. The status icons and the clock are one button that
   opens the quick settings;
 * running windows come from wlr-foreign-toplevel-management on a separate
@@ -224,7 +224,7 @@ needs a different winit pre-release than Smithay) is one iced daemon:
   the icon theme;
 * the wallpaper: a background-layer surface per output, opened as outputs
   appear;
-* desktop settings from settings apps live in `~/.config/lindos/settings.toml`
+* desktop settings from settings apps live in `~/.config/oriel/settings.toml`
   (`desktop.rs`), checked every second: a new `wallpaper` or
   `wallpaper-mode` is loaded at once, and `translucency = false` makes the
   panels solid. The compositor reads the same file
@@ -239,23 +239,23 @@ needs a different winit pre-release than Smithay) is one iced daemon:
   minutes (`ext-idle-notify-v1`, so idle inhibitors are honoured), lock on
   logind's `Lock` signal and before sleep (holding a delay inhibitor until
   logind reports `LockedHint`), suspend after idle minutes;
-* `lindos-shell lock` is the lock screen: a separate process on
+* `oriel-shell lock` is the lock screen: a separate process on
   `ext-session-lock-v1` (iced_sessionlock), checking the password with PAM
-  (service `lindos-lock`, else `login`) on a worker thread. A crash leaves
+  (service `oriel-lock`, else `login`) on a worker thread. A crash leaves
   the session locked;
-* `lindos-shell toggle-start-menu` talks to the running shell over
-  `$XDG_RUNTIME_DIR/lindos-shell-$WAYLAND_DISPLAY.sock`. The compositor binds
+* `oriel-shell toggle-start-menu` talks to the running shell over
+  `$XDG_RUNTIME_DIR/oriel-shell-$WAYLAND_DISPLAY.sock`. The compositor binds
   it to a tap of Super: Super pressed and released with nothing in between.
 
 ## Testing
 
 * `cargo test` — unit tests (config, cursor, scale heuristics).
-* `lindos-compositor --backend headless -- lindos-protocol-check` —
+* `oriel-compositor --backend headless -- oriel-protocol-check` —
   protocol conformance, modelled on Avalonia's Wayland backend and the shell.
 * `tests/avalonia-smoke` — a real Avalonia 12.1 app on the native Wayland
   backend.
-* `LINDOS_HEADLESS_DUMP_DIR=dir` makes the headless backend write the latest
+* `ORIEL_HEADLESS_DUMP_DIR=dir` makes the headless backend write the latest
   frame of each output as a PNG. The headless backend renders with OpenGL
   ES when an EGL device is available (llvmpipe is enough), so blur is
-  exercised too; `LINDOS_HEADLESS_RENDERER=pixman` forces the software
+  exercised too; `ORIEL_HEADLESS_RENDERER=pixman` forces the software
   fallback.

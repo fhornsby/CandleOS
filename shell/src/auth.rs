@@ -100,7 +100,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("lindos-auth".into()),
+                    namespace: Some("oriel-auth".into()),
                 },
                 id: surface,
             },

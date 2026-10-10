@@ -1,6 +1,6 @@
 //! Compositor configuration.
 //!
-//! The file lives at `$XDG_CONFIG_HOME/lindos/compositor.toml`. Every field is
+//! The file lives at `$XDG_CONFIG_HOME/oriel/compositor.toml`. Every field is
 //! optional; a missing file is equivalent to an empty one. Unknown keys are
 //! rejected so that typos are reported instead of silently ignored.
 
@@ -29,7 +29,7 @@ pub struct Config {
     /// Extra environment variables for every process the compositor spawns.
     pub environment: BTreeMap<String, String>,
     /// Commands started once the compositor is ready. Defaults to the
-    /// Lindos shell, which also sets the wallpaper.
+    /// Oriel shell, which also sets the wallpaper.
     pub spawn_at_startup: StartupCommands,
     pub keybindings: Keybindings,
     pub blur: BlurConfig,
@@ -52,7 +52,7 @@ pub struct BlurConfig {
     /// Dithering noise against banding (0..=0.1).
     pub noise: f32,
     /// Layer-shell namespaces that get blur wherever they are translucent,
-    /// without asking for it through a protocol (the Lindos shell).
+    /// without asking for it through a protocol (the Oriel shell).
     pub layer_namespaces: Vec<String>,
     /// Window app IDs (Wayland `app_id` or X11 class) treated the same way.
     /// Avalonia's Wayland backend has no blur API, so this is how Avalonia
@@ -77,11 +77,11 @@ impl Default for BlurConfig {
             brightness: 1.02,
             noise: 0.025,
             layer_namespaces: vec![
-                "lindos-shell".into(),
-                "lindos-start-menu".into(),
-                "lindos-notifications".into(),
+                "oriel-shell".into(),
+                "oriel-start-menu".into(),
+                "oriel-notifications".into(),
                 // Taskbar tooltips and menus.
-                "lindos-popup".into(),
+                "oriel-popup".into(),
             ],
             app_ids: Vec::new(),
             layer_alpha_threshold: 0.5,
@@ -435,7 +435,7 @@ pub struct StartupCommands(pub Vec<SpawnConfig>);
 
 impl Default for StartupCommands {
     fn default() -> Self {
-        Self(vec![SpawnConfig { command: vec!["lindos-shell".into()] }])
+        Self(vec![SpawnConfig { command: vec!["oriel-shell".into()] }])
     }
 }
 
@@ -566,7 +566,7 @@ impl Keybindings {
 impl Default for Keybindings {
     fn default() -> Self {
         let defaults: &[(&str, Action)] = &[
-            ("Super", Action::Spawn(vec!["lindos-shell".into(), "toggle-start-menu".into()])),
+            ("Super", Action::Spawn(vec!["oriel-shell".into(), "toggle-start-menu".into()])),
             ("Super+Shift+E", Action::Quit),
             ("Super+Q", Action::CloseWindow),
             ("Super+Up", Action::SnapUp),
@@ -581,7 +581,7 @@ impl Default for Keybindings {
             ("Ctrl+Super+F4", Action::WorkspaceClose),
             ("Ctrl+Super+Shift+Right", Action::MoveToWorkspaceNext),
             ("Ctrl+Super+Shift+Left", Action::MoveToWorkspacePrevious),
-            ("Super+L", Action::Spawn(vec!["lindos-shell".into(), "lock".into()])),
+            ("Super+L", Action::Spawn(vec!["oriel-shell".into(), "lock".into()])),
             ("Super+Return", Action::Terminal),
             ("Print", Action::Screenshot),
             ("Alt+Print", Action::ScreenshotWindow),
@@ -611,7 +611,7 @@ impl Default for Keybindings {
 
 /// A command for the shell's control socket.
 fn shell(command: &str) -> Action {
-    Action::Spawn(vec!["lindos-shell".into(), command.into()])
+    Action::Spawn(vec!["oriel-shell".into(), command.into()])
 }
 
 impl<'de> Deserialize<'de> for Keybindings {
@@ -642,7 +642,7 @@ impl Config {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-        Some(base.join("lindos").join("compositor.toml"))
+        Some(base.join("oriel").join("compositor.toml"))
     }
 
     pub fn load(path: Option<&Path>) -> anyhow::Result<Self> {
@@ -723,7 +723,7 @@ mod tests {
         assert!(config.xwayland.enable);
         assert_eq!(config.input.keyboard.repeat_rate, 25);
         assert!(!config.keybindings.0.is_empty());
-        assert_eq!(config.spawn_at_startup.0[0].command, ["lindos-shell"]);
+        assert_eq!(config.spawn_at_startup.0[0].command, ["oriel-shell"]);
     }
 
     #[test]
@@ -752,7 +752,7 @@ mod tests {
             position = { x = 0, y = 0 }
 
             [[spawn-at-startup]]
-            command = ["lindos-shell"]
+            command = ["oriel-shell"]
 
             [keybindings]
             "Super+Return" = { spawn = ["foot"] }

@@ -1,4 +1,4 @@
-//! `~/.config/lindos/shell.toml`. Every field is optional.
+//! `~/.config/oriel/shell.toml`. Every field is optional.
 
 use std::path::PathBuf;
 
@@ -14,7 +14,7 @@ pub struct Config {
     pub pinned: Option<Vec<String>>,
     /// 24-hour clock in the taskbar.
     pub clock_24h: bool,
-    /// Wallpaper image; defaults to the Lindos wallpaper.
+    /// Wallpaper image; defaults to the Oriel wallpaper.
     pub wallpaper: Option<PathBuf>,
     /// fill (crop to cover), fit (letterbox), stretch or center.
     pub wallpaper_mode: String,
@@ -52,8 +52,8 @@ impl Default for Config {
             icon_theme: None,
             terminal: default_terminal(),
             settings_command: vec![first_on_path(&[
-                "laurel-settings",
-                "lindos-settings",
+                "oriel-settings",
+                "oriel-settings",
                 "gnome-control-center",
                 "systemsettings",
             ])],
@@ -78,7 +78,7 @@ fn default_terminal() -> Vec<String> {
     let terminal = first_on_path(&[
         "xdg-terminal-exec",
         "x-terminal-emulator",
-        "laurel-terminal",
+        "oriel-terminal",
         "alacritty",
         "foot",
         "xterm",
@@ -102,7 +102,7 @@ impl Config {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-        Some(base.join("lindos").join("shell.toml"))
+        Some(base.join("oriel").join("shell.toml"))
     }
 
     pub fn load() -> Self {

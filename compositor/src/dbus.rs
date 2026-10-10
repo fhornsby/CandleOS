@@ -1,6 +1,6 @@
-//! The compositor's own D-Bus service, `org.lindos.Compositor`:
+//! The compositor's own D-Bus service, `io.github.fhornsby.Oriel.Compositor`:
 //!
-//! * `Screenshot`, for the Lindos portal: apps ask the portal for a
+//! * `Screenshot`, for the Oriel portal: apps ask the portal for a
 //!   screenshot (`org.freedesktop.portal.Screenshot`) and the portal asks
 //!   us. Only the portal may call it, so apps cannot capture the screen
 //!   behind its back.
@@ -21,10 +21,10 @@ use zbus::{Connection, fdo, message::Header, names::BusName, object_server::Sign
 
 use crate::state::State;
 
-const NAME: &str = "org.lindos.Compositor";
-const PATH: &str = "/org/lindos/Compositor";
+const NAME: &str = "io.github.fhornsby.Oriel.Compositor";
+const PATH: &str = "/io/github/fhornsby/Oriel/Compositor";
 /// The portal backend's bus name: the only caller allowed.
-const PORTAL: &str = "org.freedesktop.impl.portal.desktop.lindos";
+const PORTAL: &str = "org.freedesktop.impl.portal.desktop.oriel";
 
 enum Request {
     Screenshot(std::sync::mpsc::Sender<Result<PathBuf, String>>),
@@ -37,12 +37,12 @@ pub fn serve(loop_handle: &LoopHandle<'static, State>, blur: watch::Receiver<boo
     let inserted = loop_handle.insert_source(receiver, |event, _, state| match event {
         Event::Msg(Request::Screenshot(reply)) => crate::screenshot::take_for_portal(state, reply),
         Event::Msg(Request::Blur(pid)) => {
-            let lindos = &mut state.lindos;
+            let oriel = &mut state.oriel;
             // Forget processes that have gone, so a reused pid starts clean.
-            lindos.blur_pids.retain(|pid| std::path::Path::new(&format!("/proc/{pid}")).exists());
-            if lindos.blur_pids.insert(pid) {
+            oriel.blur_pids.retain(|pid| std::path::Path::new(&format!("/proc/{pid}")).exists());
+            if oriel.blur_pids.insert(pid) {
                 info!(pid, "Blurring behind a process's windows");
-                lindos.queue_redraw_all();
+                oriel.queue_redraw_all();
             }
         }
         Event::Closed => {}
@@ -76,7 +76,7 @@ pub fn serve(loop_handle: &LoopHandle<'static, State>, blur: watch::Receiver<boo
             Ok(())
         });
         if let Err(err) = served {
-            // Another Lindos (nested, for testing) has the name, or no bus.
+            // Another Oriel (nested, for testing) has the name, or no bus.
             debug!("Not serving {NAME}: {err}");
         }
     });
@@ -90,7 +90,7 @@ struct Service {
     blur: watch::Receiver<bool>,
 }
 
-#[zbus::interface(name = "org.lindos.Compositor1")]
+#[zbus::interface(name = "io.github.fhornsby.Oriel.Compositor1")]
 impl Service {
     /// Capture the screen under the pointer; returns the PNG's path.
     async fn screenshot(
@@ -106,7 +106,7 @@ impl Service {
             .ok()
             .map(|owner| owner.to_string());
         if caller.is_none() || caller != portal {
-            return Err(fdo::Error::AccessDenied("only the Lindos portal may take screenshots".into()));
+            return Err(fdo::Error::AccessDenied("only the Oriel portal may take screenshots".into()));
         }
         let (reply, result) = std::sync::mpsc::channel();
         self.sender

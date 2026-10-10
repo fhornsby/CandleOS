@@ -36,14 +36,14 @@ enum Change {
 pub fn watch(loop_handle: &LoopHandle<'static, State>, export: Vec<Vec<String>>, env: SpawnEnv) {
     let (sender, receiver) = channel::channel::<Change>();
     let inserted = loop_handle.insert_source(receiver, |event, _, state| match event {
-        Event::Msg(Change::Dark(dark)) if dark != state.lindos.dark => {
+        Event::Msg(Change::Dark(dark)) if dark != state.oriel.dark => {
             info!(dark, "Colour scheme changed");
-            state.lindos.dark = dark;
-            state.lindos.queue_redraw_all();
+            state.oriel.dark = dark;
+            state.oriel.queue_redraw_all();
         }
         Event::Msg(Change::ReducedMotion(reduced)) => {
             debug!(reduced, "Reduced motion");
-            state.lindos.animations.enabled = !reduced;
+            state.oriel.animations.enabled = !reduced;
         }
         _ => {}
     });

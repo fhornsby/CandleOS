@@ -3,7 +3,7 @@
 //! Layout follows Windows (bottom taskbar, start menu), the look follows
 //! macOS: translucent surfaces, light or dark with the desktop's colour
 //! scheme, hairline separators, generous corner radii, Inter type and the
-//! system blue accent. Colours match the Lindos
+//! system blue accent. Colours match the Oriel
 //! Avalonia theme so shell and apps feel like one product.
 
 use std::sync::atomic::{AtomicBool, Ordering};

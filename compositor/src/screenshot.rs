@@ -34,9 +34,9 @@ use tracing::{info, warn};
 
 use crate::{
     handlers::seat::SelectionData,
-    render::{CLEAR_COLOR, LindosRenderer, output_elements},
+    render::{CLEAR_COLOR, OrielRenderer, output_elements},
     shell::decorations,
-    state::{Lindos, State},
+    state::{Oriel, State},
 };
 
 pub const MIME: &str = "image/png";
@@ -63,16 +63,16 @@ impl Capture {
 
 /// Render `output` the way it is on screen, minus the cursor, and read it
 /// back.
-pub fn capture<R, T>(renderer: &mut R, lindos: &mut Lindos, output: &Output) -> anyhow::Result<Capture>
+pub fn capture<R, T>(renderer: &mut R, oriel: &mut Oriel, output: &Output) -> anyhow::Result<Capture>
 where
-    R: LindosRenderer + Offscreen<T> + Bind<T> + ExportMem,
+    R: OrielRenderer + Offscreen<T> + Bind<T> + ExportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let mode = output.current_mode().context("output has no mode")?;
     // Upright, whatever the panel's rotation.
     let size = output.current_transform().transform_size(mode.size);
     let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
-    let elements = output_elements(lindos, renderer, output, false);
+    let elements = output_elements(oriel, renderer, output, false);
     let mut buffer =
         renderer.create_buffer(Fourcc::Abgr8888, buffer_size).map_err(|e| anyhow!("allocating: {e}"))?;
     let mut framebuffer = renderer.bind(&mut buffer).map_err(|e| anyhow!("binding: {e}"))?;
@@ -100,16 +100,16 @@ pub fn clipboard_channel(loop_handle: &LoopHandle<'static, State>) -> anyhow::Re
     loop_handle
         .insert_source(rx, |event, _, state| {
             if let channel::Event::Msg(png) = event {
-                let lindos = &mut state.lindos;
+                let oriel = &mut state.oriel;
                 set_data_device_selection(
-                    &lindos.display_handle,
-                    &lindos.seat,
+                    &oriel.display_handle,
+                    &oriel.seat,
                     vec![MIME.to_owned()],
                     SelectionData::Png(png),
                 );
                 // Smithay does not report compositor selections; tell
                 // Xwayland ourselves so X11 apps can paste too.
-                lindos.xwayland.new_selection(
+                oriel.xwayland.new_selection(
                     smithay::wayland::selection::SelectionTarget::Clipboard,
                     Some(vec![MIME.to_owned()]),
                 );
@@ -140,12 +140,12 @@ pub fn send(png: Arc<Vec<u8>>, fd: OwnedFd) {
 /// Take a screenshot of the output under the pointer, or of the focused
 /// window when `window` is set.
 pub fn take(state: &mut State, window: bool) {
-    let lindos = &mut state.lindos;
+    let oriel = &mut state.oriel;
     let target = if window {
-        let Some(window) = lindos.focused_window.clone() else {
+        let Some(window) = oriel.focused_window.clone() else {
             return;
         };
-        let Some(output) = lindos.space.outputs_for_element(&window).into_iter().next() else {
+        let Some(output) = oriel.space.outputs_for_element(&window).into_iter().next() else {
             return;
         };
         Some((window, output))
@@ -155,24 +155,24 @@ pub fn take(state: &mut State, window: bool) {
     let output = match &target {
         Some((_, output)) => output.clone(),
         None => {
-            let pointer = lindos.pointer.current_location();
-            match lindos.space.output_under(pointer).next().or_else(|| lindos.space.outputs().next()) {
+            let pointer = oriel.pointer.current_location();
+            match oriel.space.output_under(pointer).next().or_else(|| oriel.space.outputs().next()) {
                 Some(output) => output.clone(),
                 None => return,
             }
         }
     };
-    let capture = match state.backend.capture(&mut state.lindos, &output) {
+    let capture = match state.backend.capture(&mut state.oriel, &output) {
         Ok(capture) => capture,
         Err(err) => {
             warn!("Screenshot failed: {err:#}");
             return;
         }
     };
-    let lindos = &mut state.lindos;
+    let oriel = &mut state.oriel;
     let capture = match &target {
         Some((window, _)) => {
-            let Some(rect) = window_rect(lindos, window, &output) else {
+            let Some(rect) = window_rect(oriel, window, &output) else {
                 return;
             };
             match capture.crop(rect) {
@@ -182,7 +182,7 @@ pub fn take(state: &mut State, window: bool) {
         }
         None => capture,
     };
-    let clipboard = lindos.screenshot_clipboard.clone();
+    let clipboard = oriel.screenshot_clipboard.clone();
     std::thread::spawn(move || {
         if let Err(err) = save(capture, clipboard) {
             warn!("Failed to save the screenshot: {err:#}");
@@ -191,9 +191,9 @@ pub fn take(state: &mut State, window: bool) {
 }
 
 /// The window with its title bar, in the output's physical pixels.
-fn window_rect(lindos: &Lindos, window: &Window, output: &Output) -> Option<Rectangle<i32, Physical>> {
-    let output_geo = lindos.space.output_geometry(output)?;
-    let mut frame = decorations::frame_geometry(lindos, window)?;
+fn window_rect(oriel: &Oriel, window: &Window, output: &Output) -> Option<Rectangle<i32, Physical>> {
+    let output_geo = oriel.space.output_geometry(output)?;
+    let mut frame = decorations::frame_geometry(oriel, window)?;
     frame.loc -= output_geo.loc;
     Some(frame.to_physical_precise_round(output.current_scale().fractional_scale()))
 }
@@ -210,15 +210,15 @@ fn save(capture: Capture, clipboard: Sender<Arc<Vec<u8>>>) -> anyhow::Result<()>
 /// portal: saved like the Print key's, but not copied or announced (the app
 /// shows it). The path goes to `reply`.
 pub fn take_for_portal(state: &mut State, reply: std::sync::mpsc::Sender<Result<PathBuf, String>>) {
-    let lindos = &mut state.lindos;
-    let pointer = lindos.pointer.current_location();
+    let oriel = &mut state.oriel;
+    let pointer = oriel.pointer.current_location();
     let Some(output) =
-        lindos.space.output_under(pointer).next().or_else(|| lindos.space.outputs().next()).cloned()
+        oriel.space.output_under(pointer).next().or_else(|| oriel.space.outputs().next()).cloned()
     else {
         let _ = reply.send(Err("no screen".into()));
         return;
     };
-    let capture = match state.backend.capture(&mut state.lindos, &output) {
+    let capture = match state.backend.capture(&mut state.oriel, &output) {
         Ok(capture) => capture,
         Err(err) => {
             let _ = reply.send(Err(format!("{err:#}")));

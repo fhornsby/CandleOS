@@ -1,6 +1,6 @@
 //! Light and dark mode: GNOME's `color-scheme` desktop setting, which the
 //! settings portal passes on to apps (Avalonia, GTK, Qt), read and written
-//! with the `gsettings` tool like Laurel Settings does.
+//! with the `gsettings` tool like Oriel Settings does.
 
 use iced::{
     Subscription,

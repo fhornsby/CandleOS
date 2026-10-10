@@ -45,7 +45,7 @@ pub fn backdrop_surface() -> iced_layershell::reexport::NewLayerShellSettings {
         keyboard_interactivity: KeyboardInteractivity::None,
         output_option: OutputOption::LastOutput,
         events_transparent: false,
-        namespace: Some("lindos-start-menu-backdrop".into()),
+        namespace: Some("oriel-start-menu-backdrop".into()),
     }
 }
 

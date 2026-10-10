@@ -79,8 +79,8 @@ use tracing::{debug, error, info, trace, warn};
 use super::{Backend, RenderResult};
 use crate::{
     config::{AccelProfile, Config},
-    render::{CLEAR_COLOR, LindosRenderer, OutputRenderElement, output_elements, render_offscreen_with},
-    state::{Lindos, State, SurfaceDmabufFeedback},
+    render::{CLEAR_COLOR, OrielRenderer, OutputRenderElement, output_elements, render_offscreen_with},
+    state::{Oriel, State, SurfaceDmabufFeedback},
     utils::{guess_scale, round_scale},
 };
 
@@ -92,7 +92,7 @@ const COLOR_FORMATS_8BIT: &[Fourcc] = &[Fourcc::Abgr8888, Fourcc::Argb8888];
 type GpuBackend = GbmGlesBackend<GlesRenderer, DrmDeviceFd>;
 type UdevRenderer<'a> = MultiRenderer<'a, 'a, GpuBackend, GpuBackend>;
 
-impl LindosRenderer for MultiRenderer<'_, '_, GpuBackend, GpuBackend> {
+impl OrielRenderer for MultiRenderer<'_, '_, GpuBackend, GpuBackend> {
     fn supports_blur(&self) -> bool {
         // Effects run on the render GPU; when another GPU drives the output
         // its framebuffers live there, so skip blur for that output.
@@ -126,13 +126,13 @@ impl LindosRenderer for MultiRenderer<'_, '_, GpuBackend, GpuBackend> {
         MultiTexture::from_native_texture::<GpuBackend>(&context, texture)
     }
 }
-type LindosDrmOutputManager = DrmOutputManager<
+type OrielDrmOutputManager = DrmOutputManager<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,
     Option<OutputPresentationFeedback>,
     DrmDeviceFd,
 >;
-type LindosDrmOutput = DrmOutput<
+type OrielDrmOutput = DrmOutput<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,
     Option<OutputPresentationFeedback>,
@@ -148,12 +148,12 @@ struct UdevOutputId {
 
 struct Surface {
     output: Output,
-    drm_output: LindosDrmOutput,
+    drm_output: OrielDrmOutput,
     refresh_interval: Duration,
 }
 
 struct GpuDevice {
-    drm_output_manager: LindosDrmOutputManager,
+    drm_output_manager: OrielDrmOutputManager,
     drm_scanner: DrmScanner,
     render_node: Option<DrmNode>,
     surfaces: HashMap<crtc::Handle, Surface>,
@@ -189,10 +189,10 @@ enum DeviceAddError {
     NoAllocator,
 }
 
-fn udev_mut(state: &mut State) -> Option<(&mut Udev, &mut Lindos)> {
-    let State { backend, lindos } = state;
+fn udev_mut(state: &mut State) -> Option<(&mut Udev, &mut Oriel)> {
+    let State { backend, oriel } = state;
     match backend {
-        Backend::Udev(udev) => Some((udev, lindos)),
+        Backend::Udev(udev) => Some((udev, oriel)),
         _ => None,
     }
 }
@@ -205,7 +205,7 @@ impl Udev {
         let seat = session.seat();
         info!(seat, "Session started");
 
-        let primary_gpu = match std::env::var("LINDOS_DRM_DEVICE") {
+        let primary_gpu = match std::env::var("ORIEL_DRM_DEVICE") {
             Ok(path) => DrmNode::from_path(&path).with_context(|| format!("invalid DRM device {path}"))?,
             Err(_) => primary_gpu(&seat)
                 .ok()
@@ -231,12 +231,12 @@ impl Udev {
         loop_handle
             .insert_source(libinput_backend, |mut event, _, state| {
                 if let InputEvent::DeviceAdded { device } = &mut event {
-                    configure_libinput_device(device, &state.lindos.config);
+                    configure_libinput_device(device, &state.oriel.config);
                     if let Backend::Udev(udev) = &mut state.backend {
                         udev.input_devices.push(device.clone());
                     }
                     if device.has_capability(DeviceCapability::Keyboard) {
-                        let leds = state.lindos.keyboard.led_state();
+                        let leds = state.oriel.keyboard.led_state();
                         device.led_update(leds.into());
                         if let Backend::Udev(udev) = &mut state.backend {
                             udev.keyboards.push(device.clone());
@@ -277,7 +277,7 @@ impl Udev {
         self.session.seat()
     }
 
-    pub fn init(&mut self, lindos: &mut Lindos) -> anyhow::Result<()> {
+    pub fn init(&mut self, oriel: &mut Oriel) -> anyhow::Result<()> {
         let udev_backend = self.udev_backend.take().expect("init called twice");
 
         // Bring up the primary GPU first so that display-only devices can
@@ -290,7 +290,7 @@ impl Udev {
         for (device_id, path) in primary.into_iter().chain(others) {
             let result = DrmNode::from_dev_id(device_id)
                 .map_err(DeviceAddError::Node)
-                .and_then(|node| self.device_added(lindos, node, &path));
+                .and_then(|node| self.device_added(oriel, node, &path));
             if let Err(err) = result {
                 warn!(path = %path.display(), "Skipping GPU: {err}");
             }
@@ -301,8 +301,8 @@ impl Udev {
             .single_renderer(&self.primary_gpu)
             .map_err(|err| anyhow!("{err}"))
             .context("the primary GPU has no renderer")?;
-        lindos.shm_state.update_formats(renderer.shm_formats());
-        match renderer.bind_wl_display(&lindos.display_handle) {
+        oriel.shm_state.update_formats(renderer.shm_formats());
+        match renderer.bind_wl_display(&oriel.display_handle) {
             Ok(()) => info!("EGL hardware acceleration enabled"),
             Err(err) => info!("EGL wl_display binding unavailable: {err}"),
         }
@@ -312,64 +312,59 @@ impl Udev {
         let default_feedback = DmabufFeedbackBuilder::new(self.primary_gpu.dev_id(), formats)
             .build()
             .context("failed to build the default dmabuf feedback")?;
-        let global = lindos
+        let global = oriel
             .dmabuf_state
-            .create_global_with_default_feedback::<State>(&lindos.display_handle, &default_feedback);
-        lindos.dmabuf_global = Some(global);
-        self.refresh_dmabuf_feedback(lindos);
+            .create_global_with_default_feedback::<State>(&oriel.display_handle, &default_feedback);
+        oriel.dmabuf_global = Some(global);
+        self.refresh_dmabuf_feedback(oriel);
 
         // Explicit sync (linux-drm-syncobj-v1) when the kernel supports it.
         if let Some(device) = primary_node.and_then(|n| self.devices.get(&n)) {
             let fd = device.drm_output_manager.device().device_fd().clone();
             if supports_syncobj_eventfd(&fd) {
-                lindos.syncobj_state = Some(DrmSyncobjState::new::<State>(&lindos.display_handle, fd));
+                oriel.syncobj_state = Some(DrmSyncobjState::new::<State>(&oriel.display_handle, fd));
                 info!("Explicit sync enabled");
             }
         }
 
-        lindos
+        oriel
             .loop_handle
             .insert_source(udev_backend, |event, _, state| {
-                let Some((udev, lindos)) = udev_mut(state) else {
+                let Some((udev, oriel)) = udev_mut(state) else {
                     return;
                 };
                 match event {
                     UdevEvent::Added { device_id, path } => {
                         let result = DrmNode::from_dev_id(device_id)
                             .map_err(DeviceAddError::Node)
-                            .and_then(|node| udev.device_added(lindos, node, &path));
+                            .and_then(|node| udev.device_added(oriel, node, &path));
                         if let Err(err) = result {
                             warn!(path = %path.display(), "Skipping hot-plugged GPU: {err}");
                         }
-                        udev.refresh_dmabuf_feedback(lindos);
+                        udev.refresh_dmabuf_feedback(oriel);
                     }
                     UdevEvent::Changed { device_id } => {
                         if let Ok(node) = DrmNode::from_dev_id(device_id) {
-                            udev.device_changed(lindos, node);
-                            udev.refresh_dmabuf_feedback(lindos);
+                            udev.device_changed(oriel, node);
+                            udev.refresh_dmabuf_feedback(oriel);
                         }
                     }
                     UdevEvent::Removed { device_id } => {
                         if let Ok(node) = DrmNode::from_dev_id(device_id) {
-                            udev.device_removed(lindos, node);
+                            udev.device_removed(oriel, node);
                         }
                     }
                 }
             })
             .map_err(|err| anyhow!("failed to register udev monitoring: {err}"))?;
 
-        if lindos.output_state.is_empty() {
+        if oriel.output_state.is_empty() {
             warn!("No connected displays found");
         }
         Ok(())
     }
 
-    fn device_added(
-        &mut self,
-        lindos: &mut Lindos,
-        node: DrmNode,
-        path: &Path,
-    ) -> Result<(), DeviceAddError> {
+    fn device_added(&mut self, oriel: &mut Oriel, node: DrmNode, path: &Path) -> Result<(), DeviceAddError> {
         let fd = self
             .session
             .open(path, OFlags::RDWR | OFlags::CLOEXEC | OFlags::NOCTTY | OFlags::NONBLOCK)
@@ -378,12 +373,12 @@ impl Udev {
         let (drm, notifier) = DrmDevice::new(fd.clone(), true).map_err(DeviceAddError::Drm)?;
         let gbm = GbmDevice::new(fd).map_err(DeviceAddError::Gbm)?;
 
-        let registration_token = lindos
+        let registration_token = oriel
             .loop_handle
             .insert_source(notifier, move |event, metadata, state| match event {
                 DrmEvent::VBlank(crtc) => {
-                    if let Some((udev, lindos)) = udev_mut(state) {
-                        udev.on_vblank(lindos, node, crtc, metadata);
+                    if let Some((udev, oriel)) = udev_mut(state) {
+                        udev.on_vblank(oriel, node, crtc, metadata);
                     }
                 }
                 DrmEvent::Error(err) => error!(%node, "DRM error: {err:?}"),
@@ -430,7 +425,7 @@ impl Udev {
         };
         let exporter = GbmFramebufferExporter::new(gbm.clone(), render_node.into());
 
-        let color_formats = if std::env::var_os("LINDOS_DISABLE_10BIT").is_some() {
+        let color_formats = if std::env::var_os("ORIEL_DISABLE_10BIT").is_some() {
             COLOR_FORMATS_8BIT
         } else {
             COLOR_FORMATS
@@ -459,7 +454,7 @@ impl Udev {
             render_formats,
         );
 
-        let lease_state = DrmLeaseState::new::<State>(&lindos.display_handle, &node)
+        let lease_state = DrmLeaseState::new::<State>(&oriel.display_handle, &node)
             .inspect_err(|err| debug!(%node, "DRM leasing unavailable: {err}"))
             .ok();
 
@@ -477,11 +472,11 @@ impl Udev {
             },
         );
         info!(%node, path = %path.display(), "GPU added");
-        self.device_changed(lindos, node);
+        self.device_changed(oriel, node);
         Ok(())
     }
 
-    fn device_changed(&mut self, lindos: &mut Lindos, node: DrmNode) {
+    fn device_changed(&mut self, oriel: &mut Oriel, node: DrmNode) {
         let Some(device) = self.devices.get_mut(&node) else {
             return;
         };
@@ -495,28 +490,28 @@ impl Udev {
         for event in events {
             match event {
                 DrmScanEvent::Connected { connector, crtc: Some(crtc) } => {
-                    self.connector_connected(lindos, node, connector, crtc)
+                    self.connector_connected(oriel, node, connector, crtc)
                 }
                 DrmScanEvent::Disconnected { connector, crtc: Some(crtc) } => {
-                    self.connector_disconnected(lindos, node, connector, crtc)
+                    self.connector_disconnected(oriel, node, connector, crtc)
                 }
                 DrmScanEvent::Changed { connector, crtc: Some(crtc) } => {
                     // The mode list changed (late EDID): pick the mode again.
-                    self.connector_disconnected(lindos, node, connector.clone(), crtc);
-                    self.connector_connected(lindos, node, connector, crtc);
+                    self.connector_disconnected(oriel, node, connector.clone(), crtc);
+                    self.connector_connected(oriel, node, connector, crtc);
                 }
                 _ => {}
             }
         }
     }
 
-    fn device_removed(&mut self, lindos: &mut Lindos, node: DrmNode) {
+    fn device_removed(&mut self, oriel: &mut Oriel, node: DrmNode) {
         let Some(device) = self.devices.get_mut(&node) else {
             return;
         };
         let crtcs: Vec<_> = device.drm_scanner.crtcs().map(|(info, crtc)| (info.clone(), crtc)).collect();
         for (connector, crtc) in crtcs {
-            self.connector_disconnected(lindos, node, connector, crtc);
+            self.connector_disconnected(oriel, node, connector, crtc);
         }
         if let Some(mut device) = self.devices.remove(&node) {
             if let Some(mut lease_state) = device.lease_state.take() {
@@ -525,14 +520,14 @@ impl Udev {
             if let Some(render_node) = device.render_node {
                 self.gpus.as_mut().remove_node(&render_node);
             }
-            lindos.loop_handle.remove(device.registration_token);
+            oriel.loop_handle.remove(device.registration_token);
         }
         info!(%node, "GPU removed");
     }
 
     fn connector_connected(
         &mut self,
-        lindos: &mut Lindos,
+        oriel: &mut Oriel,
         node: DrmNode,
         connector: connector::Info,
         crtc: crtc::Handle,
@@ -570,7 +565,7 @@ impl Udev {
             return;
         }
 
-        let config = lindos.config.output(&name).cloned();
+        let config = oriel.config.output(&name).cloned();
         if config.as_ref().is_some_and(|c| !c.enable) {
             info!(name, "Output disabled in the configuration");
             return;
@@ -682,13 +677,13 @@ impl Udev {
             "Connector connected"
         );
         device.surfaces.insert(crtc, Surface { output: output.clone(), drm_output, refresh_interval });
-        lindos.add_output(output, refresh_interval);
-        self.refresh_dmabuf_feedback(lindos);
+        oriel.add_output(output, refresh_interval);
+        self.refresh_dmabuf_feedback(oriel);
     }
 
     fn connector_disconnected(
         &mut self,
-        lindos: &mut Lindos,
+        oriel: &mut Oriel,
         node: DrmNode,
         connector: connector::Info,
         crtc: crtc::Handle,
@@ -709,7 +704,7 @@ impl Udev {
             return;
         };
         info!(name = surface.output.name(), "Connector disconnected");
-        lindos.remove_output(&surface.output);
+        oriel.remove_output(&surface.output);
 
         let render_node = device.render_node.unwrap_or(self.primary_gpu);
         if let Ok(mut renderer) = self.gpus.single_renderer(&render_node) {
@@ -725,7 +720,7 @@ impl Udev {
 
     /// Per-output dmabuf feedback: prefer formats the output's planes can
     /// scan out directly, so fullscreen games and video skip composition.
-    fn refresh_dmabuf_feedback(&mut self, lindos: &mut Lindos) {
+    fn refresh_dmabuf_feedback(&mut self, oriel: &mut Oriel) {
         let Ok(primary_formats) = self.gpus.single_renderer(&self.primary_gpu).map(|r| r.dmabuf_formats())
         else {
             return;
@@ -747,14 +742,14 @@ impl Udev {
                         compositor.surface(),
                     )
                 });
-                if let Some(state) = lindos.output_state.get_mut(&surface.output) {
+                if let Some(state) = oriel.output_state.get_mut(&surface.output) {
                     state.dmabuf_feedback = feedback;
                 }
             }
         }
     }
 
-    pub fn render(&mut self, lindos: &mut Lindos, output: &Output) -> RenderResult {
+    pub fn render(&mut self, oriel: &mut Oriel, output: &Output) -> RenderResult {
         let Some(id) = output.user_data().get::<UdevOutputId>().copied() else {
             return RenderResult::Skipped;
         };
@@ -784,7 +779,7 @@ impl Udev {
             }
         };
 
-        let elements = output_elements(lindos, &mut renderer, output, true);
+        let elements = output_elements(oriel, &mut renderer, output, true);
         let result =
             surface.drm_output.render_frame(&mut renderer, &elements, CLEAR_COLOR, FrameFlags::DEFAULT);
         let result = match result {
@@ -796,13 +791,13 @@ impl Udev {
         };
         let is_empty = result.is_empty;
         let states = result.states;
-        lindos.update_primary_scanout_output(output, &states);
-        lindos.send_dmabuf_feedback(output, &states);
+        oriel.update_primary_scanout_output(output, &states);
+        oriel.send_dmabuf_feedback(output, &states);
         if is_empty {
             return RenderResult::NoDamage;
         }
 
-        let feedback = lindos.take_presentation_feedback(output, &states);
+        let feedback = oriel.take_presentation_feedback(output, &states);
         match surface.drm_output.queue_frame(Some(feedback)) {
             Ok(()) => RenderResult::Submitted,
             Err(err) => {
@@ -824,7 +819,7 @@ impl Udev {
 
     fn on_vblank(
         &mut self,
-        lindos: &mut Lindos,
+        oriel: &mut Oriel,
         node: DrmNode,
         crtc: crtc::Handle,
         metadata: &mut Option<DrmEventMetadata>,
@@ -844,7 +839,7 @@ impl Udev {
                     | wp_presentation_feedback::Kind::HwClock
                     | wp_presentation_feedback::Kind::HwCompletion,
             ),
-            None => (lindos.clock.now().into(), wp_presentation_feedback::Kind::Vsync),
+            None => (oriel.clock.now().into(), wp_presentation_feedback::Kind::Vsync),
         };
         let sequence = metadata.as_ref().map(|m| m.sequence).unwrap_or(0);
 
@@ -861,7 +856,7 @@ impl Udev {
             Err(err) => warn!("Frame submission error: {err}"),
         }
         let output = surface.output.clone();
-        lindos.on_vblank(&output, time);
+        oriel.on_vblank(&output, time);
     }
 
     pub fn early_import(&mut self, surface: &WlSurface) {
@@ -872,11 +867,11 @@ impl Udev {
 
     pub fn capture(
         &mut self,
-        lindos: &mut Lindos,
+        oriel: &mut Oriel,
         output: &Output,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         let mut renderer = self.gpus.single_renderer(&self.primary_gpu).map_err(|err| anyhow!("{err}"))?;
-        crate::screenshot::capture::<_, GlesTexture>(&mut renderer, lindos, output)
+        crate::screenshot::capture::<_, GlesTexture>(&mut renderer, oriel, output)
     }
 
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
@@ -967,7 +962,7 @@ fn connector_name(connector: &connector::Info) -> String {
 }
 
 impl Udev {
-    pub fn reconnect_output(&mut self, lindos: &mut Lindos, name: &str) {
+    pub fn reconnect_output(&mut self, oriel: &mut Oriel, name: &str) {
         let mut found = Vec::new();
         for (node, device) in &self.devices {
             for (connector, crtc) in device.drm_scanner.crtcs() {
@@ -977,12 +972,12 @@ impl Udev {
             }
         }
         for (node, connector, crtc) in found {
-            self.connector_disconnected(lindos, node, connector.clone(), crtc);
-            self.connector_connected(lindos, node, connector, crtc);
+            self.connector_disconnected(oriel, node, connector.clone(), crtc);
+            self.connector_connected(oriel, node, connector, crtc);
         }
     }
 
-    pub fn output_infos(&self, lindos: &Lindos) -> Vec<crate::displays::OutputInfo> {
+    pub fn output_infos(&self, oriel: &Oriel) -> Vec<crate::displays::OutputInfo> {
         use crate::displays::{ModeInfo, OutputInfo};
         let mut infos = Vec::new();
         for device in self.devices.values() {
@@ -991,7 +986,7 @@ impl Udev {
                     continue;
                 }
                 if let Some(surface) = device.surfaces.get(&crtc) {
-                    infos.push(OutputInfo::from_output(&surface.output, lindos));
+                    infos.push(OutputInfo::from_output(&surface.output, oriel));
                     continue;
                 }
                 // Turned off: what the monitor offers.
@@ -1102,7 +1097,7 @@ fn configure_libinput_device(device: &mut smithay::reexports::input::Device, con
 fn on_session_paused(state: &mut State) {
     info!("Session paused");
     crate::input::release_all_keys(state);
-    let Some((udev, _lindos)) = udev_mut(state) else {
+    let Some((udev, _oriel)) = udev_mut(state) else {
         return;
     };
     udev.libinput.suspend();
@@ -1117,7 +1112,7 @@ fn on_session_paused(state: &mut State) {
 
 fn on_session_activated(state: &mut State) {
     info!("Session resumed");
-    let Some((udev, lindos)) = udev_mut(state) else {
+    let Some((udev, oriel)) = udev_mut(state) else {
         return;
     };
     if let Err(err) = udev.libinput.resume() {
@@ -1139,13 +1134,13 @@ fn on_session_activated(state: &mut State) {
     // Outputs may have been unplugged while we were away.
     let nodes: Vec<_> = udev.devices.keys().copied().collect();
     for node in nodes {
-        udev.device_changed(lindos, node);
+        udev.device_changed(oriel, node);
     }
-    for state in lindos.output_state.values_mut() {
+    for state in oriel.output_state.values_mut() {
         // Any vblank we were waiting for is lost.
         state.redraw_state = crate::state::RedrawState::Queued;
     }
-    lindos.queue_redraw_all();
+    oriel.queue_redraw_all();
 }
 
 impl DrmLeaseHandler for State {

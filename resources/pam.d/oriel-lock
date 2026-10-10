@@ -1,0 +1,3 @@
+# PAM service for the Oriel lock screen (oriel-shell lock): unlock with
+# the same password as for logging in. Install to /etc/pam.d/oriel-lock.
+auth include login
