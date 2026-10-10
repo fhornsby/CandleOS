@@ -52,6 +52,11 @@ ask the desktop for things: they get Laurel Files as their Open and Save
 dialog and for "Open with", follow dark mode and the accent colour, and can
 take screenshots (through the compositor, which only lets the portal ask).
 
+To make an app that looks like the Laurel apps, start from the
+[Laurel app template](https://github.com/fhornsby/LaurelAvaloniaTemplate)
+(`dotnet new laurel-app`): Avalonia with the Laurel window, controls,
+menus and dark mode already set up.
+
 Like Windows, right-click an app in the start menu or on the taskbar to pin
 or unpin it, drag taskbar apps to reorder them, and hover one to see its
 name. The clock and status icons open the quick settings: Wi-Fi, Bluetooth,
