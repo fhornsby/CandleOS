@@ -199,24 +199,56 @@ fn window_rect(lindos: &Lindos, window: &Window, output: &Output) -> Option<Rect
 }
 
 fn save(capture: Capture, clipboard: Sender<Arc<Vec<u8>>>) -> anyhow::Result<()> {
-    let mut png = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut png, capture.size.w as u32, capture.size.h as u32);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Fast);
-        encoder.write_header()?.write_image_data(&capture.rgba)?;
-    }
-    let png = Arc::new(png);
+    let png = Arc::new(encode(&capture)?);
     let _ = clipboard.send(png.clone());
+    let path = write(&png)?;
+    notify(&path);
+    Ok(())
+}
 
+/// A screenshot of the screen under the pointer for an app, through the
+/// portal: saved like the Print key's, but not copied or announced (the app
+/// shows it). The path goes to `reply`.
+pub fn take_for_portal(state: &mut State, reply: std::sync::mpsc::Sender<Result<PathBuf, String>>) {
+    let lindos = &mut state.lindos;
+    let pointer = lindos.pointer.current_location();
+    let Some(output) =
+        lindos.space.output_under(pointer).next().or_else(|| lindos.space.outputs().next()).cloned()
+    else {
+        let _ = reply.send(Err("no screen".into()));
+        return;
+    };
+    let capture = match state.backend.capture(&mut state.lindos, &output) {
+        Ok(capture) => capture,
+        Err(err) => {
+            let _ = reply.send(Err(format!("{err:#}")));
+            return;
+        }
+    };
+    std::thread::spawn(move || {
+        let saved = encode(&capture).and_then(|png| write(&png)).map_err(|err| format!("{err:#}"));
+        let _ = reply.send(saved);
+    });
+}
+
+fn encode(capture: &Capture) -> anyhow::Result<Vec<u8>> {
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, capture.size.w as u32, capture.size.h as u32);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
+    encoder.write_header()?.write_image_data(&capture.rgba)?;
+    Ok(png)
+}
+
+/// Save to `~/Pictures/Screenshots`.
+fn write(png: &[u8]) -> anyhow::Result<PathBuf> {
     let dir = pictures_dir().join("Screenshots");
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let path = dir.join(format!("Screenshot {}.png", timestamp()));
-    std::fs::write(&path, png.as_slice()).with_context(|| format!("writing {}", path.display()))?;
+    std::fs::write(&path, png).with_context(|| format!("writing {}", path.display()))?;
     info!(path = %path.display(), "Saved screenshot");
-    notify(&path);
-    Ok(())
+    Ok(path)
 }
 
 /// `XDG_PICTURES_DIR` from `user-dirs.dirs`, else `~/Pictures`.

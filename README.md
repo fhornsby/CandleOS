@@ -43,6 +43,11 @@ desktop for New Folder, Open Desktop in Files and Change Wallpaper. A
 launcher only runs once it is trusted (executable): a downloaded one says
 so, and right-click → Allow Launching trusts it.
 
+Lindos has its own portal (`lindos-portal`), where apps of every toolkit
+ask the desktop for things: they get Laurel Files as their Open and Save
+dialog and for "Open with", follow dark mode and the accent colour, and can
+take screenshots (through the compositor, which only lets the portal ask).
+
 Like Windows, right-click an app in the start menu or on the taskbar to pin
 or unpin it, drag taskbar apps to reorder them, and hover one to see its
 name. The clock and status icons open the quick settings: Wi-Fi, Bluetooth,
@@ -122,7 +127,10 @@ For a display-manager session install (`install.sh` does this, with
 | `resources/wallpapers/lindos-default.jpg` | `/usr/share/backgrounds/lindos/` |
 | `resources/lindos-session` | `/usr/bin/` |
 | `resources/lindos.desktop` | `/usr/share/wayland-sessions/` |
+| `target/release/lindos-portal` | `/usr/libexec/` |
 | `resources/lindos-portals.conf` | `/usr/share/xdg-desktop-portal/` |
+| `resources/lindos.portal` | `/usr/share/xdg-desktop-portal/portals/` |
+| `resources/org.freedesktop.impl.portal.desktop.lindos.service` | `/usr/share/dbus-1/services/` (with `@PREFIX@` replaced) |
 | `resources/pam.d/lindos-lock` | `/etc/pam.d/` (lock screen; falls back to `login`) |
 
 Avalonia apps: translucent windows work on both backends; to blur behind

@@ -5,6 +5,7 @@ resolver = "2"
 exclude = ["shell"]
 members = [
     "compositor",
+    "portal",
     "tools/lindos-protocol-check",
 ]
 

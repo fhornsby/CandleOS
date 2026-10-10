@@ -13,6 +13,7 @@ mod backend;
 mod blur;
 mod config;
 mod cursor;
+mod dbus;
 mod desktop_settings;
 mod displays;
 mod handlers;

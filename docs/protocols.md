@@ -89,9 +89,12 @@ Avalonia's X11 backend reads) plus the `Xft/DPI` XSETTINGS are set to match.
 Avalonia also uses D-Bus portals, which are outside the compositor:
 `org.freedesktop.portal.FileChooser` for file dialogs and
 `org.freedesktop.portal.Settings` for colour scheme. `resources/lindos-portals.conf`
-routes these to the GTK portal backend for now; the compositor exports
+routes these to Lindos' own backend, `lindos-portal` (`portal/`), which shows
+Laurel Files as the Open and Save dialog; the compositor exports
 `WAYLAND_DISPLAY`/`DISPLAY` to the systemd and D-Bus activation
-environments so the portal can connect.
+environments so the dialogs can open. Screenshots for apps come from the
+compositor's `org.lindos.Compositor1.Screenshot` D-Bus method, which only
+the portal may call.
 
 ## Full list of advertised globals
 

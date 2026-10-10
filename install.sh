@@ -88,11 +88,12 @@ BUILD_PACKAGES="build-essential pkg-config curl git ca-certificates
 # Run: GPU drivers (Mesa, also software rendering in VMs), Xwayland for X11
 # apps, the session bus, fonts and icons the shell uses, a terminal
 # (Super+Return opens the first of alacritty, foot and xterm), pactl for the
-# volume slider, xdg-open, and portals for file dialogs in Avalonia apps.
+# volume slider, xdg-open, and xdg-desktop-portal (apps' file dialogs and
+# settings; the Lindos backend for it is built below).
 RUN_PACKAGES="libegl1 libgles2 libgbm1 libegl-mesa0 libgl1-mesa-dri
     xwayland dbus-user-session fonts-inter adwaita-icon-theme
     alacritty pulseaudio-utils xdg-utils xdg-user-dirs
-    xdg-desktop-portal xdg-desktop-portal-gtk"
+    xdg-desktop-portal"
 
 # Whether apt has a package for this release.
 available() { apt-cache policy "$1" 2>/dev/null | grep -q 'Candidate: [0-9]'; }
@@ -118,12 +119,15 @@ if [ $deps -eq 1 ]; then
     # or tuned-ppd where that replaced it), desktop settings (gsettings with
     # dconf, which Laurel Settings uses for appearance), polkit, which
     # lets the logged-in user switch Wi-Fi and Bluetooth, and
-    # xdg-terminal-exec, which opens the default terminal.
+    # xdg-terminal-exec, which opens the default terminal, and Qt's portal
+    # plugins, which give Qt apps the Lindos file dialogs (and dark mode on
+    # Qt 6.5 and newer).
     services=
     for package in network-manager wpasupplicant wireless-regdb dnsmasq-base \
         bluez pipewire-audio pipewire-pulse wireplumber rtkit upower \
         libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend polkitd \
-        xdg-terminal-exec; do
+        xdg-terminal-exec qt6-xdgdesktopportal-platformtheme \
+        qt5-xdgdesktopportal-platformtheme; do
         available "$package" && services="$services $package"
     done
     for package in power-profiles-daemon tuned-ppd; do
@@ -209,8 +213,8 @@ rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install 2>/dev/
 # Build
 # --------------------------------------------------------------------------
 
-say "Building the compositor (a few minutes the first time)"
-cargo build --release --locked -p lindos-compositor
+say "Building the compositor and portal (a few minutes the first time)"
+cargo build --release --locked -p lindos-compositor -p lindos-portal
 say "Building the shell"
 cargo build --release --locked --manifest-path shell/Cargo.toml
 
@@ -229,7 +233,13 @@ put 755 target/release/lindos-compositor "$PREFIX/bin/lindos-compositor" -s
 put 755 shell/target/release/lindos-shell "$PREFIX/bin/lindos-shell" -s
 put 755 resources/lindos-session "$PREFIX/bin/lindos-session"
 put 644 resources/wallpapers/lindos-default.jpg /usr/share/backgrounds/lindos/lindos-default.jpg
+put 755 target/release/lindos-portal "$PREFIX/libexec/lindos-portal" -s
 put 644 resources/lindos-portals.conf /usr/share/xdg-desktop-portal/lindos-portals.conf
+put 644 resources/lindos.portal /usr/share/xdg-desktop-portal/portals/lindos.portal
+portal_service=$(mktemp)
+sed "s|@PREFIX@|$PREFIX|" resources/org.freedesktop.impl.portal.desktop.lindos.service > "$portal_service"
+put 644 "$portal_service" /usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.lindos.service
+rm -f "$portal_service"
 put 644 resources/pam.d/lindos-lock /etc/pam.d/lindos-lock
 # Display managers only look in /usr/share; point it at the binary we
 # installed so it doesn't depend on the greeter's PATH.

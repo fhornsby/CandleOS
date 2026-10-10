@@ -1321,6 +1321,7 @@ impl State {
         // before it can see the display: the watcher exports first.
         let export = crate::xwayland::session_environment_commands(lindos, false);
         crate::appearance::watch(&lindos.loop_handle, export, lindos.spawn_env.clone());
+        crate::dbus::serve(&lindos.loop_handle);
         if lindos.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);
         }

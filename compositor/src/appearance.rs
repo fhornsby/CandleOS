@@ -6,9 +6,10 @@
 //! on the portal's `SettingChanged` signal and hands changes to the event
 //! loop. Without a portal everything stays light.
 //!
-//! The portal is D-Bus activated, and its GTK backend fails for good when
-//! started without the session's `WAYLAND_DISPLAY`; so the thread first runs
-//! the commands that export it, and waits for them.
+//! The portal is D-Bus activated, and the dialogs its backend opens need
+//! the session's `WAYLAND_DISPLAY` (the GTK backend even fails for good
+//! without it); so the thread first runs the commands that export it, and
+//! waits for them.
 
 use std::time::Duration;
 

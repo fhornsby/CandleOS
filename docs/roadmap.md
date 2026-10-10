@@ -13,41 +13,36 @@ Status: **done**, **partial**, **todo**.
 | xfwm4: window management | `lindos-compositor`: placement, maximize, minimize, fullscreen, transient stacking, always on top | done |
 | xfwm4: decorations | server-side title bars with traffic lights, window menu (right-click, long-press, `show_window_menu`) | done |
 | xfwm4: compositing effects | blur, shadows | done |
-| xfwm4: Alt+Tab switcher with previews | cycling works, no switcher UI | partial |
-| xfwm4: edge snapping / tiling (Windows "Snap") | | todo |
-| xfwm4: workspaces | | todo |
+| xfwm4: Alt+Tab switcher with previews | live thumbnails, most recently used first | done |
+| xfwm4: edge snapping / tiling (Windows "Snap") | drag to edges and corners, Super+arrows | done |
+| xfwm4: workspaces | virtual desktops, Task View button, `ext-workspace-v1` | done |
 | xfce4-panel: tasklist, launcher, clock | `lindos-shell` taskbar | done |
 | xfce4-panel: start menu / appfinder | start menu with search | done |
-| xfce4-panel: status (volume, network, battery, brightness) | quick settings (no Bluetooth device list yet) | done |
-| xfce4-panel: system tray (StatusNotifierItem) | | todo |
+| xfce4-panel: status (volume, network, battery, brightness) | quick settings, media keys with an on-screen indicator (no Bluetooth device list yet) | done |
+| xfce4-panel: system tray (StatusNotifierItem) | shell, with dbusmenu menus | done |
 | xfdesktop: wallpaper | shell, per output | done |
-| xfdesktop: desktop icons, desktop menu | | todo |
+| xfdesktop: desktop icons, desktop menu | `~/Desktop` on the main screen; open, trash, new folder, trusted launchers | done |
 | xfce4-notifyd | shell notification daemon, toasts, Do Not Disturb | done |
 | xfce4-power-manager: idle lock/suspend | shell, `ext-idle-notify`, logind | done |
-| xfce4-power-manager: screen blanking (DPMS) | needs `wlr-output-power-management` | todo |
+| xfce4-power-manager: screen blanking (DPMS) | compositor, after idle minutes from settings | done |
 | xfce4-screensaver / light-locker | `lindos-shell lock` (`ext-session-lock`, PAM), Super+L, before sleep | done |
 | xfce4-session: autostart | shell runs XDG autostart | done |
 | xfce4-session: logout/restart/shutdown | start menu power menu via logind | done |
 | xfce4-screenshooter | Print / Alt+Print in the compositor: file + clipboard + notification | done |
 | region screenshots (Windows Snipping Tool) | | todo |
-| screen capture for other tools (`ext-image-copy-capture`) | | todo |
-| xfce4-settings: displays | needs `wlr-output-management` | todo |
-| xfce4-settings: keyboard, mouse, appearance | compositor/shell TOML, hot reload | todo |
-| polkit agent | | todo |
-| xdg-desktop-portal backend (file chooser, settings, screenshot) | gtk backend as stop-gap | todo |
+| screen capture for other tools (`ext-image-copy-capture`) | screenshots for apps through the portal only | partial |
+| xfce4-settings: displays | Laurel Settings → Displays: modes, scale, arrangement, Night Shift | done |
+| xfce4-settings: keyboard, mouse, appearance | Laurel Settings, applied live through `settings.toml` | done |
+| polkit agent | shell password dialog | done |
+| xdg-desktop-portal backend (file chooser, settings, screenshot) | `lindos-portal`: settings, Laurel Files as Open/Save and "Open with", screenshots, access prompts | done |
 | clipboard manager | data-control protocols are exposed | todo (app) |
-| Bluetooth | | todo |
-| keyboard layout indicator | | todo |
+| Bluetooth | on/off in quick settings, no device list | partial |
+| keyboard layout indicator | layouts switch with Super+Space, no indicator | partial |
 
 ## Next
 
-1. Config hot reload (compositor and shell), so the settings app can apply
-   changes live; `wlr-output-management` for display settings and
-   `wlr-output-power-management` for screen blanking.
-2. Window snapping (Super+arrows, drag to edges) and an Alt+Tab switcher:
-   the two things Windows users notice first.
-3. System tray (StatusNotifierItem host over zbus).
-4. Polkit agent and a Lindos portal backend (file chooser in Avalonia,
-   settings for light/dark and accent) to drop the GTK portal.
-5. Workspaces (`ext-workspace-v1` for the taskbar).
-6. Screen capture protocol for third-party tools.
+1. GTK 3 apps in dark mode (follow the colour scheme with a dark GTK theme).
+2. Bluetooth device list and a keyboard layout indicator in the taskbar.
+3. Region screenshots, and `ext-image-copy-capture` for third-party tools
+   (screen recorders, colour pickers, screen sharing).
+4. Settings out of gsettings, into `settings.toml`.

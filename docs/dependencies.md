@@ -38,8 +38,11 @@ depending on big-tech stacks where a community alternative exists.
   worth its weight.
 * Avalonia uses Skia internally for app rendering; that is Avalonia's
   choice, and the apps are the user's own.
-* The `gtk` portal backend in `resources/lindos-portals.conf` is a stop-gap
-  for file dialogs until Lindos has its own portal (see the roadmap).
+* `lindos-portal` is the xdg-desktop-portal backend (zbus, no GLib); the
+  portal frontend itself is the distribution's xdg-desktop-portal, which
+  every toolkit talks to. `resources/lindos-portals.conf` falls back to the
+  `gtk` backend only for portals Lindos does not implement, and only if it
+  is installed.
 
 `cargo tree` for the compositor and the shell contains no GTK, GLib, Qt,
 Skia or Dawn crates; CI keeps it that way (see `.github/workflows/ci.yml`).

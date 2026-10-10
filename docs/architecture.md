@@ -13,6 +13,7 @@ compositor/src/
                      state machine, focus policy, session lock state
   config.rs          compositor.toml
   appearance.rs      light or dark, from the settings portal
+  dbus.rs            org.lindos.Compositor: screenshots for the portal
   handlers/          Smithay handler traits, one file per area
     compositor.rs      wl_compositor commits, dmabuf, explicit sync
     xdg_shell.rs       xdg-shell, decoration, dialog, activation, foreign
