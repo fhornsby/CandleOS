@@ -343,6 +343,15 @@ pub struct ModeConfig {
     pub refresh: Option<f64>,
 }
 
+impl ModeConfig {
+    /// Whether a display running `mode` already shows this one (the
+    /// refresh rate within half a hertz, as the settings app rounds it).
+    pub fn matches(&self, mode: &smithay::output::Mode) -> bool {
+        mode.size == (i32::from(self.width), i32::from(self.height)).into()
+            && self.refresh.is_none_or(|hz| (f64::from(mode.refresh) / 1000.0 - hz).abs() < 0.5)
+    }
+}
+
 impl FromStr for ModeConfig {
     type Err = anyhow::Error;
 
@@ -737,6 +746,15 @@ mod tests {
         assert_eq!(config.input.keyboard.repeat_rate, 25);
         assert!(!config.keybindings.0.is_empty());
         assert_eq!(config.spawn_at_startup.0[0].command, ["oriel-shell"]);
+    }
+
+    #[test]
+    fn mode_matches_the_running_one() {
+        let running = smithay::output::Mode { size: (1280, 800).into(), refresh: 74_934 };
+        assert!("1280x800@75".parse::<ModeConfig>().unwrap().matches(&running));
+        assert!("1280x800".parse::<ModeConfig>().unwrap().matches(&running));
+        assert!(!"1280x800@60".parse::<ModeConfig>().unwrap().matches(&running));
+        assert!(!"1920x1080@75".parse::<ModeConfig>().unwrap().matches(&running));
     }
 
     #[test]

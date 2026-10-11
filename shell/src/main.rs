@@ -579,12 +579,22 @@ impl Shell {
                 Task::none()
             }
             Message::OutputAdded(name) => {
-                if self.wallpapers.values().any(|n| *n == name) {
-                    return Task::none();
-                }
+                // A display we already have a wallpaper for came back (a new
+                // mode reconnects it). Its old wallpaper is closed, but that
+                // news can come after this; replace it rather than trust it.
+                let stale: Vec<Id> =
+                    self.wallpapers.iter().filter(|(_, n)| **n == name).map(|(id, _)| *id).collect();
+                let mut tasks: Vec<Task<Message>> = stale
+                    .into_iter()
+                    .map(|old| {
+                        self.wallpapers.remove(&old);
+                        Task::done(Message::RemoveWindow(old))
+                    })
+                    .collect();
                 let id = Id::unique();
                 self.wallpapers.insert(id, name.clone());
-                Task::done(Message::NewLayerShell { settings: wallpaper::surface(&name), id })
+                tasks.push(Task::done(Message::NewLayerShell { settings: wallpaper::surface(&name), id }));
+                Task::batch(tasks)
             }
             Message::Toplevels(event) => {
                 match event {

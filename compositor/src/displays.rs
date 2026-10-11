@@ -112,8 +112,16 @@ fn apply(state: &mut State) {
             continue;
         }
         let enabled = |c: Option<&OutputConfig>| c.is_none_or(|c| c.enable);
-        let reconnect =
-            enabled(before) != enabled(after) || before.and_then(|c| c.mode) != after.and_then(|c| c.mode);
+        // A mode the display already runs needs no reconnecting (the
+        // settings app writes the mode with every change, so the first
+        // scale change would otherwise reconnect the display).
+        let current = state.oriel.space.outputs().find(|o| o.name() == name).and_then(|o| o.current_mode());
+        let mode_changed = before.and_then(|c| c.mode) != after.and_then(|c| c.mode)
+            && !after
+                .and_then(|c| c.mode)
+                .zip(current)
+                .is_some_and(|(wanted, current)| wanted.matches(&current));
+        let reconnect = enabled(before) != enabled(after) || mode_changed;
         info!(name, reconnect, "Display settings changed");
         if reconnect {
             // Without a configured position a reconnected display would

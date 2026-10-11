@@ -688,9 +688,12 @@ impl Oriel {
         }
         // Close layer surfaces bound to the output: the protocol requires
         // clients to recreate them on another output.
+        // Forget them too: a display that comes back (a new mode) can be the
+        // same Output, and must not show the old surfaces again.
         let layers: Vec<_> = layer_map_for_output(output).layers().cloned().collect();
         for layer in layers {
             layer.layer_surface().send_close();
+            layer_map_for_output(output).unmap_layer(&layer);
         }
         self.space.unmap_output(output);
         output.leave_all();
