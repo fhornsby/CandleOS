@@ -190,8 +190,14 @@ if [ $deps -eq 1 ]; then
         xdg-terminal-exec qt6-xdgdesktopportal-platformtheme \
         qt5-xdgdesktopportal-platformtheme accountsservice \
         at-spi2-core orca speech-dispatcher speech-dispatcher-espeak-ng espeak-ng; do
-        available "$package" && services="$services $package"
+        if available "$package"; then
+            services="$services $package"
+        else
+            missing="${missing:-} $package"
+        fi
     done
+    # Say what this release lacks rather than skipping it quietly.
+    [ -n "${missing:-}" ] && echo "warning: not available from apt here, skipped:$missing" >&2
     for package in power-profiles-daemon tuned-ppd; do
         if available "$package"; then
             services="$services $package"
