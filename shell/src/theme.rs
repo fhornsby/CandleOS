@@ -307,6 +307,21 @@ pub fn action_button(_: &iced::Theme, status: button::Status) -> button::Style {
     }
 }
 
+/// The taskbar's "Stop sharing" pill: red while the screen is shared.
+pub fn sharing_pill(_: &iced::Theme, status: button::Status) -> button::Style {
+    button::Style {
+        background: Some(Background::Color(match status {
+            button::Status::Hovered => rgba(0xff, 0x52, 0x48, 1.0),
+            button::Status::Pressed => rgba(0xd7, 0x2c, 0x22, 1.0),
+            _ => rgba(0xff, 0x3b, 0x30, 1.0),
+        })),
+        text_color: Color::WHITE,
+        border: Border { radius: 14.0.into(), ..Default::default() },
+        shadow: Shadow::default(),
+        snap: true,
+    }
+}
+
 /// Search pill in the taskbar: looks like a field, acts like a button.
 pub fn search_pill(_: &iced::Theme, status: button::Status) -> button::Style {
     button::Style {

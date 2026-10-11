@@ -133,16 +133,16 @@ impl Backend {
         }
     }
 
-    /// Read back what `output` shows, without the cursor.
+    /// Render an output or a window offscreen and read it back.
     pub fn capture(
         &mut self,
         oriel: &mut Oriel,
-        output: &Output,
+        target: &crate::screenshot::Target,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         match self {
-            Self::Udev(b) => b.capture(oriel, output),
-            Self::Winit(b) => b.capture(oriel, output),
-            Self::Headless(b) => b.capture(oriel, output),
+            Self::Udev(b) => b.capture(oriel, target),
+            Self::Winit(b) => b.capture(oriel, target),
+            Self::Headless(b) => b.capture(oriel, target),
         }
     }
 

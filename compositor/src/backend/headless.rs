@@ -324,12 +324,12 @@ impl Headless {
     pub fn capture(
         &mut self,
         oriel: &mut Oriel,
-        output: &Output,
+        target: &crate::screenshot::Target,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         match &mut self.renderer {
-            HeadlessRenderer::Gles(r) => crate::screenshot::capture::<_, GlesTexture>(r, oriel, output),
+            HeadlessRenderer::Gles(r) => crate::screenshot::capture::<_, GlesTexture>(r, oriel, target),
             HeadlessRenderer::Pixman(r) => {
-                crate::screenshot::capture::<_, Image<'static, 'static>>(r, oriel, output)
+                crate::screenshot::capture::<_, Image<'static, 'static>>(r, oriel, target)
             }
         }
     }

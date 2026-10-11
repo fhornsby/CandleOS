@@ -53,6 +53,8 @@ enum KeyAction {
     SwitcherCancel,
     /// Navigation in snap assist.
     SnapAssist(Keysym),
+    /// The share picker's keys.
+    SharePicker(Keysym),
 }
 
 pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent<B>) {
@@ -285,6 +287,12 @@ fn handle_key(
             return FilterResult::Forward;
         }
 
+        // The share picker takes every key until it is answered.
+        if oriel.share_picker.is_some() {
+            oriel.suppressed_keys.insert(keycode);
+            return FilterResult::Intercept(Some(KeyAction::SharePicker(sym)));
+        }
+
         // The switcher takes the keyboard while Alt is held.
         if oriel.switcher.is_some() {
             oriel.suppressed_keys.insert(keycode);
@@ -422,6 +430,7 @@ fn run_action(state: &mut State, action: KeyAction) {
         KeyAction::SnapAssist(keysym) => {
             shell::snap_assist::handle_key(state, keysym);
         }
+        KeyAction::SharePicker(keysym) => shell::share_picker::handle_key(state, keysym),
         KeyAction::VtSwitch(vt) => {
             info!(vt, "Switching VT");
             state.backend.change_vt(vt);
@@ -997,7 +1006,8 @@ fn on_touch_down<B: InputBackend>(state: &mut State, event: B::TouchDownEvent) {
         return;
     };
     // A touch while the window menu is open belongs to the menu.
-    if crate::shell::window_menu::handle_touch(state, location)
+    if crate::shell::share_picker::handle_touch(state, location)
+        || crate::shell::window_menu::handle_touch(state, location)
         || crate::shell::snap_assist::handle_touch(state, location)
     {
         return;

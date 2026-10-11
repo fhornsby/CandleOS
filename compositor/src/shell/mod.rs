@@ -17,6 +17,7 @@
 pub mod decorations;
 pub mod focus;
 pub mod grabs;
+pub mod share_picker;
 pub mod snap;
 pub mod snap_assist;
 pub mod switcher;
@@ -624,7 +625,7 @@ fn configure_geometry(oriel: &mut Oriel, window: &Window, geometry: Rectangle<i3
     oriel.queue_redraw_all();
 }
 
-pub(super) fn output_for_window(oriel: &Oriel, window: &Window) -> Option<Output> {
+pub(crate) fn output_for_window(oriel: &Oriel, window: &Window) -> Option<Output> {
     oriel.space.outputs_for_element(window).into_iter().next().or_else(|| oriel.active_output())
 }
 

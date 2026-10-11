@@ -34,6 +34,8 @@ wayland-protocols-plasma = { version = "0.3.12", features = ["server"] }
 tokio = { version = "1", features = ["rt", "sync"] }
 futures-util = { version = "0.3", default-features = false }
 zbus = { version = "5.19", default-features = false, features = ["tokio"] }
+# Screen sharing streams (libpipewire, C, no GObject).
+pipewire = { version = "0.10.1", features = ["v1_0_0"] }
 
 [dependencies.smithay]
 workspace = true

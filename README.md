@@ -35,7 +35,13 @@ maximize (a preview shows where it goes); Super+Left/Right/Up/Down do the
 same from the keyboard. Snapping into a half offers the other windows in
 the other half (snap assist): click one, or pick it with the arrow keys and
 Return, to fill it. Windows snapped side by side share the line between
-them: drag it to resize both. Alt+Tab shows live thumbnails of the open windows,
+them: drag it to resize both.
+
+Apps can share the screen (video calls, recording) through the standard
+screen sharing portal: Oriel asks which screen or window to share, with
+live thumbnails, and a red "Stop sharing" button in the taskbar shows while
+anything is shared. A shared window is captured by itself, so whatever is
+in front of it stays private. Alt+Tab shows live thumbnails of the open windows,
 most recently used first; let go of Alt to switch. Several desktops work
 like Windows' virtual desktops: the Task View button next to search lists
 them (switch, add, close), Ctrl+Super+Left/Right switch, Ctrl+Super+D adds

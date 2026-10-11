@@ -30,11 +30,12 @@ Status: **done**, **partial**, **todo**.
 | xfce4-session: logout/restart/shutdown | start menu power menu via logind | done |
 | xfce4-screenshooter | Print / Alt+Print in the compositor: file + clipboard + notification | done |
 | region screenshots (Windows Snipping Tool) | | todo |
-| screen capture for other tools (`ext-image-copy-capture`) | screenshots for apps through the portal only | partial |
+| screen sharing (video calls, OBS) | ScreenCast portal: picker with live thumbnails, PipeWire streams of a screen or one window, "Stop sharing" in the taskbar | done |
+| screen capture for other tools (`ext-image-copy-capture`) | screenshots and screen sharing for apps through the portal only | partial |
 | xfce4-settings: displays | Oriel Settings → Displays: modes, scale, arrangement, Night Shift | done |
 | xfce4-settings: keyboard, mouse, appearance | Oriel Settings, applied live through `settings.toml` | done |
 | polkit agent | shell password dialog | done |
-| xdg-desktop-portal backend (file chooser, settings, screenshot) | `oriel-portal`: settings, Oriel Files as Open/Save and "Open with", screenshots, access prompts | done |
+| xdg-desktop-portal backend (file chooser, settings, screenshot) | `oriel-portal`: settings, Oriel Files as Open/Save and "Open with", screenshots, screen sharing, access prompts | done |
 | clipboard manager | data-control protocols are exposed | todo (app) |
 | Bluetooth | on/off in quick settings, no device list | partial |
 | keyboard layout indicator | layouts switch with Super+Space, no indicator | partial |
@@ -44,5 +45,7 @@ Status: **done**, **partial**, **todo**.
 1. GTK 3 apps in dark mode (follow the colour scheme with a dark GTK theme).
 2. Bluetooth device list and a keyboard layout indicator in the taskbar.
 3. Region screenshots, and `ext-image-copy-capture` for third-party tools
-   (screen recorders, colour pickers, screen sharing).
+   (screen recorders, colour pickers). Screen sharing over DMA-BUF (GPU
+   buffers, no copy back to the CPU), and the share picker for screen
+   readers.
 4. Settings out of gsettings, into `settings.toml`.

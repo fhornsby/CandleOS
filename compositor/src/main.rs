@@ -24,6 +24,7 @@ mod night_shift;
 mod protocols;
 mod render;
 mod screen_power;
+mod screencast;
 mod screenshot;
 mod shell;
 mod state;

@@ -1,6 +1,6 @@
 [package]
 name = "oriel-portal"
-description = "The Oriel xdg-desktop-portal backend: settings, file and app choosers, screenshots"
+description = "The Oriel xdg-desktop-portal backend: settings, file and app choosers, screenshots, screen sharing"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,3 +13,4 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 tokio = { version = "1", features = ["rt", "macros", "process", "sync", "io-util", "time"] }
 zbus = { version = "5.19", default-features = false, features = ["tokio"] }
+futures-util = { version = "0.3", default-features = false }

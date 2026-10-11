@@ -345,6 +345,16 @@ pub struct Oriel {
     pub a11y_keyboard: crate::a11y::KeyboardMonitor,
     /// Whether blur is on, for those processes to follow.
     pub blur_watch: tokio::sync::watch::Sender<bool>,
+    /// Screen sharing streams.
+    pub screencasts: crate::screencast::ScreenCasts,
+    /// The screen sharing streams running, by id, for the D-Bus service
+    /// (the taskbar shows whether there are any; the portal hears when
+    /// one ends).
+    pub sharing_watch: tokio::sync::watch::Sender<Vec<u64>>,
+    /// The share picker while it is open.
+    pub share_picker: Option<crate::shell::share_picker::SharePicker>,
+    /// Goes up with every redraw request: something on screen changed.
+    pub damage_serial: u64,
     /// Dark title bars and menus, following the desktop colour scheme.
     pub dark: bool,
     /// Last keyboard, pointer or touch input, for turning screens off.
@@ -617,6 +627,10 @@ impl Oriel {
             blur_pids: Default::default(),
             a11y_keyboard: Default::default(),
             blur_watch: tokio::sync::watch::channel(blur_on).0,
+            screencasts: Default::default(),
+            sharing_watch: tokio::sync::watch::channel(Vec::new()).0,
+            share_picker: None,
+            damage_serial: 0,
             input_from_file,
             outputs_from_file,
             outputs_status_dirty: true,
@@ -762,6 +776,7 @@ impl Oriel {
     // ---------------------------------------------------------------------
 
     pub fn queue_redraw(&mut self, output: &Output) {
+        self.damage_serial = self.damage_serial.wrapping_add(1);
         let Some(state) = self.output_state.get_mut(output) else {
             return;
         };
@@ -773,6 +788,14 @@ impl Oriel {
             RedrawState::WaitingForVBlank { .. } => RedrawState::WaitingForVBlank { redraw_needed: true },
             other => other,
         };
+    }
+
+    /// The screen sharing streams changed: tell the taskbar, and redraw
+    /// (shared windows are outlined).
+    pub fn screencasts_changed(&mut self) {
+        let ids = self.screencasts.ids();
+        self.sharing_watch.send_if_modified(|running| std::mem::replace(running, ids.clone()) != ids);
+        self.queue_redraw_all();
     }
 
     /// Whether to blur behind surfaces right now.
@@ -1351,7 +1374,11 @@ impl State {
             // before it can see the display: the watcher exports first.
             let export = crate::xwayland::session_environment_commands(oriel, false);
             crate::appearance::watch(&oriel.loop_handle, export, oriel.spawn_env.clone());
-            crate::dbus::serve(&oriel.loop_handle, oriel.blur_watch.subscribe());
+            crate::dbus::serve(
+                &oriel.loop_handle,
+                oriel.blur_watch.subscribe(),
+                oriel.sharing_watch.subscribe(),
+            );
         }
         // The screen reader works at the login screen too (its greeter
         // script gives it a session bus).
@@ -1382,6 +1409,7 @@ impl State {
         crate::displays::write_status_if_dirty(self);
         crate::shell::window_menu::refresh(self);
         crate::shell::snap_assist::refresh(self);
+        crate::shell::share_picker::refresh(self);
         self.update_keyboard_focus();
         crate::shell::send_pending_configures(&self.oriel);
         self.process_pending_unblocks();

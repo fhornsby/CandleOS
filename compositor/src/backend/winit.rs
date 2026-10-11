@@ -133,12 +133,12 @@ impl Winit {
     pub fn capture(
         &mut self,
         oriel: &mut Oriel,
-        output: &Output,
+        target: &crate::screenshot::Target,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         crate::screenshot::capture::<_, smithay::backend::renderer::gles::GlesTexture>(
             self.backend.renderer(),
             oriel,
-            output,
+            target,
         )
     }
 

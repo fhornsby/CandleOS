@@ -137,6 +137,22 @@ impl Shell {
             items,
             space::horizontal(),
         ];
+        if self.sharing {
+            bar = bar.push(
+                button(
+                    row![
+                        container(Space::new().width(7).height(7))
+                            .style(theme::indicator(iced::Color::WHITE)),
+                        text("Stop sharing").size(12).font(theme::FONT_MEDIUM),
+                    ]
+                    .spacing(7)
+                    .align_y(Alignment::Center),
+                )
+                .padding([6, 12])
+                .style(theme::sharing_pill)
+                .on_press(Message::StopSharing),
+            );
+        }
         if let Some(tray) = self.tray_view() {
             bar = bar.push(tray);
         }
@@ -574,6 +590,7 @@ const A11Y_DESKTOPS: u64 = 50_003;
 const A11Y_CLOCK: u64 = 50_004;
 const A11Y_QUICK: u64 = 50_005;
 const A11Y_HOVERED: u64 = 50_006;
+const A11Y_SHARING: u64 = 50_007;
 /// Apps on the taskbar, by position.
 const A11Y_TASKS: u64 = 51_000;
 /// Tray icons, by position among the shown ones.
@@ -617,6 +634,9 @@ impl Shell {
         let date = self.now.format("%A %-d %B");
         nodes.push((NodeId(A11Y_CLOCK), text(format!("{}, {date}", self.clock_time()))));
         nodes.push((NodeId(A11Y_QUICK), button("Quick settings")));
+        if self.sharing {
+            nodes.push((NodeId(A11Y_SHARING), button("Stop sharing your screen")));
+        }
         // The app under the pointer, said as the pointer reaches it.
         if let Some(hovered) = hovered {
             nodes.push((NodeId(A11Y_HOVERED), announcement(hovered)));
@@ -639,6 +659,7 @@ impl Shell {
             A11Y_START | A11Y_SEARCH => Some(Message::ToggleMenu),
             A11Y_DESKTOPS => Some(Message::ToggleDesktops),
             A11Y_QUICK => Some(Message::ToggleQuick),
+            A11Y_SHARING => Some(Message::StopSharing),
             _ if (A11Y_TASKS..A11Y_TASKS + A11Y_RANGE).contains(&id) => {
                 let item = self.task_items().into_iter().nth((id - A11Y_TASKS) as usize)?;
                 Some(Message::TaskPress(item.key))

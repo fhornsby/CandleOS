@@ -10,6 +10,8 @@
 //! * FileChooser: Oriel Files as the Open and Save dialog.
 //! * AppChooser: "Open with…", also from Oriel Files.
 //! * Screenshot: a picture of the screen, taken by the compositor.
+//! * ScreenCast: screen sharing, a PipeWire stream from the compositor of
+//!   whatever the user picks.
 //! * Access: "Allow this app to…?" questions the portal asks for some
 //!   requests.
 //!
@@ -19,6 +21,7 @@ mod access;
 mod app_chooser;
 mod file_chooser;
 mod request;
+mod screencast;
 mod screenshot;
 mod settings;
 
@@ -43,18 +46,22 @@ async fn main() -> anyhow::Result<()> {
 
     let settings = settings::Settings::load().await;
     let store = settings.store();
+    let screencast = screencast::ScreenCast::default();
+    let screencast_watch = screencast.watch_later();
     // Serve everything before taking the name, so no call finds us half ready.
     let connection = zbus::connection::Builder::session()?
         .serve_at(PATH, settings)?
         .serve_at(PATH, file_chooser::FileChooser)?
         .serve_at(PATH, app_chooser::AppChooser)?
         .serve_at(PATH, screenshot::Screenshot)?
+        .serve_at(PATH, screencast)?
         .serve_at(PATH, access::Access)?
         .name(NAME)?
         .build()
         .await?;
     info!("Oriel portal ready");
     tokio::spawn(settings::watch(connection.clone(), store));
+    tokio::spawn(screencast_watch(connection.clone()));
     // Serve until the session's bus goes away (logging out).
     let dbus = zbus::fdo::DBusProxy::new(&connection).await?;
     while dbus.get_id().await.is_ok() {

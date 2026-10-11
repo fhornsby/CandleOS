@@ -302,27 +302,41 @@ pub(super) fn title(window: &Window) -> String {
 }
 
 fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> Pixmap {
-    let (thumb_w, thumb_h) = key.thumb;
     let (w, h) = (key.size.0.max(1) as u32, key.size.1.max(1) as u32);
     let mut pixmap = Pixmap::new(w, h).expect("non-empty switcher");
+    draw_background(&mut pixmap, scale, key.dark);
+    draw_cells(&mut pixmap, scale, key, cells);
+    pixmap
+}
+
+/// The card itself: translucent (blurred behind), rounded, with a hairline.
+pub(super) fn draw_background(pixmap: &mut Pixmap, scale: f32, dark: bool) {
     let s = SkTransform::from_scale(scale, scale);
-    let (lw, lh) = (w as f32 / scale, h as f32 / scale);
+    let (lw, lh) = (pixmap.width() as f32 / scale, pixmap.height() as f32 / scale);
     let rect = super::window_menu::rounded_rect;
     if let Some(path) = rect(0.5, 0.5, lw - 1.0, lh - 1.0, RADIUS) {
         let mut paint = Paint { anti_alias: true, ..Paint::default() };
-        paint.set_color(if key.dark {
+        paint.set_color(if dark {
             Color::from_rgba8(0x26, 0x26, 0x29, 0xd8)
         } else {
             Color::from_rgba8(0xf6, 0xf6, 0xf8, 0xd0)
         });
         pixmap.fill_path(&path, &paint, FillRule::Winding, s, None);
-        paint.set_color(if key.dark {
+        paint.set_color(if dark {
             Color::from_rgba8(0xff, 0xff, 0xff, 0x26)
         } else {
             Color::from_rgba8(0, 0, 0, 0x22)
         });
         pixmap.stroke_path(&path, &paint, &Stroke { width: 1.0 / scale, ..Stroke::default() }, s, None);
     }
+}
+
+/// The selection and the titles under the thumbnails, at `cells` (relative
+/// to the card).
+pub(super) fn draw_cells(pixmap: &mut Pixmap, scale: f32, key: &CacheKey, cells: &[Rectangle<i32, Logical>]) {
+    let (thumb_w, thumb_h) = key.thumb;
+    let s = SkTransform::from_scale(scale, scale);
+    let rect = super::window_menu::rounded_rect;
     for (i, cell) in cells.iter().enumerate() {
         let (x, y) = (cell.loc.x as f32, cell.loc.y as f32);
         if key.selected == Some(i)
@@ -345,7 +359,7 @@ fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> P
             Color::from_rgba8(0x1d, 0x1d, 0x1f, 0xff)
         };
         draw_label(
-            &mut pixmap,
+            pixmap,
             scale,
             &Label {
                 text: &key.titles[i],
@@ -363,7 +377,6 @@ fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> P
             },
         );
     }
-    pixmap
 }
 
 #[cfg(test)]

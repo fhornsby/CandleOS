@@ -19,7 +19,11 @@ use anyhow::{Context, anyhow};
 use smithay::{
     backend::{
         allocator::Fourcc,
-        renderer::{Bind, ExportMem, Offscreen, Texture, damage::OutputDamageTracker},
+        renderer::{
+            Bind, ExportMem, Offscreen, Texture,
+            damage::OutputDamageTracker,
+            element::{AsRenderElements, surface::WaylandSurfaceRenderElement},
+        },
     },
     desktop::Window,
     output::Output,
@@ -27,14 +31,14 @@ use smithay::{
         LoopHandle,
         channel::{self, Sender},
     },
-    utils::{Physical, Rectangle, Size, Transform},
+    utils::{Physical, Point, Rectangle, Scale, Size, Transform},
     wayland::selection::data_device::set_data_device_selection,
 };
 use tracing::{info, warn};
 
 use crate::{
     handlers::seat::SelectionData,
-    render::{CLEAR_COLOR, OrielRenderer, output_elements},
+    render::{CLEAR_COLOR, OrielRenderer, OutputRenderElement, output_elements},
     shell::decorations,
     state::{Oriel, State},
 };
@@ -61,23 +65,55 @@ impl Capture {
     }
 }
 
-/// Render `output` the way it is on screen, minus the cursor, and read it
-/// back.
-pub fn capture<R, T>(renderer: &mut R, oriel: &mut Oriel, output: &Output) -> anyhow::Result<Capture>
+/// What to capture.
+pub enum Target<'a> {
+    /// An output the way it is on screen, with or without the cursor.
+    Output { output: &'a Output, cursor: bool },
+    /// A window by itself (without its title bar or anything over it), at
+    /// `scale`.
+    Window { window: &'a Window, scale: f64 },
+}
+
+impl Target<'_> {
+    /// The size of the capture, in pixels.
+    pub fn size(&self) -> Option<Size<i32, Physical>> {
+        match self {
+            // Upright, whatever the panel's rotation.
+            Target::Output { output, .. } => {
+                Some(output.current_transform().transform_size(output.current_mode()?.size))
+            }
+            Target::Window { window, scale } => {
+                let size = window.geometry().size.to_physical_precise_round(*scale);
+                (size.w > 0 && size.h > 0).then_some(size)
+            }
+        }
+    }
+}
+
+/// Render `target` and read it back.
+pub fn capture<R, T>(renderer: &mut R, oriel: &mut Oriel, target: &Target) -> anyhow::Result<Capture>
 where
     R: OrielRenderer + Offscreen<T> + Bind<T> + ExportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let mode = output.current_mode().context("output has no mode")?;
-    // Upright, whatever the panel's rotation.
-    let size = output.current_transform().transform_size(mode.size);
+    let size = target.size().context("nothing to capture")?;
     let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
-    let elements = output_elements(oriel, renderer, output, false);
+    let (elements, scale) = match target {
+        Target::Output { output, cursor } => {
+            (output_elements(oriel, renderer, output, *cursor), output.current_scale().fractional_scale())
+        }
+        Target::Window { window, scale } => {
+            let scale = Scale::from(*scale);
+            let origin = (Point::from((0, 0)) - window.geometry().loc).to_physical_precise_round(scale);
+            let elements: Vec<WaylandSurfaceRenderElement<R>> =
+                AsRenderElements::<R>::render_elements(*window, renderer, origin, scale, 1.0);
+            (elements.into_iter().map(OutputRenderElement::Surface).collect(), scale.x)
+        }
+    };
     let mut buffer =
         renderer.create_buffer(Fourcc::Abgr8888, buffer_size).map_err(|e| anyhow!("allocating: {e}"))?;
     let mut framebuffer = renderer.bind(&mut buffer).map_err(|e| anyhow!("binding: {e}"))?;
-    let mut tracker =
-        OutputDamageTracker::new(size, output.current_scale().fractional_scale(), Transform::Normal);
+    let mut tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
     tracker
         .render_output(renderer, &mut framebuffer, 0, &elements, CLEAR_COLOR)
         .map_err(|e| anyhow!("rendering: {e:?}"))?;
@@ -162,13 +198,14 @@ pub fn take(state: &mut State, window: bool) {
             }
         }
     };
-    let capture = match state.backend.capture(&mut state.oriel, &output) {
-        Ok(capture) => capture,
-        Err(err) => {
-            warn!("Screenshot failed: {err:#}");
-            return;
-        }
-    };
+    let capture =
+        match state.backend.capture(&mut state.oriel, &Target::Output { output: &output, cursor: false }) {
+            Ok(capture) => capture,
+            Err(err) => {
+                warn!("Screenshot failed: {err:#}");
+                return;
+            }
+        };
     let oriel = &mut state.oriel;
     let capture = match &target {
         Some((window, _)) => {
@@ -218,13 +255,14 @@ pub fn take_for_portal(state: &mut State, reply: std::sync::mpsc::Sender<Result<
         let _ = reply.send(Err("no screen".into()));
         return;
     };
-    let capture = match state.backend.capture(&mut state.oriel, &output) {
-        Ok(capture) => capture,
-        Err(err) => {
-            let _ = reply.send(Err(format!("{err:#}")));
-            return;
-        }
-    };
+    let capture =
+        match state.backend.capture(&mut state.oriel, &Target::Output { output: &output, cursor: false }) {
+            Ok(capture) => capture,
+            Err(err) => {
+                let _ = reply.send(Err(format!("{err:#}")));
+                return;
+            }
+        };
     std::thread::spawn(move || {
         let saved = encode(&capture).and_then(|png| write(&png)).map_err(|err| format!("{err:#}"));
         let _ = reply.send(saved);

@@ -137,16 +137,17 @@ esac
 # Packages
 # --------------------------------------------------------------------------
 
-# Build: Rust crates link against these.
+# Build: Rust crates link against these (PipeWire, for screen sharing,
+# through bindings generated with libclang).
 BUILD_PACKAGES="build-essential pkg-config curl git ca-certificates
     libwayland-dev libinput-dev libseat-dev libudev-dev libgbm-dev libdrm-dev
     libxkbcommon-dev libegl-dev libgles-dev libpixman-1-dev libdisplay-info-dev
-    libpam0g-dev"
+    libpam0g-dev libpipewire-0.3-dev libclang-dev"
 # Run: GPU drivers (Mesa, also software rendering in VMs), Xwayland for X11
 # apps, the session bus, fonts and icons the shell uses, a terminal
 # (Super+Return opens the first of alacritty, foot and xterm), pactl for the
-# volume slider, xdg-open, and xdg-desktop-portal (apps' file dialogs and
-# settings; the Oriel backend for it is built below).
+# volume slider, xdg-open, and xdg-desktop-portal (apps' file dialogs,
+# settings and screen sharing; the Oriel backend for it is built below).
 RUN_PACKAGES="libegl1 libgles2 libgbm1 libegl-mesa0 libgl1-mesa-dri
     xwayland dbus-user-session fonts-inter adwaita-icon-theme
     alacritty pulseaudio-utils xdg-utils xdg-user-dirs
@@ -171,8 +172,8 @@ if [ $deps -eq 1 ]; then
         $BUILD_PACKAGES $RUN_PACKAGES
 
     # Desktop services, whichever this release has: networking (with Wi-Fi
-    # support), Bluetooth, sound (PipeWire, with the PulseAudio and ALSA
-    # front ends and wpctl), batteries, power modes (power-profiles-daemon,
+    # support), Bluetooth, sound and screen sharing (PipeWire, with the
+    # PulseAudio and ALSA front ends and wpctl), batteries, power modes (power-profiles-daemon,
     # or tuned-ppd where that replaced it), desktop settings (gsettings with
     # dconf, which Oriel Settings uses for appearance), polkit, which
     # lets the logged-in user switch Wi-Fi and Bluetooth, and

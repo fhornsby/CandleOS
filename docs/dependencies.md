@@ -55,6 +55,11 @@ Each says what it is, where it comes in, and whether it could go.
   and input stack itself. libpam: the system's own authentication.
 * `pactl` (libpulse, no GLib) for volume, until a native PipeWire client is
   worth its weight.
+* **libpipewire** (C, no GLib), linked by the compositor through the
+  `pipewire` crate (`compositor/src/screencast.rs`) for screen sharing: the
+  ScreenCast portal hands apps PipeWire streams, so this *is* the Linux
+  standard and not replaceable. Building its bindings needs libclang
+  (`libclang-dev`); nothing of clang is linked.
 * Avalonia uses Skia internally for app rendering; that is Avalonia's
   choice, and the apps are the user's own. Could go if Avalonia gains a
   vello or similar renderer; nothing to do on our side.

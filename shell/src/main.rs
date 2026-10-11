@@ -28,6 +28,7 @@ mod polkit;
 mod quick_settings;
 mod screen_reader;
 mod session;
+mod sharing;
 mod start_menu;
 mod status;
 mod taskbar;
@@ -208,6 +209,8 @@ pub struct Shell {
     pub dark_mode: Option<bool>,
     /// Orca, while the screen reader is on.
     pub screen_reader: screen_reader::ScreenReader,
+    /// Whether an app is seeing the screen (the taskbar shows a pill).
+    pub sharing: bool,
     /// What screen readers see of the taskbar (see `taskbar::describe`).
     pub taskbar_accessible: a11y::Accessible,
     /// Fingerprint of the application directories `apps` was read from,
@@ -307,6 +310,9 @@ pub enum Message {
     ToggleDnd,
     Appearance(Option<bool>),
     ScreenReader(bool),
+    /// Screen sharing started or stopped.
+    Sharing(bool),
+    StopSharing,
     ToggleDarkMode,
     Session(session::Event),
     Autostart,
@@ -398,6 +404,7 @@ impl Shell {
             do_not_disturb: false,
             dark_mode: None,
             screen_reader: Default::default(),
+            sharing: false,
             taskbar_accessible: a11y::Accessible::new(false),
             apps_fingerprint,
             apps_pending: None,
@@ -446,6 +453,7 @@ impl Shell {
         subscriptions.push(status::subscription().map(Message::Status));
         subscriptions.push(appearance::subscription().map(Message::Appearance));
         subscriptions.push(screen_reader::subscription().map(Message::ScreenReader));
+        subscriptions.push(sharing::subscription().map(Message::Sharing));
         subscriptions.push(desktop::subscription().map(Message::DesktopSettings));
         subscriptions.push(
             session::idle(session::IdleConfig {
@@ -641,6 +649,11 @@ impl Shell {
                 }
             }
             Message::Ipc(ipc::Command::ScreenReader) => Task::future(screen_reader::toggle()).discard(),
+            Message::Sharing(on) => {
+                self.sharing = on;
+                Task::none()
+            }
+            Message::StopSharing => Task::future(sharing::stop()).discard(),
             Message::ScreenReader(on) => {
                 self.screen_reader.set(on);
                 Task::future(screen_reader::set_accessibility(on)).discard()
