@@ -341,6 +341,8 @@ pub struct Oriel {
     /// Processes that asked (over D-Bus) for blur behind their windows:
     /// Avalonia apps, whose Wayland backend has no blur protocol.
     pub blur_pids: std::collections::HashSet<u32>,
+    /// Screen readers watching or grabbing keys (see `a11y.rs`).
+    pub a11y_keyboard: crate::a11y::KeyboardMonitor,
     /// Whether blur is on, for those processes to follow.
     pub blur_watch: tokio::sync::watch::Sender<bool>,
     /// Dark title bars and menus, following the desktop colour scheme.
@@ -608,6 +610,7 @@ impl Oriel {
             screenshot_clipboard,
             translucency: desktop_settings.translucency,
             blur_pids: Default::default(),
+            a11y_keyboard: Default::default(),
             blur_watch: tokio::sync::watch::channel(blur_on).0,
             input_from_file,
             outputs_from_file,
@@ -1342,6 +1345,7 @@ impl State {
             let export = crate::xwayland::session_environment_commands(oriel, false);
             crate::appearance::watch(&oriel.loop_handle, export, oriel.spawn_env.clone());
             crate::dbus::serve(&oriel.loop_handle, oriel.blur_watch.subscribe());
+            crate::a11y::serve(&oriel.loop_handle);
         }
         if oriel.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);

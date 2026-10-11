@@ -214,6 +214,25 @@ fn handle_key(
         if oriel.switcher.is_some() && !mods.alt {
             switch_now = true;
         }
+        // The screen reader's keys (its modifier and what is typed with it)
+        // go to it alone; VT switching stays the user's escape hatch.
+        let modified = handle.modified_sym();
+        if !(keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&modified.raw()) {
+            let event = crate::a11y::KeyEvent {
+                released: key_state == KeyState::Released,
+                state: mods.serialized.depressed | mods.serialized.latched | mods.serialized.locked,
+                keysym: modified.raw(),
+                unichar: modified.key_char().map_or(0, u32::from),
+                keycode: keycode.raw() as u16,
+            };
+            let delay =
+                std::time::Duration::from_millis(oriel.config.input.keyboard.repeat_delay.max(0) as u64);
+            if oriel.a11y_keyboard.key(event, delay) {
+                oriel.suppressed_keys.remove(&keycode);
+                return FilterResult::Intercept(None);
+            }
+        }
+
         if key_state == KeyState::Released {
             if oriel.super_tap.take_if(|k| *k == keycode).is_some()
                 && let Some(action) = oriel.config.keybindings.super_tap()

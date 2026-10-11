@@ -8,6 +8,7 @@
 // interior mutability clippy sees is the object's user data.
 #![allow(clippy::mutable_key_type)]
 
+mod a11y;
 mod animation;
 mod appearance;
 mod backend;
