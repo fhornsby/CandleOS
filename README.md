@@ -32,7 +32,10 @@ Reduce Motion setting in Oriel Settings turns this off.
 Windows snap like on Windows: drag one to the left or right edge of the
 screen to fill that half, into a corner for a quarter, or to the top to
 maximize (a preview shows where it goes); Super+Left/Right/Up/Down do the
-same from the keyboard. Alt+Tab shows live thumbnails of the open windows,
+same from the keyboard. Snapping into a half offers the other windows in
+the other half (snap assist): click one, or pick it with the arrow keys and
+Return, to fill it. Windows snapped side by side share the line between
+them: drag it to resize both. Alt+Tab shows live thumbnails of the open windows,
 most recently used first; let go of Alt to switch. Several desktops work
 like Windows' virtual desktops: the Task View button next to search lists
 them (switch, add, close), Ctrl+Super+Left/Right switch, Ctrl+Super+D adds

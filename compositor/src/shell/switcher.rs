@@ -34,9 +34,12 @@ use crate::state::Oriel;
 const THUMB_W: i32 = 220;
 const THUMB_H: i32 = 140;
 const LABEL_H: i32 = 30;
-const GAP: i32 = 14;
-const PAD: i32 = 18;
+pub(super) const GAP: i32 = 14;
+pub(super) const PAD: i32 = 18;
 const RADIUS: f32 = 18.0;
+
+/// The thumbnail size at full scale.
+pub(super) const THUMB: (i32, i32) = (THUMB_W, THUMB_H);
 
 pub type ThumbnailElement<R> = RelocateRenderElement<RescaleRenderElement<WaylandSurfaceRenderElement<R>>>;
 
@@ -47,17 +50,20 @@ pub struct Switcher {
     cache: Option<(CacheKey, MemoryRenderBuffer)>,
 }
 
+/// What a card of thumbnails looks like, to redraw it only when that changes.
 #[derive(Debug, Clone, PartialEq)]
-struct CacheKey {
-    size: (i32, i32),
-    scale_milli: i32,
-    selected: usize,
-    titles: Vec<String>,
-    dark: bool,
+pub(super) struct CacheKey {
+    /// The card's size in physical pixels.
+    pub size: (i32, i32),
+    pub scale_milli: i32,
+    pub thumb: (i32, i32),
+    pub selected: Option<usize>,
+    pub titles: Vec<String>,
+    pub dark: bool,
 }
 
 /// Windows that can be switched to, most recently used first.
-fn candidates(oriel: &Oriel) -> Vec<Window> {
+pub(super) fn candidates(oriel: &Oriel) -> Vec<Window> {
     let mut windows: Vec<Window> = oriel
         .space
         .elements()
@@ -114,30 +120,39 @@ impl Switcher {
         output_size: Size<i32, Logical>,
     ) -> (Rectangle<i32, Logical>, Vec<Rectangle<i32, Logical>>) {
         let n = self.windows.len() as i32;
-        let cell = Size::from((THUMB_W, THUMB_H + LABEL_H));
-        let max_cols = ((output_size.w - 2 * PAD - 80 + GAP) / (cell.w + GAP)).max(1);
-        let cols = n.min(max_cols);
-        let rows = (n + cols - 1) / cols;
-        let width = cols * cell.w + (cols - 1) * GAP + 2 * PAD;
-        let height = rows * cell.h + (rows - 1) * GAP + 2 * PAD;
+        let thumb = Size::from(THUMB);
+        let max_cols = ((output_size.w - 2 * PAD - 80 + GAP) / (thumb.w + GAP)).max(1);
+        let (size, cells) = grid(n, n.min(max_cols), thumb);
+        let card_size = size + Size::from((2 * PAD, 2 * PAD));
         let card = Rectangle::new(
-            Point::from(((output_size.w - width) / 2, (output_size.h - height) / 2)),
-            Size::from((width, height)),
+            Point::from(((output_size.w - card_size.w) / 2, (output_size.h - card_size.h) / 2)),
+            card_size,
         );
-        let cells = (0..n)
-            .map(|i| {
-                let (row, col) = (i / cols, i % cols);
-                // The last row is centred when it is not full.
-                let in_row = if row == rows - 1 { n - row * cols } else { cols };
-                let offset = (cols - in_row) * (cell.w + GAP) / 2;
-                Rectangle::new(
-                    card.loc + Point::from((PAD + offset + col * (cell.w + GAP), PAD + row * (cell.h + GAP))),
-                    cell,
-                )
-            })
-            .collect();
-        (card, cells)
+        let offset = card.loc + Point::from((PAD, PAD));
+        (card, cells.into_iter().map(|c| Rectangle::new(c.loc + offset, c.size)).collect())
     }
+}
+
+/// `n` cells for thumbnails of size `thumb` with their titles, in rows of
+/// `cols`, the last row centred: the grid's size and the cells within it.
+pub(super) fn grid(
+    n: i32,
+    cols: i32,
+    thumb: Size<i32, Logical>,
+) -> (Size<i32, Logical>, Vec<Rectangle<i32, Logical>>) {
+    let cols = cols.clamp(1, n.max(1));
+    let cell = Size::from((thumb.w, thumb.h + LABEL_H));
+    let rows = (n + cols - 1) / cols;
+    let size = Size::from((cols * cell.w + (cols - 1) * GAP, rows * cell.h + (rows - 1).max(0) * GAP));
+    let cells = (0..n)
+        .map(|i| {
+            let (row, col) = (i / cols, i % cols);
+            let in_row = if row == rows - 1 { n - row * cols } else { cols };
+            let offset = (cols - in_row) * (cell.w + GAP) / 2;
+            Rectangle::new(Point::from((offset + col * (cell.w + GAP), row * (cell.h + GAP))), cell)
+        })
+        .collect();
+    (size, cells)
 }
 
 /// The card's area on its output, for blurring behind it.
@@ -168,41 +183,93 @@ where
     switcher.selected = switcher.selected.min(switcher.windows.len() - 1);
     let (card, cells) = switcher.layout(output_size);
 
+    let thumb = Size::from(THUMB);
     let mut thumbnails = Vec::new();
     for (window, cell) in switcher.windows.iter().zip(&cells) {
-        let geometry = window.geometry();
-        if geometry.size.w <= 0 || geometry.size.h <= 0 {
-            continue;
-        }
-        let fit =
-            (THUMB_W as f64 / geometry.size.w as f64).min(THUMB_H as f64 / geometry.size.h as f64).min(1.0);
-        let shown = geometry.size.to_f64().upscale(fit);
-        let thumb_loc = cell.loc.to_f64()
-            + Point::from(((THUMB_W as f64 - shown.w) / 2.0, (THUMB_H as f64 - shown.h) / 2.0));
-        let target: Point<i32, Physical> = thumb_loc.to_physical(scale).to_i32_round();
-        // Render at the origin, shrink around it, then move into the cell.
-        let origin: Point<i32, Physical> =
-            (Point::from((0, 0)) - geometry.loc).to_physical_precise_round(scale);
-        let elements: Vec<WaylandSurfaceRenderElement<R>> =
-            AsRenderElements::<R>::render_elements(window, renderer, origin, scale, 1.0);
-        thumbnails.extend(elements.into_iter().map(|element| {
+        thumbnails.extend(thumbnail(window, renderer, cell.loc, thumb, scale));
+    }
+    let titles = switcher.windows.iter().map(title).collect();
+    let card_element = card_element(
+        &mut switcher.cache,
+        renderer,
+        card,
+        &cells,
+        thumb,
+        Some(switcher.selected),
+        titles,
+        dark,
+        scale,
+    )?;
+    Some((thumbnails, card_element))
+}
+
+/// A live picture of `window`, shrunk to fit `thumb` and centred in the
+/// thumbnail at `loc` (relative to the output).
+pub(super) fn thumbnail<R>(
+    window: &Window,
+    renderer: &mut R,
+    loc: Point<i32, Logical>,
+    thumb: Size<i32, Logical>,
+    scale: Scale<f64>,
+) -> Vec<ThumbnailElement<R>>
+where
+    R: Renderer + ImportAll + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let geometry = window.geometry();
+    if geometry.size.w <= 0 || geometry.size.h <= 0 {
+        return Vec::new();
+    }
+    let fit = (thumb.w as f64 / geometry.size.w as f64).min(thumb.h as f64 / geometry.size.h as f64).min(1.0);
+    let shown = geometry.size.to_f64().upscale(fit);
+    let thumb_loc =
+        loc.to_f64() + Point::from(((thumb.w as f64 - shown.w) / 2.0, (thumb.h as f64 - shown.h) / 2.0));
+    let target: Point<i32, Physical> = thumb_loc.to_physical(scale).to_i32_round();
+    // Render at the origin, shrink around it, then move into the cell.
+    let origin: Point<i32, Physical> = (Point::from((0, 0)) - geometry.loc).to_physical_precise_round(scale);
+    let elements: Vec<WaylandSurfaceRenderElement<R>> =
+        AsRenderElements::<R>::render_elements(window, renderer, origin, scale, 1.0);
+    elements
+        .into_iter()
+        .map(|element| {
             RelocateRenderElement::from_element(
                 RescaleRenderElement::from_element(element, Point::from((0, 0)), fit),
                 target,
                 Relocate::Relative,
             )
-        }));
-    }
+        })
+        .collect()
+}
 
+/// The card behind the thumbnails, with their titles and the selection,
+/// drawn again only when it changes (`cache`). `card` and `cells` are
+/// relative to the output.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn card_element<R>(
+    cache: &mut Option<(CacheKey, MemoryRenderBuffer)>,
+    renderer: &mut R,
+    card: Rectangle<i32, Logical>,
+    cells: &[Rectangle<i32, Logical>],
+    thumb: Size<i32, Logical>,
+    selected: Option<usize>,
+    titles: Vec<String>,
+    dark: bool,
+    scale: Scale<f64>,
+) -> Option<MemoryRenderBufferRenderElement<R>>
+where
+    R: Renderer + ImportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
     let physical = card.to_physical_precise_round(scale);
     let key = CacheKey {
         size: (physical.size.w, physical.size.h),
         scale_milli: (scale.x * 1000.0).round() as i32,
-        selected: switcher.selected,
-        titles: switcher.windows.iter().map(title).collect(),
+        thumb: (thumb.w, thumb.h),
+        selected,
+        titles,
         dark,
     };
-    if switcher.cache.as_ref().is_none_or(|(k, _)| *k != key) {
+    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
         let local_cells: Vec<Rectangle<i32, Logical>> =
             cells.iter().map(|c| Rectangle::new(c.loc - card.loc, c.size)).collect();
         let pixmap = draw_card(&key, &local_cells, scale.x as f32);
@@ -214,10 +281,10 @@ where
             Transform::Normal,
             None,
         );
-        switcher.cache = Some((key, buffer));
+        *cache = Some((key, buffer));
     }
-    let (key, buffer) = switcher.cache.as_ref()?;
-    let card_element = MemoryRenderBufferRenderElement::from_buffer(
+    let (key, buffer) = cache.as_ref()?;
+    MemoryRenderBufferRenderElement::from_buffer(
         renderer,
         physical.loc.to_f64(),
         buffer,
@@ -226,16 +293,16 @@ where
         Some(card.size),
         Kind::Unspecified,
     )
-    .ok()?;
-    Some((thumbnails, card_element))
+    .ok()
 }
 
-fn title(window: &Window) -> String {
+pub(super) fn title(window: &Window) -> String {
     let title = window.title();
     if title.is_empty() { window.app_id() } else { title }
 }
 
 fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> Pixmap {
+    let (thumb_w, thumb_h) = key.thumb;
     let (w, h) = (key.size.0.max(1) as u32, key.size.1.max(1) as u32);
     let mut pixmap = Pixmap::new(w, h).expect("non-empty switcher");
     let s = SkTransform::from_scale(scale, scale);
@@ -258,9 +325,9 @@ fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> P
     }
     for (i, cell) in cells.iter().enumerate() {
         let (x, y) = (cell.loc.x as f32, cell.loc.y as f32);
-        if i == key.selected
+        if key.selected == Some(i)
             && let Some(path) =
-                rect(x - 6.0, y - 6.0, THUMB_W as f32 + 12.0, (THUMB_H + LABEL_H) as f32 + 8.0, 12.0)
+                rect(x - 6.0, y - 6.0, thumb_w as f32 + 12.0, (thumb_h + LABEL_H) as f32 + 8.0, 12.0)
         {
             let mut paint = Paint { anti_alias: true, ..Paint::default() };
             paint.set_color(if key.dark {
@@ -283,18 +350,38 @@ fn draw_card(key: &CacheKey, cells: &[Rectangle<i32, Logical>], scale: f32) -> P
             &Label {
                 text: &key.titles[i],
                 size: 12.5,
-                weight: if i == key.selected {
+                weight: if key.selected == Some(i) {
                     cosmic_text::Weight::SEMIBOLD
                 } else {
                     cosmic_text::Weight::NORMAL
                 },
                 color,
-                max_width: THUMB_W as f32 - 8.0,
-                x: x + THUMB_W as f32 / 2.0,
-                center_y: y + THUMB_H as f32 + LABEL_H as f32 / 2.0 + 2.0,
+                max_width: thumb_w as f32 - 8.0,
+                x: x + thumb_w as f32 / 2.0,
+                center_y: y + thumb_h as f32 + LABEL_H as f32 / 2.0 + 2.0,
                 centered: true,
             },
         );
     }
     pixmap
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_centres_the_last_row() {
+        let thumb = Size::from((100, 60));
+        let (size, cells) = grid(5, 3, thumb);
+        let cell_h = 60 + LABEL_H;
+        assert_eq!(size, Size::from((3 * 100 + 2 * GAP, 2 * cell_h + GAP)));
+        assert_eq!(cells[0].loc, Point::from((0, 0)));
+        assert_eq!(cells[2].loc, Point::from((2 * (100 + GAP), 0)));
+        // Two cells in the last row, half a cell in from the left.
+        assert_eq!(cells[3].loc, Point::from(((100 + GAP) / 2, cell_h + GAP)));
+        let (one, cells) = grid(1, 4, thumb);
+        assert_eq!(one, Size::from((100, cell_h)));
+        assert_eq!(cells.len(), 1);
+    }
 }

@@ -354,6 +354,11 @@ pub struct Oriel {
     pub screens_off: bool,
     /// Where a dragged window would snap, shown while dragging.
     pub snap_preview: Option<crate::shell::snap::Preview>,
+    /// Where the divider between snapped halves is on each screen (by
+    /// name), as a fraction of its width; the middle when not there.
+    pub snap_splits: HashMap<String, f64>,
+    /// The windows offered for the other half after snapping one.
+    pub snap_assist: Option<crate::shell::snap_assist::SnapAssist>,
     /// The Alt+Tab switcher while it is open.
     pub switcher: Option<crate::shell::switcher::Switcher>,
     /// Windows and popups opening, desktops switching.
@@ -620,6 +625,8 @@ impl Oriel {
             screen_off_after: desktop_settings.screen_off_after,
             screens_off: false,
             snap_preview: None,
+            snap_splits: HashMap::new(),
+            snap_assist: None,
             switcher: None,
             animations: Default::default(),
             night_shift: desktop_settings.night_shift.clone(),
@@ -1374,6 +1381,7 @@ impl State {
         self.oriel.refresh();
         crate::displays::write_status_if_dirty(self);
         crate::shell::window_menu::refresh(self);
+        crate::shell::snap_assist::refresh(self);
         self.update_keyboard_focus();
         crate::shell::send_pending_configures(&self.oriel);
         self.process_pending_unblocks();

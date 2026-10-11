@@ -270,6 +270,24 @@ where
         }
     }
 
+    // Snap assist: the other windows in the free half, blurred behind.
+    let assist_area = crate::shell::snap_assist::card_area(oriel, output);
+    if let Some((thumbnails, card)) = crate::shell::snap_assist::elements(oriel, renderer, output, scale) {
+        elements.extend(thumbnails.into_iter().map(OutputRenderElement::Thumbnail));
+        let start = elements.len();
+        elements.push(OutputRenderElement::Memory(card));
+        if oriel.blur_enabled()
+            && let Some(area) = assist_area
+        {
+            let request = BlurRequest {
+                key: u64::MAX - 2,
+                area: area.to_physical_precise_round(scale),
+                mask: BlurMask { alpha_low: 0.5, alpha_high: 0.7, rects: Vec::new() },
+            };
+            blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
+        }
+    }
+
     // Where a dragged window would snap: under the dragged (topmost)
     // window, over the others.
     let snap_preview = oriel

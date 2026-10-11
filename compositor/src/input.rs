@@ -51,6 +51,8 @@ enum KeyAction {
     SwitcherMove(bool),
     SwitcherCommit,
     SwitcherCancel,
+    /// Navigation in snap assist.
+    SnapAssist(Keysym),
 }
 
 pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent<B>) {
@@ -207,6 +209,7 @@ fn handle_key(
     let mut tapped = None;
     let mut repeat = None;
     let mut switch_now = false;
+    let mut close_assist = false;
     let action = keyboard.input(state, keycode, key_state, serial, time, |state, mods, handle| {
         let oriel = &mut state.oriel;
         // Letting go of Alt picks the window in the switcher; the release
@@ -296,6 +299,15 @@ fn handle_key(
             }));
         }
 
+        // Snap assist takes the keys it uses; any other closes it.
+        if oriel.snap_assist.is_some() {
+            if !mods.logo && shell::snap_assist::takes_key(sym) {
+                oriel.suppressed_keys.insert(keycode);
+                return FilterResult::Intercept(Some(KeyAction::SnapAssist(sym)));
+            }
+            close_assist = true;
+        }
+
         // The window menu takes the keyboard while it is open.
         if oriel.window_menu.is_some() {
             oriel.suppressed_keys.insert(keycode);
@@ -317,6 +329,9 @@ fn handle_key(
         && let Some((_, token)) = state.oriel.binding_repeat.take_if(|(k, _)| *k == keycode)
     {
         state.oriel.loop_handle.remove(token);
+    }
+    if close_assist {
+        shell::snap_assist::close(state);
     }
     if let Some(Some(action)) = action {
         run_action(state, action);
@@ -404,6 +419,9 @@ fn run_action(state: &mut State, action: KeyAction) {
         KeyAction::SwitcherMove(forward) => shell::switcher::advance(oriel, forward),
         KeyAction::SwitcherCommit => shell::switcher::commit(oriel),
         KeyAction::SwitcherCancel => shell::switcher::cancel(oriel),
+        KeyAction::SnapAssist(keysym) => {
+            shell::snap_assist::handle_key(state, keysym);
+        }
         KeyAction::VtSwitch(vt) => {
             info!(vt, "Switching VT");
             state.backend.change_vt(vt);
@@ -438,8 +456,13 @@ fn run_action(state: &mut State, action: KeyAction) {
                 if let Some(window) = oriel.focused_window.clone() {
                     use shell::snap;
                     match action {
-                        Action::SnapLeft => snap::snap_side(oriel, &window, true),
-                        Action::SnapRight => snap::snap_side(oriel, &window, false),
+                        Action::SnapLeft | Action::SnapRight => {
+                            snap::snap_side(oriel, &window, action == Action::SnapLeft);
+                            let zone = shell::window_state(&window).snapped;
+                            if let Some(zone) = zone {
+                                shell::snap_assist::offer(state, &window, zone, true);
+                            }
+                        }
                         Action::SnapUp => snap::snap_up(oriel, &window),
                         _ => snap::snap_down(oriel, &window),
                     }
@@ -974,7 +997,9 @@ fn on_touch_down<B: InputBackend>(state: &mut State, event: B::TouchDownEvent) {
         return;
     };
     // A touch while the window menu is open belongs to the menu.
-    if crate::shell::window_menu::handle_touch(state, location) {
+    if crate::shell::window_menu::handle_touch(state, location)
+        || crate::shell::snap_assist::handle_touch(state, location)
+    {
         return;
     }
     let serial = SERIAL_COUNTER.next_serial();

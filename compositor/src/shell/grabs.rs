@@ -241,8 +241,15 @@ pub fn start_resize(
     if !has_grab || !grab_focus_matches(&start_data.focus, window) {
         return;
     }
-    window_state(window).resize = ResizeState::Resizing(data);
-    let grab = PointerResizeGrab { start_data, window: window.clone(), data, last_size: geometry.size };
+    // A snapped window's inner edge is the divider between the halves.
+    let inner = edges.intersects(ResizeEdge::LEFT | ResizeEdge::RIGHT)
+        && super::snap::is_inner_edge(window, edges.intersects(ResizeEdge::LEFT));
+    let split = inner.then(|| super::output_for_window(&state.oriel, window)).flatten();
+    if split.is_none() {
+        window_state(window).resize = ResizeState::Resizing(data);
+    }
+    let grab =
+        PointerResizeGrab { start_data, window: window.clone(), data, last_size: geometry.size, split };
     pointer.set_grab(state, grab, serial, Focus::Clear);
 }
 
@@ -479,7 +486,14 @@ impl PointerGrab<State> for PointerMoveGrab {
         }
         match target {
             super::snap::Target::Maximize => super::set_maximized(oriel, &self.window, true),
-            super::snap::Target::Zone(zone) => super::snap::set_snapped(oriel, &self.window, Some(zone)),
+            super::snap::Target::Zone(zone) => {
+                super::snap::set_snapped(oriel, &self.window, Some(zone));
+                // Offer the other half once this grab is gone.
+                let window = self.window.clone();
+                oriel
+                    .loop_handle
+                    .insert_idle(move |state| super::snap_assist::offer(state, &window, zone, false));
+            }
         }
     }
 }
@@ -489,6 +503,9 @@ pub struct PointerResizeGrab {
     window: Window,
     data: ResizeData,
     last_size: Size<i32, Logical>,
+    /// Moving the divider between snapped windows on this output, rather
+    /// than resizing the one window.
+    split: Option<Output>,
 }
 
 impl PointerGrab<State> for PointerResizeGrab {
@@ -502,6 +519,10 @@ impl PointerGrab<State> for PointerResizeGrab {
         handle.motion(data, None, event);
         if !self.window.alive() {
             handle.unset_grab(self, data, event.serial, event.time, true);
+            return;
+        }
+        if let Some(output) = &self.split {
+            super::snap::drag_split(&mut data.oriel, output, event.location.x, false);
             return;
         }
         let delta = event.location - self.start_data.location;
@@ -522,6 +543,11 @@ impl PointerGrab<State> for PointerResizeGrab {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
             handle.unset_grab(self, data, event.serial, event.time, true);
+            if let Some(output) = &self.split {
+                let x = handle.current_location().x;
+                super::snap::drag_split(&mut data.oriel, output, x, true);
+                return;
+            }
             finish_resize(&mut data.oriel, &self.window, self.data, self.last_size, event.serial);
         }
     }

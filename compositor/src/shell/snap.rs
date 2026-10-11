@@ -2,6 +2,11 @@
 //! of a screen to fill that half, into a corner for a quarter, to the top
 //! to maximize; Super+arrows do the same from the keyboard. Dragging a
 //! snapped window away gives it back its old size.
+//!
+//! Snapped windows on a screen share one divider between the halves:
+//! dragging a snapped window's inner edge moves it, resizing the windows on
+//! both sides together. Snapping into a half offers the other windows for
+//! the other half ([`super::snap_assist`]).
 
 use smithay::{
     backend::{
@@ -21,7 +26,7 @@ use smithay::{
 };
 use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke, Transform as SkTransform};
 
-use super::{configure_geometry, decorations, output_for_window, window_state};
+use super::{WindowExt, configure_geometry, decorations, output_for_window, window_state};
 use crate::state::Oriel;
 
 /// How close to a screen edge the pointer must be to snap. Generous: in a
@@ -49,9 +54,30 @@ pub enum Target {
     Maximize,
 }
 
-/// The part of the usable area a zone covers, title bar included.
-fn zone_frame(area: Rectangle<i32, Logical>, zone: Zone) -> Rectangle<i32, Logical> {
-    let half_w = area.size.w / 2;
+/// The divider can't go nearer an edge than this fraction of the screen.
+const SPLIT_MIN: f64 = 0.2;
+
+impl Zone {
+    pub fn is_left(self) -> bool {
+        matches!(self, Zone::Left | Zone::TopLeft | Zone::BottomLeft)
+    }
+
+    /// The half on the other side.
+    pub fn opposite_half(self) -> Zone {
+        if self.is_left() { Zone::Right } else { Zone::Left }
+    }
+}
+
+/// Where the divider between the left and right zones is on `output`, as a
+/// fraction of its width.
+pub fn split(oriel: &Oriel, output: &Output) -> f64 {
+    oriel.snap_splits.get(&output.name()).copied().unwrap_or(0.5)
+}
+
+/// The part of the usable area a zone covers, title bar included, with the
+/// divider at `split`.
+fn zone_frame(area: Rectangle<i32, Logical>, zone: Zone, split: f64) -> Rectangle<i32, Logical> {
+    let half_w = (area.size.w as f64 * split).round() as i32;
     let half_h = area.size.h / 2;
     let (x, w) = match zone {
         Zone::Left | Zone::TopLeft | Zone::BottomLeft => (area.loc.x, half_w),
@@ -67,7 +93,7 @@ fn zone_frame(area: Rectangle<i32, Logical>, zone: Zone) -> Rectangle<i32, Logic
 
 /// The window's content rectangle in a zone (below its title bar).
 fn zone_content(oriel: &Oriel, window: &Window, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
-    let mut frame = zone_frame(oriel.usable_area(output), zone);
+    let mut frame = zone_frame(oriel.usable_area(output), zone, split(oriel, output));
     if decorations::is_server_side(oriel, window) {
         frame.loc.y += decorations::TITLEBAR_HEIGHT;
         frame.size.h = (frame.size.h - decorations::TITLEBAR_HEIGHT).max(1);
@@ -105,7 +131,7 @@ pub fn target_at(oriel: &Oriel, pointer: Point<f64, Logical>) -> Option<(Output,
 pub fn preview_frame(oriel: &Oriel, output: &Output, target: Target) -> Rectangle<i32, Logical> {
     let area = oriel.usable_area(output);
     match target {
-        Target::Zone(zone) => zone_frame(area, zone),
+        Target::Zone(zone) => zone_frame(area, zone, split(oriel, output)),
         Target::Maximize => area,
     }
 }
@@ -114,17 +140,42 @@ pub fn is_snapped(window: &Window) -> bool {
     window_state(window).snapped.is_some()
 }
 
+/// The part of `output` a zone covers (title bar included).
+pub fn zone_area(oriel: &Oriel, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
+    zone_frame(oriel.usable_area(output), zone, split(oriel, output))
+}
+
+/// The snapped windows on `output`.
+pub fn snapped_on(oriel: &Oriel, output: &Output) -> Vec<(Window, Zone)> {
+    oriel
+        .space
+        .elements()
+        .filter_map(|w| Some((w.clone(), window_state(w).snapped?)))
+        .filter(|(w, _)| output_for_window(oriel, w).as_ref() == Some(output))
+        .collect()
+}
+
 /// Snap `window` into `zone`, or (`None`) give it back its size from
 /// before it was snapped.
 pub fn set_snapped(oriel: &mut Oriel, window: &Window, zone: Option<Zone>) {
-    if window_state(window).fullscreen_output.is_some() {
-        return;
-    }
     let Some(output) = output_for_window(oriel, window) else {
         return;
     };
+    snap_on(oriel, window, zone, &output);
+}
+
+/// [`set_snapped`], on `output` (which the window may not be on yet).
+pub fn snap_on(oriel: &mut Oriel, window: &Window, zone: Option<Zone>, output: &Output) {
+    if window_state(window).fullscreen_output.is_some() {
+        return;
+    }
+    let output = output.clone();
     match zone {
         Some(zone) => {
+            // The first window snapped on a screen starts from the middle.
+            if snapped_on(oriel, &output).iter().all(|(w, _)| w == window) {
+                oriel.snap_splits.remove(&output.name());
+            }
             let current = oriel.space.element_geometry(window);
             let was_maximized = {
                 let mut state = window_state(window);
@@ -160,6 +211,41 @@ pub fn set_snapped(oriel: &mut Oriel, window: &Window, zone: Option<Zone>) {
         }
     }
     oriel.foreign_toplevel_refresh();
+}
+
+/// Whether resizing `window` from `left_edge` (or its right edge) moves the
+/// divider: a snapped window's inner edge.
+pub fn is_inner_edge(window: &Window, left_edge: bool) -> bool {
+    window_state(window).snapped.is_some_and(|zone| zone.is_left() != left_edge)
+}
+
+/// Move the divider on `output` to `x` (global), as far as the snapped
+/// windows' minimum sizes allow, and fit them to it. `done` ends the drag.
+pub fn drag_split(oriel: &mut Oriel, output: &Output, x: f64, done: bool) {
+    let area = oriel.usable_area(output);
+    let width = area.size.w.max(1) as f64;
+    let windows = snapped_on(oriel, output);
+    let min_left =
+        windows.iter().filter(|(_, z)| z.is_left()).map(|(w, _)| w.min_size().w).max().unwrap_or(0);
+    let min_right =
+        windows.iter().filter(|(_, z)| !z.is_left()).map(|(w, _)| w.min_size().w).max().unwrap_or(0);
+    let low = SPLIT_MIN.max(min_left as f64 / width);
+    let high = (1.0 - SPLIT_MIN).min(1.0 - min_right as f64 / width);
+    let split = ((x - area.loc.x as f64) / width).clamp(low, high.max(low));
+    oriel.snap_splits.insert(output.name(), split);
+    for (window, zone) in windows {
+        if let Some(toplevel) = window.toplevel() {
+            toplevel.with_pending_state(|state| {
+                if done {
+                    state.states.unset(xdg_toplevel::State::Resizing);
+                } else {
+                    state.states.set(xdg_toplevel::State::Resizing);
+                }
+            });
+        }
+        let area = zone_content(oriel, &window, output, zone);
+        configure_geometry(oriel, &window, area);
+    }
 }
 
 /// Tell the client which of its edges touch others, so it can square off
@@ -339,13 +425,17 @@ mod tests {
     #[test]
     fn zones_split_the_area() {
         let area = Rectangle::new(Point::from((0, 0)), Size::from((1921, 1029)));
-        let left = zone_frame(area, Zone::Left);
-        let right = zone_frame(area, Zone::Right);
-        assert_eq!(left.size.w + right.size.w, 1921);
-        assert_eq!(right.loc.x, left.size.w);
-        let top = zone_frame(area, Zone::TopRight);
-        let bottom = zone_frame(area, Zone::BottomRight);
-        assert_eq!(top.size.h + bottom.size.h, 1029);
-        assert_eq!(bottom.loc.y, top.size.h);
+        for split in [0.5, 0.3, 0.72] {
+            let left = zone_frame(area, Zone::Left, split);
+            let right = zone_frame(area, Zone::Right, split);
+            assert_eq!(left.size.w + right.size.w, 1921);
+            assert_eq!(right.loc.x, left.size.w);
+            assert_eq!(left.size.w, (1921.0 * split).round() as i32);
+            let top = zone_frame(area, Zone::TopRight, split);
+            let bottom = zone_frame(area, Zone::BottomRight, split);
+            assert_eq!(top.size.h + bottom.size.h, 1029);
+            assert_eq!(bottom.loc.y, top.size.h);
+            assert_eq!(top.loc.x, right.loc.x);
+        }
     }
 }

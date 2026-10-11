@@ -14,7 +14,7 @@ Status: **done**, **partial**, **todo**.
 | xfwm4: decorations | server-side title bars with traffic lights, window menu (right-click, long-press, `show_window_menu`) | done |
 | xfwm4: compositing effects | blur, shadows | done |
 | xfwm4: Alt+Tab switcher with previews | live thumbnails, most recently used first | done |
-| xfwm4: edge snapping / tiling (Windows "Snap") | drag to edges and corners, Super+arrows | done |
+| xfwm4: edge snapping / tiling (Windows "Snap") | drag to edges and corners, Super+arrows, snap assist, shared divider | done |
 | xfwm4: workspaces | virtual desktops, Task View button, `ext-workspace-v1` | done |
 | xfce4-panel: tasklist, launcher, clock | `oriel-shell` taskbar | done |
 | xfce4-panel: start menu / appfinder | start menu with search | done |
