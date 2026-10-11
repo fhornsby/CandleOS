@@ -22,7 +22,7 @@ depending on big-tech stacks where a community alternative exists.
 
 * **GTK, GLib/GObject/GIO** and **Qt**: not linked by Oriel components.
   System daemons that use them internally (NetworkManager, UPower, BlueZ
-  tools, PipeWire's WirePlumber) are fine to *talk to* over D-Bus or their
+  tools, PipeWire's WirePlumber, AccountsService) are fine to *talk to* over D-Bus or their
   native protocols, but we never link their client libraries (libnm,
   libupower-glib, ...).
 * **Skia, Dawn, ANGLE, Chromium/Electron.**

@@ -176,15 +176,16 @@ if [ $deps -eq 1 ]; then
     # or tuned-ppd where that replaced it), desktop settings (gsettings with
     # dconf, which Oriel Settings uses for appearance), polkit, which
     # lets the logged-in user switch Wi-Fi and Bluetooth, and
-    # xdg-terminal-exec, which opens the default terminal, and Qt's portal
+    # xdg-terminal-exec, which opens the default terminal, Qt's portal
     # plugins, which give Qt apps the Oriel file dialogs (and dark mode on
-    # Qt 6.5 and newer).
+    # Qt 6.5 and newer), and AccountsService, through which Oriel Settings
+    # adds, changes and deletes user accounts.
     services=
     for package in network-manager wpasupplicant wireless-regdb dnsmasq-base \
         bluez pipewire-audio pipewire-pulse wireplumber rtkit upower \
         libglib2.0-bin gsettings-desktop-schemas dconf-gsettings-backend polkitd \
         xdg-terminal-exec qt6-xdgdesktopportal-platformtheme \
-        qt5-xdgdesktopportal-platformtheme; do
+        qt5-xdgdesktopportal-platformtheme accountsservice; do
         available "$package" && services="$services $package"
     done
     for package in power-profiles-daemon tuned-ppd; do
