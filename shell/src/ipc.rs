@@ -16,6 +16,8 @@ use tracing::warn;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
     ToggleStartMenu,
+    /// Turn the screen reader on or off (Super+Alt+S).
+    ScreenReader,
     /// Media keys, which the compositor binds to these commands.
     VolumeUp,
     VolumeDown,
@@ -32,6 +34,7 @@ pub enum Command {
 impl Command {
     pub const ALL: &[(&str, Command)] = &[
         ("toggle-start-menu", Self::ToggleStartMenu),
+        ("screen-reader", Self::ScreenReader),
         ("volume-up", Self::VolumeUp),
         ("volume-down", Self::VolumeDown),
         ("volume-mute", Self::VolumeMute),

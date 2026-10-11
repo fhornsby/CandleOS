@@ -25,6 +25,7 @@ mod pins;
 mod pointer;
 mod polkit;
 mod quick_settings;
+mod screen_reader;
 mod session;
 mod start_menu;
 mod status;
@@ -200,6 +201,8 @@ pub struct Shell {
     pub do_not_disturb: bool,
     /// The desktop's dark mode setting; `None` when it can't be changed.
     pub dark_mode: Option<bool>,
+    /// Orca, while the screen reader is on.
+    pub screen_reader: screen_reader::ScreenReader,
     /// Fingerprint of the application directories `apps` was read from,
     /// and a newer one waiting to settle before rescanning.
     apps_fingerprint: u64,
@@ -296,6 +299,7 @@ pub enum Message {
     ToggleBluetooth,
     ToggleDnd,
     Appearance(Option<bool>),
+    ScreenReader(bool),
     ToggleDarkMode,
     Session(session::Event),
     Autostart,
@@ -382,6 +386,7 @@ impl Shell {
             quick: None,
             do_not_disturb: false,
             dark_mode: None,
+            screen_reader: Default::default(),
             apps_fingerprint,
             apps_pending: None,
             hover: None,
@@ -427,6 +432,7 @@ impl Shell {
         subscriptions.push(notifications::subscription().map(Message::Notifications));
         subscriptions.push(status::subscription().map(Message::Status));
         subscriptions.push(appearance::subscription().map(Message::Appearance));
+        subscriptions.push(screen_reader::subscription().map(Message::ScreenReader));
         subscriptions.push(desktop::subscription().map(Message::DesktopSettings));
         subscriptions.push(
             session::idle(session::IdleConfig {
@@ -613,6 +619,11 @@ impl Shell {
                 } else {
                     self.open_menu()
                 }
+            }
+            Message::Ipc(ipc::Command::ScreenReader) => Task::future(screen_reader::toggle()).discard(),
+            Message::ScreenReader(on) => {
+                self.screen_reader.set(on);
+                Task::none()
             }
             Message::Ipc(command) => self.media_key(command),
             Message::ShowOsd(kind) => self.show_osd(kind),

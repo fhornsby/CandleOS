@@ -48,6 +48,14 @@ desktop for New Folder, Open Desktop in Files and Change Wallpaper. A
 launcher only runs once it is trusted (executable): a downloaded one says
 so, and right-click → Allow Launching trusts it.
 
+A screen reader is built in: Super+Alt+S (or Oriel Settings →
+Accessibility) turns Orca on and off, anywhere, the lock screen included.
+Orca reads the apps through AT-SPI and takes its own keys (its Insert or
+Caps Lock modifier) through the compositor's keyboard monitor, the
+`org.freedesktop.a11y.KeyboardMonitor` interface GNOME and KDE provide.
+Avalonia apps serve screen readers from its X11 backend only (12.1), so
+the Oriel apps run through Xwayland while a screen reader is on.
+
 Oriel has its own portal (`oriel-portal`), where apps of every toolkit
 ask the desktop for things: they get Oriel Files as their Open and Save
 dialog and for "Open with", follow dark mode and the accent colour, and can
@@ -183,7 +191,7 @@ Logging is controlled with `ORIEL_LOG` (e.g. `ORIEL_LOG=oriel_compositor=debug`)
 
 Default key bindings: `Super` (tap) start menu, `Super+Return` terminal
 (the first installed of Alacritty, foot and xterm), `Super+Q` close, `Super+Up` maximize, `Super+F`
-fullscreen, `Super+Down` minimize, `Super+L` lock, `Alt+Tab` cycle windows, `Print`
+fullscreen, `Super+Down` minimize, `Super+L` lock, `Super+Alt+S` screen reader, `Alt+Tab` cycle windows, `Print`
 screenshot (saved to `~/Pictures/Screenshots` and copied), `Alt+Print`
 screenshot of the focused window, `Super+Shift+E` quit, `Ctrl+Alt+F1…F12`
 switch VT.

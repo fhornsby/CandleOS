@@ -90,7 +90,7 @@ impl Shell {
             Command::Next => Task::future(crate::media::control("Next")).discard(),
             Command::Previous => Task::future(crate::media::control("Previous")).discard(),
             Command::Stop => Task::future(crate::media::control("Stop")).discard(),
-            Command::ToggleStartMenu => Task::none(),
+            Command::ToggleStartMenu | Command::ScreenReader => Task::none(),
         }
     }
 

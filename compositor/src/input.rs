@@ -271,6 +271,14 @@ fn handle_key(
         }
 
         if oriel.lock_state.is_locked() || shortcuts_inhibited(oriel) {
+            // The screen reader can be turned on anywhere, so a blind user
+            // can unlock the computer or leave a fullscreen game.
+            if let Some(action) = oriel.config.keybindings.action_for(mods, sym)
+                && action.is_screen_reader_toggle()
+            {
+                oriel.suppressed_keys.insert(keycode);
+                return FilterResult::Intercept(Some(KeyAction::Bound(action.clone())));
+            }
             return FilterResult::Forward;
         }
 

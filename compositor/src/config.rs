@@ -487,6 +487,13 @@ pub enum Action {
     None,
 }
 
+impl Action {
+    /// `oriel-shell screen-reader`, which works even on the lock screen.
+    pub fn is_screen_reader_toggle(&self) -> bool {
+        matches!(self, Self::Spawn(command) if command == &["oriel-shell", "screen-reader"])
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Modifiers {
     pub ctrl: bool,
@@ -591,6 +598,8 @@ impl Default for Keybindings {
             ("Ctrl+Super+Shift+Right", Action::MoveToWorkspaceNext),
             ("Ctrl+Super+Shift+Left", Action::MoveToWorkspacePrevious),
             ("Super+L", Action::Spawn(vec!["oriel-shell".into(), "lock".into()])),
+            // The screen reader, as on GNOME.
+            ("Super+Alt+S", shell("screen-reader")),
             ("Super+Return", Action::Terminal),
             ("Print", Action::Screenshot),
             ("Alt+Print", Action::ScreenshotWindow),
