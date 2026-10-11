@@ -89,6 +89,13 @@ pub struct Cli {
     #[arg(long)]
     pub no_session_env: bool,
 
+    /// Run as the login screen's compositor (started by greetd): built-in
+    /// defaults instead of the user's configuration, no key bindings but
+    /// switching VTs, no Xwayland, no session services, and nothing started
+    /// but the command (the greeter).
+    #[arg(long)]
+    pub greeter: bool,
+
     /// Run this command once the compositor is ready, then exit the
     /// compositor when it terminates. Useful for tests and scripted sessions.
     #[arg(last = true)]
@@ -124,6 +131,7 @@ fn main() -> anyhow::Result<()> {
     // A broken config must never prevent the user from logging in, so fall
     // back to defaults and complain loudly instead of aborting.
     let config = match Config::load(cli.config.as_deref()) {
+        _ if cli.greeter => Config::greeter(),
         Ok(config) => config,
         Err(err) => {
             error!("Failed to load configuration, using defaults: {err:#}");

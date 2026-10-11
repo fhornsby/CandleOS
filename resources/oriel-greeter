@@ -1,0 +1,11 @@
+#!/bin/sh
+# The login screen. greetd starts it as its greeter (see the
+# [default_session] in /etc/greetd/config.toml) and, once someone has
+# logged in, starts their Oriel session in its place.
+set -e
+
+# oriel-compositor, oriel-shell and oriel-session sit next to this script.
+here=$(dirname "$(readlink -f "$0")")
+export PATH="$here:$PATH"
+
+exec oriel-compositor --greeter -- oriel-shell greeter --session "$here/oriel-session"

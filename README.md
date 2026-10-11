@@ -85,13 +85,20 @@ git clone https://github.com/fhornsby/Oriel.git && cd Oriel
 
 It installs the packages Oriel needs with apt, Rust with rustup (in
 `~/.cargo`), builds the compositor and the shell, and installs them to
-`/usr/local` with a "Oriel" session for the login screen. It asks for sudo
-when it needs it. Options: `--tty-autostart` starts Oriel when you log in on
-tty1 (for machines without a login screen), `--with-dotnet` adds the .NET 8
-SDK and the Avalonia smoke test, `--uninstall` removes what it installed.
+`/usr/local`. It asks for sudo when it needs it.
 
-Then log out and pick "Oriel" on the login screen, or run `oriel-session`
-from a text console.
+On a computer without a login screen (Ubuntu Server), it also sets up
+Oriel's: [greetd](https://sr.ht/~kennylevinsen/greetd/) with the Oriel
+greeter, which looks like the lock screen. Restart, and the computer starts
+to it: pick who you are, type your password, and you are in Oriel. A
+computer that already has a login screen (GDM, SDDM, LightDM) keeps it, and
+"Oriel" appears in its session list.
+
+Options: `--no-login-screen` leaves how the computer starts alone,
+`--tty-autostart` starts Oriel when you log in on tty1, `--with-dotnet`
+adds the .NET 8 SDK and the Avalonia smoke test, `--uninstall` removes what
+it installed (and puts back greetd's own configuration). Without a login
+screen, run `oriel-session` from a text console.
 
 ## Building
 
@@ -136,6 +143,7 @@ For a display-manager session install (`install.sh` does this, with
 | `shell/target/release/oriel-shell` | `/usr/bin/` |
 | `resources/wallpapers/oriel-default.jpg` | `/usr/share/backgrounds/oriel/` |
 | `resources/oriel-session` | `/usr/bin/` |
+| `resources/oriel-greeter` | `/usr/bin/` (greetd's `default_session` command; see `install.sh`) |
 | `resources/oriel.desktop` | `/usr/share/wayland-sessions/` |
 | `target/release/oriel-portal` | `/usr/libexec/` |
 | `resources/oriel-portals.conf` | `/usr/share/xdg-desktop-portal/` |
@@ -182,7 +190,10 @@ switch VT.
 
 The shell also runs the XDG autostart entries, locks the screen after 10
 idle minutes, before suspend and on `loginctl lock-session` (the lock screen
-is `oriel-shell lock`), and is the notification daemon.
+is `oriel-shell lock`), and is the notification daemon. The login screen is
+the same screen, `oriel-shell greeter`, under `oriel-compositor --greeter`
+(no key bindings, apps or Xwayland); it asks greetd to check the password
+and start `oriel-session`.
 
 ## Testing
 

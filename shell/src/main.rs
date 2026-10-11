@@ -14,6 +14,7 @@ mod desktop;
 mod desktop_icons;
 mod desktops;
 mod glyphs;
+mod greetd;
 mod ipc;
 mod lock;
 mod media;
@@ -70,10 +71,11 @@ fn main() -> anyhow::Result<()> {
         None => {}
         Some("-h" | "--help") => {
             let commands: Vec<&str> = ipc::Command::ALL.iter().map(|(name, _)| *name).collect();
-            println!("Usage: oriel-shell [lock | {}]", commands.join(" | "));
+            println!("Usage: oriel-shell [lock | greeter [--session COMMAND...] | {}]", commands.join(" | "));
             return Ok(());
         }
         Some("lock") => return lock::run(),
+        Some("greeter") => return lock::run_greeter(args),
         Some("-V" | "--version") => {
             println!("oriel-shell {}", env!("CARGO_PKG_VERSION"));
             return Ok(());

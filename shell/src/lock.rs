@@ -1,61 +1,126 @@
-//! The lock screen: `oriel-shell lock`.
+//! The lock screen (`oriel-shell lock`) and, in the same look, the login
+//! screen (`oriel-shell greeter`).
 //!
 //! Runs as its own process on `ext-session-lock-v1`, so if it crashes the
 //! session stays locked (the compositor keeps an opaque cover until a new
 //! locker connects). Laid out like the macOS lock screen: the time over a
-//! blurred wallpaper, the user's picture and a password field below. The
-//! password is checked through PAM on a worker thread.
+//! blurred wallpaper, the user's picture and a password field below.
+//!
+//! Locked, the password is checked through PAM on a worker thread. As the
+//! greeter, it runs under `oriel-compositor --greeter` started by greetd:
+//! it lists the people who can log in, greetd checks the password, and the
+//! session (`oriel-session`) starts once the greeter has exited.
 
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 
 use chrono::Local;
 use iced::{
     Alignment, Background, Border, Color, Element, Event, Length, Subscription, Task, event,
     futures::channel::oneshot,
-    widget::{Space, column, container, image, stack, text, text_input},
+    widget::{Space, button, column, container, image, row, stack, text, text_input},
     window::Id,
 };
 use iced_sessionlock::{settings::Settings, to_session_message};
 use tracing::{info, warn};
 
-use crate::{config::Config, pam, theme, wallpaper};
+use crate::{config::Config, glyphs, greetd, pam, theme, wallpaper};
 
 const PASSWORD_ID: &str = "lock-password";
+const USERNAME_ID: &str = "lock-username";
+
+/// Who logged in last, so the greeter offers them first. Writable by the
+/// greeter's user (install.sh creates it); without it the first person in
+/// /etc/passwd comes first.
+const LAST_USER: &str = "/var/lib/oriel-greeter/last-user";
 
 #[to_session_message]
 #[derive(Debug, Clone)]
 enum Message {
     Tick,
     Input(String),
+    Username(String),
+    SelectUser(usize),
     Submit,
     Checked(Result<(), String>),
     Focus,
+    Power(Power),
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Power {
+    Restart,
+    ShutDown,
+}
+
+/// Someone who can log in.
+#[derive(Debug, Clone)]
+struct User {
+    login: String,
+    /// Full name, or the login.
+    name: String,
+}
+
+#[derive(Clone)]
+enum Mode {
+    /// Locking the session of the user running it.
+    Lock { name: String },
+    /// Logging someone in through greetd.
+    Greeter {
+        users: Vec<User>,
+        selected: usize,
+        /// Typed when there is nobody to list.
+        username: String,
+        session: Vec<String>,
+    },
 }
 
 struct Lock {
+    mode: Mode,
     background: Option<image::Handle>,
-    name: String,
     password: String,
     checking: bool,
     error: Option<String>,
     clock_24h: bool,
 }
 
+/// `oriel-shell lock`
 pub fn run() -> anyhow::Result<()> {
+    launch(Mode::Lock { name: crate::user_name() })
+}
+
+/// `oriel-shell greeter [--session COMMAND...]`
+pub fn run_greeter(args: impl Iterator<Item = String>) -> anyhow::Result<()> {
+    let mut args = args.peekable();
+    let session = if args.peek().map(String::as_str) == Some("--session") {
+        args.skip(1).collect()
+    } else {
+        Vec::new()
+    };
+    let session = if session.is_empty() { vec!["oriel-session".to_owned()] } else { session };
+    let users = login_users();
+    let last = std::fs::read_to_string(LAST_USER).unwrap_or_default();
+    let selected = users.iter().position(|u| u.login == last.trim()).unwrap_or(0);
+    info!(users = users.len(), ?session, "Greeter");
+    launch(Mode::Greeter { users, selected, username: String::new(), session })
+}
+
+fn launch(mode: Mode) -> anyhow::Result<()> {
     let config = Config::load();
+    let locking = matches!(mode, Mode::Lock { .. });
     // No copy/paste on the lock screen.
     iced_sessionlock::disable_clipboard();
     iced_sessionlock::application(
         move || {
             let lock = Lock {
+                mode: mode.clone(),
                 background: wallpaper::blurred(crate::effective_wallpaper(&config, &crate::desktop::load())),
-                name: crate::user_name(),
                 password: String::new(),
                 checking: false,
                 error: None,
                 clock_24h: config.clock_24h,
             };
-            let hint = Task::perform(set_locked_hint(true), |()| Message::Tick);
+            let hint =
+                if locking { Task::perform(set_locked_hint(true), |()| Message::Tick) } else { Task::none() };
             (lock, Task::batch([Task::done(Message::Focus), hint]))
         },
         Lock::update,
@@ -78,36 +143,106 @@ impl Lock {
     fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => Task::none(),
-            Message::Focus => iced::widget::operation::focus(PASSWORD_ID),
+            Message::Focus => iced::widget::operation::focus(self.focus_target()),
             Message::Input(password) => {
                 self.password = password;
                 self.error = None;
                 Task::none()
             }
+            Message::Username(name) => {
+                if let Mode::Greeter { username, .. } = &mut self.mode {
+                    *username = name;
+                }
+                self.error = None;
+                Task::none()
+            }
+            Message::SelectUser(index) => {
+                if let Mode::Greeter { selected, .. } = &mut self.mode {
+                    *selected = index;
+                }
+                self.password.clear();
+                self.error = None;
+                iced::widget::operation::focus(PASSWORD_ID)
+            }
             Message::Submit if self.checking || self.password.is_empty() => Task::none(),
             Message::Submit => {
-                self.checking = true;
                 let password = std::mem::take(&mut self.password);
                 let (tx, rx) = oneshot::channel();
-                std::thread::spawn(move || {
-                    let _ = tx.send(pam::authenticate(password));
-                });
+                match &self.mode {
+                    Mode::Lock { .. } => {
+                        std::thread::spawn(move || {
+                            let _ = tx.send(pam::authenticate(password));
+                        });
+                    }
+                    Mode::Greeter { session, .. } => {
+                        let Some(login) = self.login().map(str::to_owned) else {
+                            self.password = password;
+                            return iced::widget::operation::focus(USERNAME_ID);
+                        };
+                        let session = session.clone();
+                        std::thread::spawn(move || {
+                            let env = [
+                                "XDG_SESSION_TYPE=wayland",
+                                "XDG_SESSION_DESKTOP=Oriel",
+                                "XDG_CURRENT_DESKTOP=Oriel",
+                            ]
+                            .map(String::from);
+                            let result = greetd::login(&login, &password, &session, &env);
+                            if result.is_ok() {
+                                remember(&login);
+                            }
+                            let _ = tx.send(result.map_err(|err| err.to_string()));
+                        });
+                    }
+                }
+                self.checking = true;
                 Task::perform(
                     async move { rx.await.unwrap_or_else(|_| Err("Check failed".into())) },
                     Message::Checked,
                 )
             }
-            Message::Checked(Ok(())) => {
-                info!("Unlocked");
-                Task::perform(set_locked_hint(false), |()| Message::UnLock)
-            }
+            Message::Checked(Ok(())) => match self.mode {
+                Mode::Lock { .. } => {
+                    info!("Unlocked");
+                    Task::perform(set_locked_hint(false), |()| Message::UnLock)
+                }
+                // greetd starts the session once the greeter has exited.
+                Mode::Greeter { .. } => {
+                    info!("Logged in");
+                    Task::done(Message::UnLock)
+                }
+            },
             Message::Checked(Err(err)) => {
                 warn!("Authentication failed: {err}");
                 self.checking = false;
-                self.error = Some("Incorrect password".into());
+                self.error = Some(match self.mode {
+                    Mode::Lock { .. } => "Incorrect password".into(),
+                    Mode::Greeter { .. } => err,
+                });
                 iced::widget::operation::focus(PASSWORD_ID)
             }
+            Message::Power(power) => Task::perform(logind_power(power), |()| Message::Tick),
             Message::UnLock => Task::none(),
+        }
+    }
+
+    /// The login name the password is for.
+    fn login(&self) -> Option<&str> {
+        match &self.mode {
+            Mode::Lock { .. } => None,
+            Mode::Greeter { users, selected, username, .. } => match users.get(*selected) {
+                Some(user) => Some(&user.login),
+                None => Some(username.trim()).filter(|name| !name.is_empty()),
+            },
+        }
+    }
+
+    fn focus_target(&self) -> &'static str {
+        match &self.mode {
+            Mode::Greeter { users, username, .. } if users.is_empty() && username.trim().is_empty() => {
+                USERNAME_ID
+            }
+            _ => PASSWORD_ID,
         }
     }
 
@@ -137,15 +272,10 @@ impl Lock {
         .spacing(0)
         .align_x(Alignment::Center);
 
-        let initial =
-            self.name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().to_string();
-        let avatar = container(text(initial).size(30).font(theme::FONT_SEMIBOLD).color(Color::WHITE))
-            .center(Length::Fixed(72.0))
-            .style(|_| container::Style {
-                background: Some(Background::Color(Color { a: 0.28, ..Color::WHITE })),
-                border: Border { radius: 36.0.into(), ..Default::default() },
-                ..Default::default()
-            });
+        let name = match &self.mode {
+            Mode::Lock { name } => Some(name.as_str()),
+            Mode::Greeter { users, selected, .. } => users.get(*selected).map(|u| u.name.as_str()),
+        };
 
         let mut field = text_input("Enter Password", &self.password)
             .id(PASSWORD_ID)
@@ -162,15 +292,35 @@ impl Lock {
             (Some(error), false) => error.as_str(),
             (None, false) => "",
         };
-        let user = column![
-            avatar,
-            text(&self.name).size(15).font(theme::FONT_SEMIBOLD).color(Color::WHITE),
-            Space::new().height(4),
-            field,
-            text(hint).size(12).color(WHITE_SOFT).height(16),
-        ]
-        .spacing(10)
-        .align_x(Alignment::Center);
+        let mut user = column![].spacing(10).align_x(Alignment::Center);
+        match name {
+            Some(name) => {
+                user = user
+                    .push(avatar(name, 72.0))
+                    .push(text(name).size(15).font(theme::FONT_SEMIBOLD).color(Color::WHITE));
+            }
+            // Nobody to list: type the login.
+            None => {
+                let username = match &self.mode {
+                    Mode::Greeter { username, .. } => username.as_str(),
+                    Mode::Lock { .. } => "",
+                };
+                let mut input = text_input("User Name", username)
+                    .id(USERNAME_ID)
+                    .size(14)
+                    .padding([8, 14])
+                    .width(220)
+                    .style(password_field);
+                if !self.checking {
+                    input = input.on_input(Message::Username).on_submit(Message::Focus);
+                }
+                user = user.push(avatar("?", 72.0)).push(input);
+            }
+        }
+        let user = user
+            .push(Space::new().height(4))
+            .push(field)
+            .push(text(hint).size(12).color(WHITE_SOFT).height(16));
 
         let content = column![
             Space::new().height(Length::FillPortion(1)),
@@ -197,7 +347,11 @@ impl Lock {
                 background: Some(Background::Color(Color { a: 0.18, ..Color::BLACK })),
                 ..Default::default()
             });
-        container(stack![background, shade, content])
+        let mut layers = stack![background, shade, content];
+        if let Mode::Greeter { users, selected, .. } = &self.mode {
+            layers = layers.push(self.greeter_corners(users, *selected));
+        }
+        container(layers)
             .width(Length::Fill)
             .height(Length::Fill)
             .style(|_| container::Style {
@@ -206,9 +360,64 @@ impl Lock {
             })
             .into()
     }
+
+    /// The other people who can log in (bottom left, like Windows) and
+    /// Restart and Shut Down (bottom right).
+    fn greeter_corners<'a>(&'a self, users: &'a [User], selected: usize) -> Element<'a, Message> {
+        let mut others = column![].spacing(4);
+        if users.len() > 1 {
+            for (index, user) in users.iter().enumerate().filter(|(i, _)| *i != selected) {
+                let entry = row![avatar(&user.name, 32.0), text(&user.name).size(13).color(Color::WHITE)]
+                    .spacing(10)
+                    .align_y(Alignment::Center);
+                others = others.push(
+                    button(entry)
+                        .padding([6, 10])
+                        .style(corner_button)
+                        .on_press_maybe((!self.checking).then_some(Message::SelectUser(index))),
+                );
+            }
+        }
+        let power = |glyph, label, power| {
+            button(
+                column![glyphs::icon(glyph, 22.0, Color::WHITE), text(label).size(12).color(WHITE_SOFT)]
+                    .spacing(6)
+                    .align_x(Alignment::Center),
+            )
+            .padding([8, 10])
+            .style(corner_button)
+            .on_press(Message::Power(power))
+        };
+        let power = row![
+            power(glyphs::restart(), "Restart", Power::Restart),
+            power(glyphs::power(), "Shut Down", Power::ShutDown),
+        ]
+        .spacing(8);
+        container(
+            row![others, Space::new().width(Length::Fill), power].align_y(Alignment::End).width(Length::Fill),
+        )
+        .padding(24)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_bottom(Length::Fill)
+        .into()
+    }
 }
 
 const WHITE_SOFT: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 0.85 };
+
+/// A round picture with the name's initial.
+fn avatar<'a>(name: &str, size: f32) -> Element<'a, Message> {
+    let initial = name.chars().find(|c| c.is_alphanumeric()).unwrap_or('?').to_uppercase().to_string();
+    container(text(initial).size(size * 0.42).font(theme::FONT_SEMIBOLD).color(Color::WHITE))
+        .center(Length::Fixed(size))
+        .style(move |_| container::Style {
+            background: Some(Background::Color(Color { a: 0.28, ..Color::WHITE })),
+            border: Border { radius: (size / 2.0).into(), ..Default::default() },
+            ..Default::default()
+        })
+        .into()
+}
 
 fn password_field(_: &iced::Theme, status: text_input::Status) -> text_input::Style {
     let focused = matches!(status, text_input::Status::Focused { .. });
@@ -219,6 +428,78 @@ fn password_field(_: &iced::Theme, status: text_input::Status) -> text_input::St
         placeholder: Color { a: 0.65, ..Color::WHITE },
         value: Color::WHITE,
         selection: Color { a: 0.3, ..Color::WHITE },
+    }
+}
+
+fn corner_button(_: &iced::Theme, status: button::Status) -> button::Style {
+    let alpha = match status {
+        button::Status::Hovered => 0.16,
+        button::Status::Pressed => 0.24,
+        _ => 0.0,
+    };
+    button::Style {
+        background: Some(Background::Color(Color { a: alpha, ..Color::WHITE })),
+        border: Border { radius: 10.0.into(), ..Default::default() },
+        text_color: Color::WHITE,
+        ..Default::default()
+    }
+}
+
+/// People with a login: accounts with a normal uid and a real shell.
+fn login_users() -> Vec<User> {
+    let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+    parse_users(&passwd)
+}
+
+fn parse_users(passwd: &str) -> Vec<User> {
+    passwd
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split(':').collect();
+            let [login, _, uid, _, gecos, _, shell] = fields[..] else { return None };
+            let uid: u32 = uid.parse().ok()?;
+            let shell = Path::new(shell).file_name()?.to_str()?;
+            if !(1000..60000).contains(&uid) || matches!(shell, "nologin" | "false") {
+                return None;
+            }
+            let full = gecos.split(',').next().unwrap_or("").trim();
+            Some(User {
+                login: login.to_owned(),
+                name: if full.is_empty() { login } else { full }.to_owned(),
+            })
+        })
+        .collect()
+}
+
+fn remember(login: &str) {
+    if let Err(err) = std::fs::write(LAST_USER, login) {
+        tracing::debug!("Cannot remember the last user: {err}");
+    }
+}
+
+/// Restart or shut down through logind, which lets whoever sits at the
+/// computer do it (the greeter's session is the active one).
+async fn logind_power(power: Power) {
+    let method = match power {
+        Power::Restart => "Reboot",
+        Power::ShutDown => "PowerOff",
+    };
+    let result = async {
+        let connection = zbus::Connection::system().await?;
+        connection
+            .call_method(
+                Some("org.freedesktop.login1"),
+                "/org/freedesktop/login1",
+                Some("org.freedesktop.login1.Manager"),
+                method,
+                &(false),
+            )
+            .await?;
+        zbus::Result::Ok(())
+    }
+    .await;
+    if let Err(err) = result {
+        warn!("{method} failed: {err}");
     }
 }
 
@@ -242,5 +523,23 @@ async fn set_locked_hint(locked: bool) {
         Ok(Ok(())) => {}
         Ok(Err(err)) => tracing::debug!("SetLockedHint: {err}"),
         Err(_) => tracing::debug!("SetLockedHint timed out"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_people_not_system_accounts() {
+        let passwd = "root:x:0:0:root:/root:/bin/bash\n\
+            _greetd:x:110:118::/etc/greetd:/usr/sbin/nologin\n\
+            freddie:x:1000:1000:Frederick Hornsby,,,:/home/freddie:/bin/bash\n\
+            guest:x:1001:1001::/home/guest:/bin/zsh\n\
+            backup:x:1002:1002::/home/backup:/usr/sbin/nologin\n\
+            nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin\n";
+        let users = parse_users(passwd);
+        let names: Vec<_> = users.iter().map(|u| (u.login.as_str(), u.name.as_str())).collect();
+        assert_eq!(names, [("freddie", "Frederick Hornsby"), ("guest", "guest")]);
     }
 }

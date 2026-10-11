@@ -2,6 +2,8 @@
 # Install Oriel on Ubuntu (24.04 or newer) or Debian (12 or newer).
 #
 #   ./install.sh                 install packages, build, install
+#   ./install.sh --no-login-screen  leave how the computer starts as it is
+#                                (see below)
 #   ./install.sh --tty-autostart also start Oriel when you log in on tty1
 #   ./install.sh --with-dotnet   also install the .NET 8 SDK (per user) and
 #                                the Avalonia smoke test app
@@ -19,25 +21,33 @@
 # NetworkManager is made the network's manager as on Ubuntu Desktop, from
 # the next boot (--keep-network skips that).
 #
+# Login screen: on a computer without one (Ubuntu Server), it installs
+# greetd with Oriel's login screen, so the computer starts to it and logs
+# you straight into Oriel. A computer that already has one (GDM, SDDM,
+# LightDM) keeps it, with Oriel added to its session list.
+#
 # Run outside a checkout (e.g. `curl ... | sh`), it clones the repository
 # to ~/.local/src/oriel first; ORIEL_REPO and ORIEL_REF pick the source.
 set -eu
 
 PREFIX=/usr/local
 MANIFEST=$PREFIX/share/oriel/installed-files
+GREETD_CONFIG=/etc/greetd/config.toml
+GREETD_BACKUP=/etc/greetd/config.toml.before-oriel
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-deps=1 dotnet=0 tty_autostart=0 uninstall=0 keep_network=0 reboot_needed=0
+deps=1 dotnet=0 tty_autostart=0 uninstall=0 keep_network=0 reboot_needed=0 login_screen=1
 for arg in "$@"; do
     case $arg in
         --no-deps) deps=0 ;;
         --with-dotnet) dotnet=1 ;;
         --tty-autostart) tty_autostart=1 ;;
         --keep-network) keep_network=1 ;;
+        --no-login-screen) login_screen=0 ;;
         --uninstall) uninstall=1 ;;
-        -h | --help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option $arg (see --help)" ;;
     esac
 done
@@ -62,6 +72,15 @@ if [ $uninstall -eq 1 ]; then
     done < "$MANIFEST"
     $SUDO rm -f "$MANIFEST"
     $SUDO rmdir "$PREFIX/share/oriel" /usr/share/backgrounds/oriel 2>/dev/null || true
+    if $SUDO grep -qs 'oriel-greeter' "$GREETD_CONFIG"; then
+        if [ -f "$GREETD_BACKUP" ]; then
+            $SUDO mv -f "$GREETD_BACKUP" "$GREETD_CONFIG"
+        else
+            $SUDO rm -f "$GREETD_CONFIG"
+        fi
+        $SUDO rm -rf /var/lib/oriel-greeter
+        say "Put back greetd's own configuration (its text login screen)"
+    fi
     if grep -q '# oriel-tty-autostart' "$HOME/.profile" 2>/dev/null; then
         sed -i '/# oriel-tty-autostart/,/# end oriel-tty-autostart/d' "$HOME/.profile"
         say "Removed the tty1 autostart from ~/.profile"
@@ -103,6 +122,16 @@ case "${ID:-} ${ID_LIKE:-}" in
     *ubuntu* | *debian*) ;;
     *) die "this script supports Ubuntu and Debian (found ${PRETTY_NAME:-unknown})" ;;
 esac
+
+# The login screen: Oriel's own (greetd), unless the computer already has
+# another display manager, which then lists Oriel among its sessions.
+other_login_screen=
+display_manager=$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || true)
+case $display_manager in
+    "" | */display-manager.service | */greetd.service) ;;
+    *) login_screen=0 other_login_screen=$(basename "$display_manager" .service) ;;
+esac
+[ -d /run/systemd/system ] || login_screen=0
 
 # --------------------------------------------------------------------------
 # Packages
@@ -164,6 +193,14 @@ if [ $deps -eq 1 ]; then
             break
         fi
     done
+    if [ $login_screen -eq 1 ]; then
+        if available greetd; then
+            services="$services greetd"
+        else
+            echo "warning: this release has no greetd package; no login screen" >&2
+            login_screen=0
+        fi
+    fi
     say "Installing desktop services:$services"
     # shellcheck disable=SC2086
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $services
@@ -260,6 +297,7 @@ put() { # mode source destination [install options]
 put 755 target/release/oriel-compositor "$PREFIX/bin/oriel-compositor" -s
 put 755 shell/target/release/oriel-shell "$PREFIX/bin/oriel-shell" -s
 put 755 resources/oriel-session "$PREFIX/bin/oriel-session"
+put 755 resources/oriel-greeter "$PREFIX/bin/oriel-greeter"
 put 644 resources/wallpapers/oriel-default.jpg /usr/share/backgrounds/oriel/oriel-default.jpg
 put 755 target/release/oriel-portal "$PREFIX/libexec/oriel-portal" -s
 put 644 resources/oriel-portals.conf /usr/share/xdg-desktop-portal/oriel-portals.conf
@@ -278,6 +316,40 @@ rm -f "$session"
 $SUDO mkdir -p "$(dirname "$MANIFEST")"
 sort -u "$installed" | $SUDO tee "$MANIFEST" >/dev/null
 rm -f "$installed"
+
+# --------------------------------------------------------------------------
+# Login screen
+# --------------------------------------------------------------------------
+
+if [ $login_screen -eq 1 ] && ! command -v greetd >/dev/null; then
+    echo "warning: greetd is not installed (--no-deps?); no login screen" >&2
+    login_screen=0
+fi
+if [ $login_screen -eq 1 ]; then
+    say "Setting up the login screen (greetd)"
+    if [ -f "$GREETD_CONFIG" ] && [ ! -f "$GREETD_BACKUP" ] && ! grep -q 'oriel-greeter' "$GREETD_CONFIG"; then
+        $SUDO cp "$GREETD_CONFIG" "$GREETD_BACKUP"
+    fi
+    # greetd runs the greeter as its own user, on VT 7 (the package's
+    # default), and the session it logs in on the same VT afterwards.
+    printf '%s\n' \
+        "# Oriel's login screen (written by Oriel's install.sh; --uninstall" \
+        "# puts back what was here before)." \
+        "[terminal]" \
+        "vt = 7" \
+        "" \
+        "[default_session]" \
+        "command = \"$PREFIX/bin/oriel-greeter\"" \
+        "user = \"_greetd\"" \
+        | $SUDO tee "$GREETD_CONFIG" >/dev/null
+    # Where the greeter remembers who logged in last.
+    $SUDO install -d -o _greetd -g _greetd -m 755 /var/lib/oriel-greeter
+    $SUDO systemctl enable greetd.service >/dev/null 2>&1 || echo "warning: could not enable greetd" >&2
+    # Start to the login screen rather than a text console.
+    if [ "$(systemctl get-default)" != graphical.target ]; then
+        $SUDO systemctl set-default graphical.target >/dev/null 2>&1
+    fi
+fi
 
 if [ $tty_autostart -eq 1 ] && ! grep -q '# oriel-tty-autostart' "$HOME/.profile" 2>/dev/null; then
     cat >> "$HOME/.profile" <<'EOF'
@@ -310,9 +382,14 @@ say "Oriel is installed."
 cat <<EOF
 
   Start it:
-    * from a login screen (GDM, SDDM, LightDM): log out, pick "Oriel" in the
-      session menu (the gear or the session list), and log in;
-    * without one: switch to a text console (Ctrl+Alt+F3), log in and run
+$(if [ $login_screen -eq 1 ]; then
+    echo "    * restart the computer: it starts to Oriel's login screen (or run"
+    echo "      sudo systemctl start greetd to see it now);"
+elif [ -n "$other_login_screen" ]; then
+    echo "    * from your login screen ($other_login_screen): log out, pick \"Oriel\" in"
+    echo "      the session menu (the gear or the session list), and log in;"
+fi)
+    * from a text console (Ctrl+Alt+F3): log in and run
         oriel-session$( [ $tty_autostart -eq 1 ] && printf '\n      (on tty1 it starts by itself)')
 
   Keys: Super opens the start menu, Super+Return a terminal (Alacritty),

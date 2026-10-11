@@ -602,7 +602,7 @@ impl Oriel {
             idle_inhibitors: HashSet::new(),
 
             xwayland: XwaylandState::default(),
-            export_session_env: !cli.no_session_env && matches!(backend, Backend::Udev(_)),
+            export_session_env: !cli.no_session_env && !cli.greeter && matches!(backend, Backend::Udev(_)),
             session_command_status: None,
             pending_unblock: Vec::new(),
             screenshot_clipboard,
@@ -1332,11 +1332,14 @@ impl State {
     /// Called once the backend created its outputs.
     pub fn post_backend_init(&mut self, cli: &Cli) {
         let oriel = &mut self.oriel;
-        // The colour scheme comes from the portal, which must not start
-        // before it can see the display: the watcher exports first.
-        let export = crate::xwayland::session_environment_commands(oriel, false);
-        crate::appearance::watch(&oriel.loop_handle, export, oriel.spawn_env.clone());
-        crate::dbus::serve(&oriel.loop_handle, oriel.blur_watch.subscribe());
+        // The login screen has no session bus, portal or apps to serve.
+        if !cli.greeter {
+            // The colour scheme comes from the portal, which must not start
+            // before it can see the display: the watcher exports first.
+            let export = crate::xwayland::session_environment_commands(oriel, false);
+            crate::appearance::watch(&oriel.loop_handle, export, oriel.spawn_env.clone());
+            crate::dbus::serve(&oriel.loop_handle, oriel.blur_watch.subscribe());
+        }
         if oriel.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);
         }

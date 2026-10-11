@@ -645,6 +645,19 @@ impl Config {
         Some(base.join("oriel").join("compositor.toml"))
     }
 
+    /// The login screen's: nothing to start, no shortcuts (a terminal there
+    /// would run as the greeter's user), no X11.
+    pub fn greeter() -> Self {
+        let mut config = Self {
+            spawn_at_startup: StartupCommands(Vec::new()),
+            keybindings: Keybindings(Vec::new()),
+            ..Self::default()
+        };
+        config.xwayland.enable = false;
+        config.input.keyboard.use_system_layout();
+        config
+    }
+
     pub fn load(path: Option<&Path>) -> anyhow::Result<Self> {
         let mut config = Self::load_file(path)?;
         config.input.keyboard.use_system_layout();
@@ -724,6 +737,14 @@ mod tests {
         assert_eq!(config.input.keyboard.repeat_rate, 25);
         assert!(!config.keybindings.0.is_empty());
         assert_eq!(config.spawn_at_startup.0[0].command, ["oriel-shell"]);
+    }
+
+    #[test]
+    fn greeter_starts_nothing_and_binds_nothing() {
+        let config = Config::greeter();
+        assert!(!config.xwayland.enable);
+        assert!(config.keybindings.0.is_empty());
+        assert!(config.spawn_at_startup.0.is_empty());
     }
 
     #[test]
