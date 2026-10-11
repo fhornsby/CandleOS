@@ -321,7 +321,9 @@ pub fn snap_side(oriel: &mut Oriel, window: &Window, left: bool) {
 
 /// Super+Up: a half becomes the top quarter; anything else maximizes.
 pub fn snap_up(oriel: &mut Oriel, window: &Window) {
-    match window_state(window).snapped {
+    // Read first: the arms borrow the state again.
+    let snapped = window_state(window).snapped;
+    match snapped {
         Some(Zone::Left) => set_snapped(oriel, window, Some(Zone::TopLeft)),
         Some(Zone::Right) => set_snapped(oriel, window, Some(Zone::TopRight)),
         Some(Zone::BottomLeft) => set_snapped(oriel, window, Some(Zone::Left)),
@@ -334,13 +336,17 @@ pub fn snap_up(oriel: &mut Oriel, window: &Window) {
 /// Super+Down: a half becomes the bottom quarter, a maximized window goes
 /// back to its size, and a plain one is minimized.
 pub fn snap_down(oriel: &mut Oriel, window: &Window) {
-    match window_state(window).snapped {
+    let (snapped, maximized) = {
+        let state = window_state(window);
+        (state.snapped, state.maximized)
+    };
+    match snapped {
         Some(Zone::Left) => set_snapped(oriel, window, Some(Zone::BottomLeft)),
         Some(Zone::Right) => set_snapped(oriel, window, Some(Zone::BottomRight)),
         Some(Zone::TopLeft) => set_snapped(oriel, window, Some(Zone::Left)),
         Some(Zone::TopRight) => set_snapped(oriel, window, Some(Zone::Right)),
         Some(Zone::BottomLeft | Zone::BottomRight) => super::minimize(oriel, window),
-        None if window_state(window).maximized => super::set_maximized(oriel, window, false),
+        None if maximized => super::set_maximized(oriel, window, false),
         None => super::minimize(oriel, window),
     }
 }
