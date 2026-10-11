@@ -381,3 +381,128 @@ fn ellipsize(name: &str, max: usize) -> String {
         short
     }
 }
+
+// ---------------------------------------------------------------- screen readers
+
+// Node ids of the start menu (each shell surface has its own range).
+const WINDOW: u64 = 10_000;
+const SEARCH: u64 = 10_001;
+const RESULTS: u64 = 10_002;
+const PINNED: u64 = 10_003;
+const ALL_APPS: u64 = 10_004;
+const POWER: u64 = 10_005;
+/// Power menu entries: POWER_ENTRIES + their position in [`POWER_ACTIONS`].
+const POWER_ENTRIES: u64 = 10_010;
+/// Apps, by their index in `apps`: as search results, pinned, in the list.
+const RESULT_APPS: u64 = 20_000;
+const PINNED_APPS: u64 = 30_000;
+const LISTED_APPS: u64 = 40_000;
+const APP_RANGE: u64 = 10_000;
+
+const POWER_ACTIONS: [(PowerAction, &str); 5] = [
+    (PowerAction::Lock, "Lock"),
+    (PowerAction::Sleep, "Sleep"),
+    (PowerAction::Restart, "Restart"),
+    (PowerAction::Shutdown, "Shut down"),
+    (PowerAction::Logout, "Log out"),
+];
+
+impl Shell {
+    /// Tell screen readers what the start menu shows. While searching, the
+    /// highlighted result has the focus, so it is read as you type and as
+    /// the arrows move; otherwise the search field has it, with the pinned
+    /// apps and the A–Z list there to browse and open.
+    pub fn describe_menu(&mut self) {
+        use crate::a11y::{Action, Node, NodeId, Role, button, labelled};
+
+        let Some(menu) = &self.menu else { return };
+        let mut nodes: Vec<(NodeId, Node)> = Vec::new();
+        let mut children = Vec::new();
+
+        let mut search = labelled(Role::SearchInput, "Search apps");
+        search.set_value(menu.query.clone());
+        search.add_action(Action::Focus);
+        children.push(NodeId(SEARCH));
+        nodes.push((NodeId(SEARCH), search));
+        let mut focus = SEARCH;
+
+        let list = |id: u64, label: &str, apps: &[usize], base: u64, selected: Option<usize>| {
+            let mut list = labelled(Role::ListBox, label);
+            let mut items = Vec::new();
+            for (position, &index) in apps.iter().enumerate() {
+                let mut item = labelled(Role::ListBoxOption, self.apps[index].name.clone());
+                let comment = &self.apps[index].comment;
+                if !comment.is_empty() {
+                    item.set_description(comment.clone());
+                }
+                item.add_action(Action::Click);
+                item.set_selected(selected == Some(position));
+                items.push((NodeId(base + index as u64), item));
+            }
+            list.set_children(items.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+            (NodeId(id), list, items)
+        };
+
+        if menu.query.trim().is_empty() {
+            let pinned: Vec<usize> = self.pinned.iter().filter_map(|id| self.app_index(id)).collect();
+            let all: Vec<usize> = (0..self.apps.len()).collect();
+            for (id, label, apps, base) in
+                [(PINNED, "Pinned", pinned, PINNED_APPS), (ALL_APPS, "All apps", all, LISTED_APPS)]
+            {
+                let (id, node, items) = list(id, label, &apps, base, None);
+                children.push(id);
+                nodes.push((id, node));
+                nodes.extend(items);
+            }
+        } else {
+            let results = self.search(&menu.query);
+            let selected = menu.selected.min(results.len().saturating_sub(1));
+            let (id, node, items) = list(RESULTS, "Results", &results, RESULT_APPS, Some(selected));
+            if let Some(&index) = results.get(selected) {
+                focus = RESULT_APPS + index as u64;
+            }
+            children.push(id);
+            nodes.push((id, node));
+            nodes.extend(items);
+        }
+
+        let mut power = button("Power");
+        power.set_expanded(menu.power_open);
+        children.push(NodeId(POWER));
+        nodes.push((NodeId(POWER), power));
+        if menu.power_open {
+            for (position, (_, label)) in POWER_ACTIONS.iter().enumerate() {
+                let id = NodeId(POWER_ENTRIES + position as u64);
+                children.push(id);
+                nodes.push((id, button(*label)));
+            }
+        }
+
+        let mut window = labelled(Role::Window, "Start");
+        window.set_children(children);
+        nodes.insert(0, (NodeId(WINDOW), window));
+        let tree = crate::a11y::tree(nodes, NodeId(focus));
+        if let Some(menu) = &mut self.menu {
+            menu.accessible.update(tree);
+        }
+    }
+}
+
+/// What a screen reader pressing something in the start menu does.
+pub fn action(request: crate::a11y::ActionRequest) -> Option<Message> {
+    use crate::a11y::Action;
+    let id = request.target_node.0;
+    match request.action {
+        Action::Click => match id {
+            POWER => Some(Message::TogglePower),
+            _ if (POWER_ENTRIES..POWER_ENTRIES + POWER_ACTIONS.len() as u64).contains(&id) => {
+                Some(Message::Power(POWER_ACTIONS[(id - POWER_ENTRIES) as usize].0))
+            }
+            _ if (RESULT_APPS..LISTED_APPS + APP_RANGE).contains(&id) => {
+                Some(Message::Launch(((id - RESULT_APPS) % APP_RANGE) as usize))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}

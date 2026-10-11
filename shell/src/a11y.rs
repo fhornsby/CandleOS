@@ -6,7 +6,9 @@
 //! (pure Rust, on zbus). The tree is rebuilt from the surface's state after
 //! every change; AccessKit works out what changed and tells the screen
 //! reader. What a screen reader asks for (pressing a button) comes back as
-//! [`ActionRequest`]s through [`actions`].
+//! [`ActionRequest`]s through [`actions`]. One process can have several
+//! surfaces (the start menu, the taskbar); they share that channel, so each
+//! uses its own range of node ids.
 //!
 //! The adapter costs nothing until a screen reader is running: it only
 //! asks for the tree once one connects.
@@ -46,7 +48,17 @@ impl accesskit::DeactivationHandler for Deactivation {
     fn deactivate_accessibility(&mut self) {}
 }
 
-static ACTIONS: OnceLock<Mutex<Option<UnboundedReceiver<ActionRequest>>>> = OnceLock::new();
+/// What screen readers ask, from every surface: the sender, and the receiver
+/// until [`actions`] takes it.
+type Channel = (UnboundedSender<ActionRequest>, Mutex<Option<UnboundedReceiver<ActionRequest>>>);
+static ACTIONS: OnceLock<Channel> = OnceLock::new();
+
+fn channel() -> &'static Channel {
+    ACTIONS.get_or_init(|| {
+        let (sender, receiver) = unbounded_channel();
+        (sender, Mutex::new(Some(receiver)))
+    })
+}
 
 /// One surface's accessibility tree.
 pub struct Accessible {
@@ -55,13 +67,13 @@ pub struct Accessible {
 }
 
 impl Accessible {
-    /// A surface that has the keyboard (the lock screen, the greeter).
-    pub fn new() -> Self {
-        let (sender, receiver) = unbounded_channel();
-        let _ = ACTIONS.set(Mutex::new(Some(receiver)));
+    /// A surface; `focused` when it has the keyboard (the lock screen, the
+    /// start menu), which makes it the one the screen reader follows.
+    pub fn new(focused: bool) -> Self {
         let latest = Latest::default();
-        let mut adapter = Adapter::new(Activation(latest.clone()), Actions(sender), Deactivation);
-        adapter.update_window_focus_state(true);
+        let mut adapter =
+            Adapter::new(Activation(latest.clone()), Actions(channel().0.clone()), Deactivation);
+        adapter.update_window_focus_state(focused);
         Self { adapter, latest }
     }
 
@@ -76,7 +88,7 @@ impl Accessible {
 pub fn actions() -> Subscription<ActionRequest> {
     Subscription::run(|| {
         iced::stream::channel(8, async |mut output: mpsc::Sender<ActionRequest>| {
-            let receiver = ACTIONS.get().and_then(|r| r.lock().unwrap_or_else(|e| e.into_inner()).take());
+            let receiver = channel().1.lock().unwrap_or_else(|e| e.into_inner()).take();
             let Some(mut receiver) = receiver else {
                 return;
             };

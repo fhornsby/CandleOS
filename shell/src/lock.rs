@@ -138,7 +138,7 @@ fn launch(mode: Mode) -> anyhow::Result<()> {
                 checking: false,
                 error: None,
                 clock_24h: config.clock_24h,
-                accessible: a11y::Accessible::new(),
+                accessible: a11y::Accessible::new(true),
                 screen_reader: None,
             };
             let mut lock = lock;

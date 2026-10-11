@@ -563,3 +563,82 @@ pub fn separator<'a>() -> Element<'a, Message> {
 pub fn clamp_menu(at: Point, width: f32, height: f32, bounds: (f32, f32)) -> Point {
     Point::new(at.x.min(bounds.0 - width - 8.0).max(8.0), at.y.min(bounds.1 - height - 8.0).max(8.0))
 }
+
+// ---------------------------------------------------------------- screen readers
+
+// Node ids of the taskbar (each shell surface has its own range).
+const A11Y_WINDOW: u64 = 50_000;
+const A11Y_START: u64 = 50_001;
+const A11Y_SEARCH: u64 = 50_002;
+const A11Y_DESKTOPS: u64 = 50_003;
+const A11Y_CLOCK: u64 = 50_004;
+const A11Y_QUICK: u64 = 50_005;
+/// Apps on the taskbar, by position.
+const A11Y_TASKS: u64 = 51_000;
+/// Tray icons, by position among the shown ones.
+const A11Y_TRAY: u64 = 52_000;
+const A11Y_RANGE: u64 = 1_000;
+
+impl Shell {
+    /// Tell screen readers what the taskbar shows. It never has the
+    /// keyboard, but its buttons can be read and pressed.
+    pub fn describe_taskbar(&mut self) {
+        use crate::a11y::{Action, Node, NodeId, Role, button, labelled, text};
+
+        let mut nodes: Vec<(NodeId, Node)> = vec![
+            (NodeId(A11Y_START), button("Start")),
+            (NodeId(A11Y_SEARCH), button("Search apps and files")),
+            (NodeId(A11Y_DESKTOPS), button("Desktops")),
+        ];
+        for (position, item) in self.task_items().into_iter().enumerate() {
+            let name = match item.app {
+                Some(index) => self.apps[index].name.clone(),
+                None => window_name(&item).to_owned(),
+            };
+            let active = item.windows.iter().any(|w| w.activated && !w.minimized);
+            let state = match item.windows.len() {
+                0 => "not running".to_owned(),
+                _ if active => "active".to_owned(),
+                1 => "running".to_owned(),
+                n => format!("{n} windows"),
+            };
+            let mut node = button(name);
+            node.set_state_description(state);
+            nodes.push((NodeId(A11Y_TASKS + position as u64), node));
+        }
+        for (position, item) in self.tray_items.iter().filter(|i| !i.passive).enumerate() {
+            nodes.push((NodeId(A11Y_TRAY + position as u64), button(item.title.clone())));
+        }
+        let date = self.now.format("%A %-d %B");
+        nodes.push((NodeId(A11Y_CLOCK), text(format!("{}, {date}", self.clock_time()))));
+        nodes.push((NodeId(A11Y_QUICK), button("Quick settings")));
+
+        let mut window = labelled(Role::Window, "Taskbar");
+        window.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+        window.add_action(Action::Focus);
+        nodes.insert(0, (NodeId(A11Y_WINDOW), window));
+        self.taskbar_accessible.update(crate::a11y::tree(nodes, NodeId(A11Y_WINDOW)));
+    }
+
+    /// What a screen reader pressing something on the taskbar does.
+    pub fn taskbar_action(&self, request: &crate::a11y::ActionRequest) -> Option<Message> {
+        if request.action != crate::a11y::Action::Click {
+            return None;
+        }
+        let id = request.target_node.0;
+        match id {
+            A11Y_START | A11Y_SEARCH => Some(Message::ToggleMenu),
+            A11Y_DESKTOPS => Some(Message::ToggleDesktops),
+            A11Y_QUICK => Some(Message::ToggleQuick),
+            _ if (A11Y_TASKS..A11Y_TASKS + A11Y_RANGE).contains(&id) => {
+                let item = self.task_items().into_iter().nth((id - A11Y_TASKS) as usize)?;
+                Some(Message::TaskPress(item.key))
+            }
+            _ if (A11Y_TRAY..A11Y_TRAY + A11Y_RANGE).contains(&id) => {
+                let item = self.tray_items.iter().filter(|i| !i.passive).nth((id - A11Y_TRAY) as usize)?;
+                Some(Message::TrayActivate(item.key.clone()))
+            }
+            _ => None,
+        }
+    }
+}

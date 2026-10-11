@@ -174,6 +174,8 @@ pub struct Menu {
     pub cursor: iced::Point,
     /// An app's right-click menu: the app and where it opened.
     pub context: Option<(usize, iced::Point)>,
+    /// What screen readers see of the menu (see `start_menu::describe`).
+    pub accessible: a11y::Accessible,
 }
 
 pub struct Shell {
@@ -204,6 +206,8 @@ pub struct Shell {
     pub dark_mode: Option<bool>,
     /// Orca, while the screen reader is on.
     pub screen_reader: screen_reader::ScreenReader,
+    /// What screen readers see of the taskbar (see `taskbar::describe`).
+    pub taskbar_accessible: a11y::Accessible,
     /// Fingerprint of the application directories `apps` was read from,
     /// and a newer one waiting to settle before rescanning.
     apps_fingerprint: u64,
@@ -337,6 +341,8 @@ pub enum Message {
     /// Taskbar middle click: always start a new instance.
     TaskbarNewInstance(String),
     TogglePower,
+    /// A screen reader pressed something on a shell surface.
+    Accessibility(a11y::ActionRequest),
     Power(PowerAction),
     Open(Place),
     OpenSettings,
@@ -388,6 +394,7 @@ impl Shell {
             do_not_disturb: false,
             dark_mode: None,
             screen_reader: Default::default(),
+            taskbar_accessible: a11y::Accessible::new(false),
             apps_fingerprint,
             apps_pending: None,
             hover: None,
@@ -425,6 +432,7 @@ impl Shell {
             iced::time::every(Duration::from_secs(2)).map(|_| Message::CheckApps),
             toplevels::subscription().map(Message::Toplevels),
             ipc::subscription().map(Message::Ipc),
+            a11y::actions().map(Message::Accessibility),
             polkit::subscription().map(Message::Polkit),
             desktops::subscription().map(Message::Desktops),
             tray::subscription(self.icon_theme.clone()).map(Message::Tray),
@@ -478,6 +486,13 @@ impl Shell {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.handle(message);
+        self.describe_menu();
+        self.describe_taskbar();
+        task
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => {
                 self.now = Local::now();
@@ -880,6 +895,12 @@ impl Shell {
             }
             Message::Session(session::Event::Locking) => Task::done(Message::CloseMenu),
             Message::Session(session::Event::Suspend) => Task::future(session::suspend()).discard(),
+            Message::Accessibility(request) => {
+                match start_menu::action(request.clone()).or_else(|| self.taskbar_action(&request)) {
+                    Some(message) => self.handle(message),
+                    None => Task::none(),
+                }
+            }
             Message::TogglePower => {
                 if let Some(menu) = &mut self.menu {
                     menu.power_open = !menu.power_open;
@@ -968,6 +989,7 @@ impl Shell {
             power_open: false,
             cursor: iced::Point::ORIGIN,
             context: None,
+            accessible: a11y::Accessible::new(true),
         });
         let (width, height) = start_menu::surface_size();
         let margin = -(start_menu::SHADOW_PAD as i32) + start_menu::GAP as i32;
