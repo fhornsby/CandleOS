@@ -229,7 +229,11 @@ impl Shell {
                 }
             })
             .on_press(Message::Launch(index));
-        mouse_area(row).on_right_press(Message::AppContext(index)).into()
+        mouse_area(row)
+            .on_right_press(Message::AppContext(index))
+            .on_enter(Message::MenuHover(index))
+            .on_exit(Message::MenuHoverEnd(index))
+            .into()
     }
 
     fn pinned_grid(&self) -> Element<'_, Message> {
@@ -282,7 +286,11 @@ impl Shell {
         .height(96)
         .style(theme::ghost(theme::RADIUS_TILE, false))
         .on_press(Message::Launch(index));
-        mouse_area(tile).on_right_press(Message::AppContext(index)).into()
+        mouse_area(tile)
+            .on_right_press(Message::AppContext(index))
+            .on_enter(Message::MenuHover(index))
+            .on_exit(Message::MenuHoverEnd(index))
+            .into()
     }
 
     /// Spotlight-style detail of the top search result.
@@ -391,6 +399,7 @@ const RESULTS: u64 = 10_002;
 const PINNED: u64 = 10_003;
 const ALL_APPS: u64 = 10_004;
 const POWER: u64 = 10_005;
+const HOVERED: u64 = 10_006;
 /// Power menu entries: POWER_ENTRIES + their position in [`POWER_ACTIONS`].
 const POWER_ENTRIES: u64 = 10_010;
 /// Apps, by their index in `apps`: as search results, pinned, in the list.
@@ -413,7 +422,7 @@ impl Shell {
     /// the arrows move; otherwise the search field has it, with the pinned
     /// apps and the A–Z list there to browse and open.
     pub fn describe_menu(&mut self) {
-        use crate::a11y::{Action, Node, NodeId, Role, button, labelled};
+        use crate::a11y::{Action, Node, NodeId, Role, announcement, button, labelled};
 
         let Some(menu) = &self.menu else { return };
         let mut nodes: Vec<(NodeId, Node)> = Vec::new();
@@ -476,6 +485,12 @@ impl Shell {
                 children.push(id);
                 nodes.push((id, button(*label)));
             }
+        }
+
+        // The app under the pointer, said as the pointer reaches it.
+        if let Some(app) = menu.hovered.and_then(|index| self.apps.get(index)) {
+            children.push(NodeId(HOVERED));
+            nodes.push((NodeId(HOVERED), announcement(app.name.clone())));
         }
 
         let mut window = labelled(Role::Window, "Start");

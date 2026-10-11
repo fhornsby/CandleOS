@@ -124,6 +124,14 @@ pub fn text(text: impl Into<String>) -> Node {
     node
 }
 
+/// Something to say without moving focus (what the pointer is over): a live
+/// region, which the screen reader speaks as it appears or changes.
+pub fn announcement(text: impl Into<String>) -> Node {
+    let mut node = self::text(text);
+    node.set_live(Live::Polite);
+    node
+}
+
 /// A button screen readers can press.
 pub fn button(label: impl Into<String>) -> Node {
     let mut node = labelled(Role::Button, label);

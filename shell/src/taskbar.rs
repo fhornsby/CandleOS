@@ -573,6 +573,7 @@ const A11Y_SEARCH: u64 = 50_002;
 const A11Y_DESKTOPS: u64 = 50_003;
 const A11Y_CLOCK: u64 = 50_004;
 const A11Y_QUICK: u64 = 50_005;
+const A11Y_HOVERED: u64 = 50_006;
 /// Apps on the taskbar, by position.
 const A11Y_TASKS: u64 = 51_000;
 /// Tray icons, by position among the shown ones.
@@ -583,13 +584,14 @@ impl Shell {
     /// Tell screen readers what the taskbar shows. It never has the
     /// keyboard, but its buttons can be read and pressed.
     pub fn describe_taskbar(&mut self) {
-        use crate::a11y::{Action, Node, NodeId, Role, button, labelled, text};
+        use crate::a11y::{Action, Node, NodeId, Role, announcement, button, labelled, text};
 
         let mut nodes: Vec<(NodeId, Node)> = vec![
             (NodeId(A11Y_START), button("Start")),
             (NodeId(A11Y_SEARCH), button("Search apps and files")),
             (NodeId(A11Y_DESKTOPS), button("Desktops")),
         ];
+        let mut hovered = None;
         for (position, item) in self.task_items().into_iter().enumerate() {
             let name = match item.app {
                 Some(index) => self.apps[index].name.clone(),
@@ -602,6 +604,9 @@ impl Shell {
                 1 => "running".to_owned(),
                 n => format!("{n} windows"),
             };
+            if self.hover.as_deref() == Some(item.key.as_str()) {
+                hovered = Some(format!("{name}, {state}"));
+            }
             let mut node = button(name);
             node.set_state_description(state);
             nodes.push((NodeId(A11Y_TASKS + position as u64), node));
@@ -612,6 +617,10 @@ impl Shell {
         let date = self.now.format("%A %-d %B");
         nodes.push((NodeId(A11Y_CLOCK), text(format!("{}, {date}", self.clock_time()))));
         nodes.push((NodeId(A11Y_QUICK), button("Quick settings")));
+        // The app under the pointer, said as the pointer reaches it.
+        if let Some(hovered) = hovered {
+            nodes.push((NodeId(A11Y_HOVERED), announcement(hovered)));
+        }
 
         let mut window = labelled(Role::Window, "Taskbar");
         window.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());

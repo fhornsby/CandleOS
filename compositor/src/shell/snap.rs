@@ -24,8 +24,11 @@ use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke, Transform as SkTransform
 use super::{configure_geometry, decorations, output_for_window, window_state};
 use crate::state::Oriel;
 
-/// How close to a screen edge the pointer must be to snap.
-const EDGE: f64 = 6.0;
+/// How close to a screen edge the pointer must be to snap. Generous: in a
+/// virtual machine (GNOME Boxes, VirtualBox) the pointer stops moving where
+/// it leaves the VM's window, which after a quick drag can be well short of
+/// the edge.
+const EDGE: f64 = 24.0;
 /// Along a side edge, this close to the top or bottom gives a quarter.
 const CORNER: f64 = 80.0;
 

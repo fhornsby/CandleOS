@@ -174,6 +174,8 @@ pub struct Menu {
     pub cursor: iced::Point,
     /// An app's right-click menu: the app and where it opened.
     pub context: Option<(usize, iced::Point)>,
+    /// The app under the pointer, which screen readers say.
+    pub hovered: Option<usize>,
     /// What screen readers see of the menu (see `start_menu::describe`).
     pub accessible: a11y::Accessible,
 }
@@ -336,6 +338,8 @@ pub enum Message {
     /// Right click on an app in the start menu.
     AppContext(usize),
     MenuCursor(iced::Point),
+    MenuHover(usize),
+    MenuHoverEnd(usize),
     CloseAppContext,
     SetPinned(String, bool),
     /// Taskbar middle click: always start a new instance.
@@ -868,6 +872,20 @@ impl Shell {
                 }
                 Task::none()
             }
+            Message::MenuHover(index) => {
+                if let Some(menu) = &mut self.menu {
+                    menu.hovered = Some(index);
+                }
+                Task::none()
+            }
+            Message::MenuHoverEnd(index) => {
+                if let Some(menu) = &mut self.menu
+                    && menu.hovered == Some(index)
+                {
+                    menu.hovered = None;
+                }
+                Task::none()
+            }
             Message::CloseAppContext => {
                 if let Some(menu) = &mut self.menu {
                     menu.context = None;
@@ -989,6 +1007,7 @@ impl Shell {
             power_open: false,
             cursor: iced::Point::ORIGIN,
             context: None,
+            hovered: None,
             accessible: a11y::Accessible::new(true),
         });
         let (width, height) = start_menu::surface_size();
