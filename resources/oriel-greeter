@@ -8,4 +8,16 @@ set -e
 here=$(dirname "$(readlink -f "$0")")
 export PATH="$here:$PATH"
 
+# The greeter's user has no home of its own; the screen reader (Orca, on
+# Super+Alt+S) keeps its settings here (install.sh creates it).
+state=/var/lib/oriel-greeter
+if [ -w "$state" ]; then
+    export HOME="$state" XDG_CONFIG_HOME="$state/config" XDG_DATA_HOME="$state/data" XDG_CACHE_HOME="$state/cache"
+fi
+export XDG_CURRENT_DESKTOP=Oriel
+
+# A session bus of its own, for the screen reader and the accessibility bus.
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null; then
+    exec dbus-run-session -- oriel-compositor --greeter -- oriel-shell greeter --session "$here/oriel-session"
+fi
 exec oriel-compositor --greeter -- oriel-shell greeter --session "$here/oriel-session"

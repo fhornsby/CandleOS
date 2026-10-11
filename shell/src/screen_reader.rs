@@ -81,6 +81,23 @@ pub async fn toggle() {
     }
 }
 
+/// Tell the accessibility bus whether assistive technology is in use
+/// (`org.a11y.Status.IsEnabled`), as GNOME does when its screen reader
+/// starts: toolkits that wait for it (AccessKit, in the shell's own
+/// surfaces) start describing themselves.
+pub async fn set_accessibility(on: bool) {
+    let result = async {
+        let connection = zbus::Connection::session().await?;
+        let status =
+            zbus::Proxy::new(&connection, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Status").await?;
+        status.set_property("IsEnabled", on).await.map_err(zbus::Error::from)
+    }
+    .await;
+    if let Err(err) = result {
+        warn!("Cannot tell the accessibility bus: {err}");
+    }
+}
+
 /// Speak a line through speech-dispatcher, if it is there.
 fn say(text: &str) {
     let _ = StdCommand::new("spd-say")
@@ -98,6 +115,11 @@ pub struct ScreenReader {
 }
 
 impl ScreenReader {
+    /// Whether the Orca it started is still running.
+    pub fn is_on(&mut self) -> bool {
+        self.orca.as_mut().is_some_and(|child| child.try_wait().ok().flatten().is_none())
+    }
+
     pub fn set(&mut self, on: bool) {
         // Orca quit or crashed by itself: start afresh.
         if let Some(child) = &mut self.orca
@@ -127,7 +149,17 @@ impl ScreenReader {
                     unsafe {
                         libc::kill(child.id() as libc::pid_t, libc::SIGTERM);
                     }
+                    // Orca shuts down on SIGTERM, but can miss it while still
+                    // starting up: make sure after a few seconds.
                     std::thread::spawn(move || {
+                        for _ in 0..30 {
+                            if child.try_wait().ok().flatten().is_some() {
+                                return;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                        }
+                        warn!("The screen reader did not stop; ending it");
+                        let _ = child.kill();
                         let _ = child.wait();
                     });
                 }

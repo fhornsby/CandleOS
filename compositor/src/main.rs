@@ -92,8 +92,9 @@ pub struct Cli {
 
     /// Run as the login screen's compositor (started by greetd): built-in
     /// defaults instead of the user's configuration, no key bindings but
-    /// switching VTs, no Xwayland, no session services, and nothing started
-    /// but the command (the greeter).
+    /// switching VTs, no Xwayland, no session services but the screen
+    /// reader's keyboard monitor, and nothing started but the command (the
+    /// greeter).
     #[arg(long)]
     pub greeter: bool,
 

@@ -25,6 +25,8 @@ iced_sessionlock = { version = "0.19.1", default-features = false }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 iced_runtime = "0.14"
 iced_wayland_subscriber = "0.19.1"
+accesskit = "0.25"
+accesskit_unix = { version = "0.24", default-features = false, features = ["tokio"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

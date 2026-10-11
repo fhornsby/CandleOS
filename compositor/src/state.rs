@@ -1345,8 +1345,10 @@ impl State {
             let export = crate::xwayland::session_environment_commands(oriel, false);
             crate::appearance::watch(&oriel.loop_handle, export, oriel.spawn_env.clone());
             crate::dbus::serve(&oriel.loop_handle, oriel.blur_watch.subscribe());
-            crate::a11y::serve(&oriel.loop_handle);
         }
+        // The screen reader works at the login screen too (its greeter
+        // script gives it a session bus).
+        crate::a11y::serve(&oriel.loop_handle);
         if oriel.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);
         }

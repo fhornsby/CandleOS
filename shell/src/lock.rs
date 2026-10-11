@@ -23,9 +23,21 @@ use iced::{
 use iced_sessionlock::{settings::Settings, to_session_message};
 use tracing::{info, warn};
 
-use crate::{config::Config, glyphs, greetd, pam, theme, wallpaper};
+use crate::{a11y, config::Config, glyphs, greetd, pam, screen_reader, theme, wallpaper};
 
 const PASSWORD_ID: &str = "lock-password";
+
+// Screen reader node ids (see `describe`).
+const WINDOW: u64 = 1;
+const CLOCK: u64 = 2;
+const NAME: u64 = 3;
+const USERNAME: u64 = 4;
+const PASSWORD: u64 = 5;
+const STATUS: u64 = 6;
+const RESTART: u64 = 7;
+const SHUT_DOWN: u64 = 8;
+/// The other people at the login screen: USERS + their index.
+const USERS: u64 = 100;
 const USERNAME_ID: &str = "lock-username";
 
 /// Who logged in last, so the greeter offers them first. Writable by the
@@ -44,6 +56,10 @@ enum Message {
     Checked(Result<(), String>),
     Focus,
     Power(Power),
+    /// A screen reader pressed something.
+    Accessibility(a11y::ActionRequest),
+    /// Super+Alt+S at the login screen.
+    ToggleScreenReader,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -81,6 +97,10 @@ struct Lock {
     checking: bool,
     error: Option<String>,
     clock_24h: bool,
+    /// What screen readers see (see `a11y.rs`).
+    accessible: a11y::Accessible,
+    /// Orca at the login screen, which runs it itself.
+    screen_reader: Option<screen_reader::ScreenReader>,
 }
 
 /// `oriel-shell lock`
@@ -118,7 +138,11 @@ fn launch(mode: Mode) -> anyhow::Result<()> {
                 checking: false,
                 error: None,
                 clock_24h: config.clock_24h,
+                accessible: a11y::Accessible::new(),
+                screen_reader: None,
             };
+            let mut lock = lock;
+            lock.describe();
             let hint =
                 if locking { Task::perform(set_locked_hint(true), |()| Message::Tick) } else { Task::none() };
             (lock, Task::batch([Task::done(Message::Focus), hint]))
@@ -141,6 +165,12 @@ fn launch(mode: Mode) -> anyhow::Result<()> {
 
 impl Lock {
     fn update(&mut self, message: Message) -> Task<Message> {
+        let task = self.handle(message);
+        self.describe();
+        task
+    }
+
+    fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Tick => Task::none(),
             Message::Focus => iced::widget::operation::focus(self.focus_target()),
@@ -222,6 +252,28 @@ impl Lock {
                 iced::widget::operation::focus(PASSWORD_ID)
             }
             Message::Power(power) => Task::perform(logind_power(power), |()| Message::Tick),
+            Message::Accessibility(request) => match (request.action, request.target_node.0) {
+                (a11y::Action::Click, id) if id == RESTART => self.handle(Message::Power(Power::Restart)),
+                (a11y::Action::Click, id) if id == SHUT_DOWN => self.handle(Message::Power(Power::ShutDown)),
+                (a11y::Action::Click | a11y::Action::Focus, id) if id >= USERS => {
+                    self.handle(Message::SelectUser((id - USERS) as usize))
+                }
+                (a11y::Action::Focus | a11y::Action::Click, PASSWORD | USERNAME) => {
+                    self.handle(Message::Focus)
+                }
+                _ => Task::none(),
+            },
+            Message::ToggleScreenReader => match self.mode {
+                // In a session, Super+Alt+S is the compositor's (it toggles
+                // the user's setting, and the shell runs Orca).
+                Mode::Lock { .. } => Task::none(),
+                Mode::Greeter { .. } => {
+                    let reader = self.screen_reader.get_or_insert_with(Default::default);
+                    let on = !reader.is_on();
+                    reader.set(on);
+                    Task::future(screen_reader::set_accessibility(on)).discard()
+                }
+            },
             Message::UnLock => Task::none(),
         }
     }
@@ -249,15 +301,95 @@ impl Lock {
     fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
             iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            a11y::actions().map(Message::Accessibility),
             // Lock surfaces appear after boot; focus the field as they do,
             // and whenever a click might have taken focus away.
             event::listen_with(|event, _, _| match event {
+                // At the login screen there is no shell to turn the screen
+                // reader on (in a session the compositor's binding does).
+                Event::Keyboard(iced::keyboard::Event::KeyPressed { key, modifiers, .. })
+                    if modifiers.logo()
+                        && modifiers.alt()
+                        && key.as_ref() == iced::keyboard::Key::Character("s") =>
+                {
+                    Some(Message::ToggleScreenReader)
+                }
                 Event::Window(iced::window::Event::Opened { .. })
                 | Event::Mouse(iced::mouse::Event::ButtonReleased(_))
                 | Event::Touch(iced::touch::Event::FingerLifted { .. }) => Some(Message::Focus),
                 _ => None,
             }),
         ])
+    }
+
+    /// Tell screen readers what is on the screen: the time, whose account,
+    /// the password field (which has focus) and any error, which is read
+    /// out as soon as it appears; at login also the other people and
+    /// Restart and Shut Down.
+    fn describe(&mut self) {
+        use a11y::{Live, NodeId, Role, button, labelled, text};
+
+        let now = Local::now();
+        let time = if self.clock_24h { now.format("%H:%M") } else { now.format("%-I:%M %p") };
+        let clock = text(format!("{time}, {}", now.format("%A %-d %B")));
+
+        let (title, name) = match &self.mode {
+            Mode::Lock { name } => ("Locked", Some(name.clone())),
+            Mode::Greeter { users, selected, .. } => ("Log in", users.get(*selected).map(|u| u.name.clone())),
+        };
+        let mut window = labelled(Role::Window, title);
+        let mut nodes = vec![(NodeId(CLOCK), clock)];
+
+        let focus = match (&self.mode, &name) {
+            (Mode::Greeter { username, .. }, None) => {
+                let mut field = labelled(Role::TextInput, "User name");
+                field.set_value(username.clone());
+                field.add_action(a11y::Action::Focus);
+                nodes.push((NodeId(USERNAME), field));
+                if username.trim().is_empty() { USERNAME } else { PASSWORD }
+            }
+            (_, Some(name)) => {
+                nodes.push((NodeId(NAME), text(name.clone())));
+                PASSWORD
+            }
+            _ => PASSWORD,
+        };
+
+        let mut password = labelled(
+            Role::PasswordInput,
+            match &name {
+                Some(name) => format!("Password for {name}"),
+                None => "Password".into(),
+            },
+        );
+        // Say how much has been typed, never what.
+        password.set_value("•".repeat(self.password.chars().count()));
+        password.add_action(a11y::Action::Focus);
+        if self.checking {
+            password.set_disabled();
+        }
+        nodes.push((NodeId(PASSWORD), password));
+
+        let hint = match (&self.error, self.checking) {
+            (_, true) => "Checking…",
+            (Some(error), false) => error.as_str(),
+            (None, false) => "",
+        };
+        let mut status = text(hint);
+        status.set_live(Live::Assertive);
+        nodes.push((NodeId(STATUS), status));
+
+        if let Mode::Greeter { users, selected, .. } = &self.mode {
+            for (index, user) in users.iter().enumerate().filter(|(i, _)| i != selected) {
+                nodes.push((NodeId(USERS + index as u64), button(format!("Log in as {}", user.name))));
+            }
+            nodes.push((NodeId(RESTART), button("Restart")));
+            nodes.push((NodeId(SHUT_DOWN), button("Shut Down")));
+        }
+
+        window.set_children(nodes.iter().map(|(id, _)| *id).collect::<Vec<_>>());
+        nodes.insert(0, (NodeId(WINDOW), window));
+        self.accessible.update(a11y::tree(nodes, NodeId(focus)));
     }
 
     fn view(&self, _id: Id) -> Element<'_, Message> {

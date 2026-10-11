@@ -6,6 +6,7 @@
 //! blurs behind, and a transparent full-output backdrop that closes the menu
 //! on outside clicks.
 
+mod a11y;
 mod appearance;
 mod apps;
 mod auth;
@@ -623,7 +624,7 @@ impl Shell {
             Message::Ipc(ipc::Command::ScreenReader) => Task::future(screen_reader::toggle()).discard(),
             Message::ScreenReader(on) => {
                 self.screen_reader.set(on);
-                Task::none()
+                Task::future(screen_reader::set_accessibility(on)).discard()
             }
             Message::Ipc(command) => self.media_key(command),
             Message::ShowOsd(kind) => self.show_osd(kind),
