@@ -146,6 +146,28 @@ impl Backend {
         }
     }
 
+    /// Where screen sharing can get GPU buffers: only when the screens are
+    /// drawn on a real GPU we allocate on.
+    pub fn screencast_gpu(&mut self) -> Option<crate::screencast::GpuBuffers> {
+        match self {
+            Self::Udev(b) => b.screencast_gpu(),
+            Self::Winit(_) | Self::Headless(_) => None,
+        }
+    }
+
+    /// Render an output or a window into a GPU buffer (screen sharing).
+    pub fn render_to_dmabuf(
+        &mut self,
+        oriel: &mut Oriel,
+        target: &crate::screenshot::Target,
+        dmabuf: &mut Dmabuf,
+    ) -> anyhow::Result<()> {
+        match self {
+            Self::Udev(b) => b.render_to_dmabuf(oriel, target, dmabuf),
+            Self::Winit(_) | Self::Headless(_) => anyhow::bail!("no GPU buffers here"),
+        }
+    }
+
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         match self {
             Self::Udev(b) => b.import_dmabuf(dmabuf),

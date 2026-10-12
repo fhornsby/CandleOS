@@ -167,6 +167,8 @@ pub struct Udev {
     session: LibSeatSession,
     libinput: Libinput,
     primary_gpu: DrmNode,
+    /// Whether the primary GPU renders in hardware (not llvmpipe).
+    primary_hardware: bool,
     gpus: GpuManager<GpuBackend>,
     devices: HashMap<DrmNode, GpuDevice>,
     keyboards: Vec<smithay::reexports::input::Device>,
@@ -265,6 +267,7 @@ impl Udev {
             session,
             libinput,
             primary_gpu,
+            primary_hardware: false,
             gpus,
             devices: HashMap::new(),
             keyboards: Vec::new(),
@@ -399,6 +402,9 @@ impl Udev {
             let egl_device = EGLDevice::device_for_display(&display).ok();
             let render_node = match &egl_device {
                 Some(device) if !device.is_software() => {
+                    if is_primary {
+                        self.primary_hardware = true;
+                    }
                     device.try_get_render_node().ok().flatten().unwrap_or(node)
                 }
                 _ if is_primary => {
@@ -872,6 +878,27 @@ impl Udev {
     ) -> anyhow::Result<crate::screenshot::Capture> {
         let mut renderer = self.gpus.single_renderer(&self.primary_gpu).map_err(|err| anyhow!("{err}"))?;
         crate::screenshot::capture::<_, GlesTexture>(&mut renderer, oriel, target)
+    }
+
+    pub fn screencast_gpu(&mut self) -> Option<crate::screencast::GpuBuffers> {
+        if !self.primary_hardware {
+            return None;
+        }
+        let device = self.devices.values().find(|d| d.render_node == Some(self.primary_gpu))?;
+        let allocator = device.drm_output_manager.allocator().clone();
+        let mut renderer = self.gpus.single_renderer(&self.primary_gpu).ok()?;
+        let formats = renderer.as_mut().egl_context().dmabuf_render_formats().clone();
+        Some(crate::screencast::GpuBuffers { allocator, formats })
+    }
+
+    pub fn render_to_dmabuf(
+        &mut self,
+        oriel: &mut Oriel,
+        target: &crate::screenshot::Target,
+        dmabuf: &mut Dmabuf,
+    ) -> anyhow::Result<()> {
+        let mut renderer = self.gpus.single_renderer(&self.primary_gpu).map_err(|err| anyhow!("{err}"))?;
+        crate::screenshot::render_to_dmabuf(&mut renderer, oriel, target, dmabuf)
     }
 
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {

@@ -30,7 +30,7 @@ Status: **done**, **partial**, **todo**.
 | xfce4-session: logout/restart/shutdown | start menu power menu via logind | done |
 | xfce4-screenshooter | Print / Alt+Print in the compositor: file + clipboard + notification | done |
 | region screenshots (Windows Snipping Tool) | | todo |
-| screen sharing (video calls, OBS) | ScreenCast portal: picker with live thumbnails, PipeWire streams of a screen or one window, "Stop sharing" in the taskbar | done |
+| screen sharing (video calls, OBS) | ScreenCast portal: picker with live thumbnails, PipeWire streams of a screen or one window (GPU buffers, shared memory as the fallback), "Stop sharing" in the taskbar | done |
 | screen capture for other tools (`ext-image-copy-capture`) | screenshots and screen sharing for apps through the portal only | partial |
 | xfce4-settings: displays | Oriel Settings → Displays: modes, scale, arrangement, Night Shift | done |
 | xfce4-settings: keyboard, mouse, appearance | Oriel Settings, applied live through `settings.toml` | done |
@@ -45,7 +45,6 @@ Status: **done**, **partial**, **todo**.
 1. GTK 3 apps in dark mode (follow the colour scheme with a dark GTK theme).
 2. Bluetooth device list and a keyboard layout indicator in the taskbar.
 3. Region screenshots, and `ext-image-copy-capture` for third-party tools
-   (screen recorders, colour pickers). Screen sharing over DMA-BUF (GPU
-   buffers, no copy back to the CPU), and the share picker for screen
+   (screen recorders, colour pickers), and the share picker for screen
    readers.
 4. Settings out of gsettings, into `settings.toml`.

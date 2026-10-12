@@ -41,7 +41,10 @@ Apps can share the screen (video calls, recording) through the standard
 screen sharing portal: Oriel asks which screen or window to share, with
 live thumbnails, and a red "Stop sharing" button in the taskbar shows while
 anything is shared. A shared window is captured by itself, so whatever is
-in front of it stays private. Alt+Tab shows live thumbnails of the open windows,
+in front of it stays private. Frames go to the app in GPU buffers when the
+screen is drawn on a GPU, with nothing copied through the CPU, and in shared
+memory otherwise (in virtual machines without 3D acceleration, or apps that
+don't take GPU buffers; `ORIEL_SCREENCAST_SHM=1` forces it). Alt+Tab shows live thumbnails of the open windows,
 most recently used first; let go of Alt to switch. Several desktops work
 like Windows' virtual desktops: the Task View button next to search lists
 them (switch, add, close), Ctrl+Super+Left/Right switch, Ctrl+Super+D adds

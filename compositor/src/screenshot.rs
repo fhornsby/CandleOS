@@ -18,7 +18,7 @@ use std::{
 use anyhow::{Context, anyhow};
 use smithay::{
     backend::{
-        allocator::Fourcc,
+        allocator::{Fourcc, dmabuf::Dmabuf},
         renderer::{
             Bind, ExportMem, Offscreen, Texture,
             damage::OutputDamageTracker,
@@ -90,15 +90,17 @@ impl Target<'_> {
     }
 }
 
-/// Render `target` and read it back.
-pub fn capture<R, T>(renderer: &mut R, oriel: &mut Oriel, target: &Target) -> anyhow::Result<Capture>
+/// What to draw for `target`, and at what scale.
+fn target_elements<R>(
+    renderer: &mut R,
+    oriel: &mut Oriel,
+    target: &Target,
+) -> (Vec<OutputRenderElement<R>>, f64)
 where
-    R: OrielRenderer + Offscreen<T> + Bind<T> + ExportMem,
+    R: OrielRenderer,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let size = target.size().context("nothing to capture")?;
-    let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
-    let (elements, scale) = match target {
+    match target {
         Target::Output { output, cursor } => {
             (output_elements(oriel, renderer, output, *cursor), output.current_scale().fractional_scale())
         }
@@ -109,7 +111,41 @@ where
                 AsRenderElements::<R>::render_elements(*window, renderer, origin, scale, 1.0);
             (elements.into_iter().map(OutputRenderElement::Surface).collect(), scale.x)
         }
-    };
+    }
+}
+
+/// Render `target` straight into a GPU buffer of its size (screen sharing),
+/// and wait until the GPU is done with it.
+pub fn render_to_dmabuf<R>(
+    renderer: &mut R,
+    oriel: &mut Oriel,
+    target: &Target,
+    dmabuf: &mut Dmabuf,
+) -> anyhow::Result<()>
+where
+    R: OrielRenderer + Bind<Dmabuf>,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let size = target.size().context("nothing to capture")?;
+    let (elements, scale) = target_elements(renderer, oriel, target);
+    let mut framebuffer = renderer.bind(dmabuf).map_err(|e| anyhow!("binding: {e}"))?;
+    let mut tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
+    let result = tracker
+        .render_output(renderer, &mut framebuffer, 0, &elements, CLEAR_COLOR)
+        .map_err(|e| anyhow!("rendering: {e:?}"))?;
+    result.sync.wait().map_err(|_| anyhow!("interrupted waiting for the GPU"))?;
+    Ok(())
+}
+
+/// Render `target` and read it back.
+pub fn capture<R, T>(renderer: &mut R, oriel: &mut Oriel, target: &Target) -> anyhow::Result<Capture>
+where
+    R: OrielRenderer + Offscreen<T> + Bind<T> + ExportMem,
+    R::TextureId: Clone + Texture + Send + 'static,
+{
+    let size = target.size().context("nothing to capture")?;
+    let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
+    let (elements, scale) = target_elements(renderer, oriel, target);
     let mut buffer =
         renderer.create_buffer(Fourcc::Abgr8888, buffer_size).map_err(|e| anyhow!("allocating: {e}"))?;
     let mut framebuffer = renderer.bind(&mut buffer).map_err(|e| anyhow!("binding: {e}"))?;
