@@ -78,6 +78,12 @@ impl SessionLockHandler for State {
         for state in oriel.output_state.values_mut() {
             state.lock_surface = None;
         }
+        // The login screen's job is done: black, not an empty desktop,
+        // until the session takes over.
+        if oriel.greeter {
+            oriel.logged_in = true;
+            oriel.animations.cover = Some(crate::animation::Cover::new());
+        }
         oriel.queue_redraw_all();
         self.update_keyboard_focus();
     }

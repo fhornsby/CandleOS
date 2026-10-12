@@ -11,7 +11,10 @@
 //! it lists the people who can log in, greetd checks the password, and the
 //! session (`oriel-session`) starts once the greeter has exited.
 
-use std::{path::Path, time::Duration};
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use chrono::Local;
 use iced::{
@@ -101,7 +104,15 @@ struct Lock {
     accessible: a11y::Accessible,
     /// Orca at the login screen, which runs it itself.
     screen_reader: Option<screen_reader::ScreenReader>,
+    /// Logged in: when the screen started fading to black, so the session
+    /// starts from black rather than from a jump.
+    leaving: Option<Instant>,
+    /// Faded out and gone.
+    left: bool,
 }
+
+/// How long the login screen takes to fade out.
+const FADE_OUT: Duration = Duration::from_millis(350);
 
 /// `oriel-shell lock`
 pub fn run() -> anyhow::Result<()> {
@@ -140,6 +151,8 @@ fn launch(mode: Mode) -> anyhow::Result<()> {
                 clock_24h: config.clock_24h,
                 accessible: a11y::Accessible::new(true),
                 screen_reader: None,
+                leaving: None,
+                left: false,
             };
             let mut lock = lock;
             lock.describe();
@@ -172,6 +185,11 @@ impl Lock {
 
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
+            // Faded out: let the session start.
+            Message::Tick if !self.left && self.leaving.is_some_and(|at| at.elapsed() >= FADE_OUT) => {
+                self.left = true;
+                Task::done(Message::UnLock)
+            }
             Message::Tick => Task::none(),
             Message::Focus => iced::widget::operation::focus(self.focus_target()),
             Message::Input(password) => {
@@ -239,7 +257,8 @@ impl Lock {
                 // greetd starts the session once the greeter has exited.
                 Mode::Greeter { .. } => {
                     info!("Logged in");
-                    Task::done(Message::UnLock)
+                    self.leaving = Some(Instant::now());
+                    Task::none()
                 }
             },
             Message::Checked(Err(err)) => {
@@ -300,7 +319,12 @@ impl Lock {
 
     fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
-            iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
+            iced::time::every(if self.leaving.is_some() {
+                Duration::from_millis(16)
+            } else {
+                Duration::from_secs(1)
+            })
+            .map(|_| Message::Tick),
             a11y::actions().map(Message::Accessibility),
             // Lock surfaces appear after boot; focus the field as they do,
             // and whenever a click might have taken focus away.
@@ -482,6 +506,15 @@ impl Lock {
         let mut layers = stack![background, shade, content];
         if let Mode::Greeter { users, selected, .. } = &self.mode {
             layers = layers.push(self.greeter_corners(users, *selected));
+        }
+        if let Some(at) = self.leaving {
+            let a = (at.elapsed().as_secs_f32() / FADE_OUT.as_secs_f32()).min(1.0);
+            layers = layers.push(container(Space::new().width(Length::Fill).height(Length::Fill)).style(
+                move |_| container::Style {
+                    background: Some(Background::Color(Color { a, ..Color::BLACK })),
+                    ..Default::default()
+                },
+            ));
         }
         container(layers)
             .width(Length::Fill)

@@ -16,6 +16,17 @@ if [ -w "$state" ]; then
 fi
 export XDG_CURRENT_DESKTOP=Oriel
 
+# The text console greetd runs this on shows for a moment between the login
+# screen and the session: keep it blank (no text, no cursor), and log to a
+# file instead (the previous login screen's log is kept as .old).
+{ printf '\033[2J\033[3J\033[H\033[?25l' >/dev/tty; } 2>/dev/null || true
+log=/dev/null
+if [ -w "$state" ]; then
+    log="$state/greeter.log"
+    [ -f "$log" ] && mv -f "$log" "$log.old"
+fi
+exec >>"$log" 2>&1
+
 # A session bus of its own, for the screen reader and the accessibility bus.
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null; then
     exec dbus-run-session -- oriel-compositor --greeter -- oriel-shell greeter --session "$here/oriel-session"

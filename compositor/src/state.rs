@@ -108,6 +108,10 @@ use crate::{
     xwayland::XwaylandState,
 };
 
+/// How long the wallpaper must stay unchanged before the startup cover
+/// lifts.
+const COVER_SETTLE: Duration = Duration::from_millis(250);
+
 /// The type all Wayland requests are dispatched to.
 pub struct State {
     pub backend: Backend,
@@ -171,6 +175,8 @@ pub struct OutputState {
     /// Opaque backdrop drawn behind the lock surface (or alone, if the lock
     /// client has not provided a surface for this output yet).
     pub lock_backdrop: SolidColorBuffer,
+    /// The startup cover (see `animation::Cover`).
+    pub cover: SolidColorBuffer,
 }
 
 #[derive(Debug, Clone)]
@@ -373,6 +379,16 @@ pub struct Oriel {
     pub switcher: Option<crate::shell::switcher::Switcher>,
     /// Windows and popups opening, desktops switching.
     pub animations: crate::animation::Animations,
+    /// Running the login screen (`--greeter`).
+    pub greeter: bool,
+    /// The login screen let someone in: black until it exits.
+    pub logged_in: bool,
+    /// Wallpaper surfaces under the startup cover: their last commit and
+    /// when it came, to lift the cover once they stop changing.
+    pub cover_settle: HashMap<
+        smithay::reexports::wayland_server::backend::ObjectId,
+        (smithay::backend::renderer::utils::CommitCounter, Instant),
+    >,
     pub night_shift: crate::night_shift::NightShift,
     /// The temperature last set, and whether the gamma is not neutral.
     pub night_shift_applied: u32,
@@ -642,7 +658,17 @@ impl Oriel {
             snap_splits: HashMap::new(),
             snap_assist: None,
             switcher: None,
-            animations: Default::default(),
+            animations: {
+                let mut animations = crate::animation::Animations::default();
+                // On a real screen, start black until the desktop is drawn.
+                animations.cover = (matches!(backend, Backend::Udev(_))
+                    || std::env::var_os("ORIEL_STARTUP_COVER").is_some())
+                .then(crate::animation::Cover::new);
+                animations
+            },
+            greeter: cli.greeter,
+            logged_in: false,
+            cover_settle: HashMap::new(),
             night_shift: desktop_settings.night_shift.clone(),
             night_shift_applied: crate::night_shift::NEUTRAL,
             night_shift_was_on: false,
@@ -684,6 +710,7 @@ impl Oriel {
                 dmabuf_feedback: None,
                 blur: Default::default(),
                 lock_backdrop: SolidColorBuffer::default(),
+                cover: SolidColorBuffer::default(),
             },
         );
         self.on_outputs_changed();
@@ -796,6 +823,71 @@ impl Oriel {
         let ids = self.screencasts.ids();
         self.sharing_watch.send_if_modified(|running| std::mem::replace(running, ids.clone()) != ids);
         self.queue_redraw_all();
+    }
+
+    /// Lift the startup cover once the desktop is drawn: the lock screen on
+    /// every screen (the login screen, or a session that starts locked), or
+    /// the shell's wallpaper on every screen and its taskbar; once a window
+    /// opens (a session without the shell); or after a while regardless.
+    pub fn check_cover(&mut self) {
+        let Some(cover) = self.animations.cover else {
+            return;
+        };
+        // The login screen stays black once someone logged in, until it
+        // exits and their session starts.
+        if cover.is_lifted() || self.logged_in {
+            return;
+        }
+        let outputs: Vec<Output> = self.space.outputs().cloned().collect();
+        let drawn = |surface: &WlSurface| crate::shell::has_buffer(surface);
+        let has_layer = |output: &Output, namespace: &str| {
+            layer_map_for_output(output).layers().any(|l| l.namespace() == namespace && drawn(l.wl_surface()))
+        };
+        // A wallpaper is drawn once it stops changing: the shell's first
+        // frame can come before the picture is in it.
+        let now = Instant::now();
+        let settled = &mut self.cover_settle;
+        let wallpaper_settled = |output: &Output,
+                                 settled: &mut HashMap<
+            smithay::reexports::wayland_server::backend::ObjectId,
+            (smithay::backend::renderer::utils::CommitCounter, Instant),
+        >| {
+            layer_map_for_output(output).layers().any(|l| {
+                if l.namespace() != "oriel-wallpaper" || !drawn(l.wl_surface()) {
+                    return false;
+                }
+                let Some(commit) =
+                    smithay::backend::renderer::utils::with_renderer_surface_state(l.wl_surface(), |s| {
+                        s.current_commit()
+                    })
+                else {
+                    return false;
+                };
+                let entry = settled.entry(l.wl_surface().id()).or_insert((commit, now));
+                if entry.0 != commit {
+                    *entry = (commit, now);
+                }
+                now.duration_since(entry.1) >= COVER_SETTLE
+            })
+        };
+        let lock_ready = self.lock_state.is_locked()
+            && !outputs.is_empty()
+            && outputs.iter().all(|o| {
+                self.output_state
+                    .get(o)
+                    .and_then(|s| s.lock_surface.as_ref())
+                    .is_some_and(|l| drawn(l.wl_surface()))
+            });
+        let desktop_ready = !outputs.is_empty()
+            && outputs.iter().all(|o| wallpaper_settled(o, settled))
+            && outputs.iter().any(|o| has_layer(o, "oriel-shell"));
+        let window = self.space.elements().next().is_some();
+        if lock_ready || desktop_ready || window || cover.since.elapsed() >= crate::animation::COVER_TIMEOUT {
+            debug!(lock_ready, desktop_ready, window, "Lifting the startup cover");
+            self.cover_settle.clear();
+            self.animations.lift_cover();
+            self.queue_redraw_all();
+        }
     }
 
     /// Whether to blur behind surfaces right now.
@@ -1093,6 +1185,12 @@ impl Oriel {
         // behind others, minimized, off-screen) still get throttled frame
         // callbacks so clients blocked in eglSwapBuffers keep running.
         let throttle = Some(Duration::from_secs(1));
+        // Under the startup cover everything counts as shown, so the
+        // desktop draws at full speed behind it.
+        let covered = self.animations.cover.is_some_and(|c| !c.is_lifted());
+        let primary = |surface: &WlSurface, states: &smithay::wayland::compositor::SurfaceData| {
+            if covered { Some(output.clone()) } else { surface_primary_scanout_output(surface, states) }
+        };
 
         #[allow(clippy::mutable_key_type)]
         let mut fifo_clients: HashMap<ClientId, Client> = HashMap::new();
@@ -1116,7 +1214,7 @@ impl Oriel {
                 }
                 release_fifo(surface, states);
             });
-            window.send_frame(output, now, throttle, surface_primary_scanout_output);
+            window.send_frame(output, now, throttle, primary);
         }
 
         {
@@ -1126,7 +1224,7 @@ impl Oriel {
                     send_scale_transform_to(surface, states, output);
                     release_fifo(surface, states);
                 });
-                layer.send_frame(output, now, throttle, surface_primary_scanout_output);
+                layer.send_frame(output, now, throttle, primary);
             }
         }
 
@@ -1323,6 +1421,7 @@ impl Oriel {
         for output in self.space.outputs() {
             layer_map_for_output(output).cleanup();
         }
+        self.check_cover();
 
         if self.dnd_icon.as_ref().is_some_and(|icon| !icon.surface.alive()) {
             self.dnd_icon = None;
@@ -1368,6 +1467,18 @@ impl State {
     /// Called once the backend created its outputs.
     pub fn post_backend_init(&mut self, cli: &Cli) {
         let oriel = &mut self.oriel;
+        // Look again while the cover is up: the desktop settling and the
+        // time running out happen without any event to check on.
+        if oriel.animations.cover.is_some() {
+            use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
+            let _ = oriel.loop_handle.insert_source(Timer::from_duration(COVER_SETTLE), |_, _, state| {
+                state.oriel.check_cover();
+                match state.oriel.animations.cover {
+                    Some(cover) if !cover.is_lifted() => TimeoutAction::ToDuration(COVER_SETTLE / 2),
+                    _ => TimeoutAction::Drop,
+                }
+            });
+        }
         // The login screen has no session bus, portal or apps to serve.
         if !cli.greeter {
             // The colour scheme comes from the portal, which must not start

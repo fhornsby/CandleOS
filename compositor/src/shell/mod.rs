@@ -284,7 +284,7 @@ pub fn root_surface(surface: &WlSurface) -> WlSurface {
     root
 }
 
-fn has_buffer(surface: &WlSurface) -> bool {
+pub(crate) fn has_buffer(surface: &WlSurface) -> bool {
     with_renderer_surface_state(surface, |state| state.buffer().is_some()).unwrap_or(false)
 }
 

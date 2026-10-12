@@ -14,22 +14,66 @@ use wayland_client::Connection;
 static DEFAULT: &[u8] = include_bytes!("../../resources/wallpapers/oriel-default.jpg");
 const DEFAULT_NAME: &str = "oriel-default.jpg";
 const BACKDROP: Color = Color::from_rgb8(0x1c, 0x1f, 0x24);
+/// Wallpapers are kept at most this many pixels across.
+const MAX_SIDE: u32 = 4096;
 
+#[derive(Debug, Clone)]
 pub struct Wallpaper {
     image: image::Handle,
     fit: ContentFit,
 }
 
+/// Load the wallpaper off the event loop (see [`Wallpaper::decode`]).
+pub async fn load(configured: Option<PathBuf>, mode: String) -> Wallpaper {
+    let fallback = (configured.clone(), mode.clone());
+    tokio::task::spawn_blocking(move || Wallpaper::decode(configured.as_ref(), &mode))
+        .await
+        .unwrap_or_else(|_| Wallpaper::new(image::Handle::from_bytes(DEFAULT), &fallback.1))
+}
+
 impl Wallpaper {
+    /// The picture decoded into pixels, so drawing it needs no more than an
+    /// upload: the first frame of a wallpaper shows it (the session starts
+    /// under a black cover that lifts once the wallpaper is drawn).
     /// `mode`: fill (crop to cover), fit (letterbox), stretch, center.
-    pub fn load(configured: Option<&PathBuf>, mode: &str) -> Self {
-        let image = match resolve(configured) {
+    fn decode(configured: Option<&PathBuf>, mode: &str) -> Self {
+        let path = resolve(configured);
+        let decoded = match &path {
             Some(path) => {
                 info!(image = %path.display(), "Wallpaper");
-                image::Handle::from_path(path)
+                ::image::open(path)
             }
-            None => image::Handle::from_bytes(DEFAULT),
+            None => ::image::load_from_memory(DEFAULT),
         };
+        let image = match decoded {
+            Ok(decoded) => {
+                // Larger than any screen is only memory.
+                let decoded = if decoded.width().max(decoded.height()) > MAX_SIDE {
+                    decoded.resize(MAX_SIDE, MAX_SIDE, ::image::imageops::FilterType::Triangle)
+                } else {
+                    decoded
+                };
+                let rgba = decoded.to_rgba8();
+                let (width, height) = rgba.dimensions();
+                image::Handle::from_rgba(width, height, rgba.into_raw())
+            }
+            Err(err) => {
+                warn!("Cannot decode the wallpaper: {err}");
+                match path {
+                    Some(path) => image::Handle::from_path(path),
+                    None => image::Handle::from_bytes(DEFAULT),
+                }
+            }
+        };
+        Self::new(image, mode)
+    }
+
+    /// Something to hold until the real one is decoded.
+    pub fn placeholder() -> Self {
+        Self::new(image::Handle::from_bytes(DEFAULT), "fill")
+    }
+
+    fn new(image: image::Handle, mode: &str) -> Self {
         let fit = match mode {
             "fit" => ContentFit::Contain,
             "stretch" => ContentFit::Fill,

@@ -38,7 +38,12 @@ mod toplevels;
 mod tray;
 mod wallpaper;
 
-use std::{collections::HashMap, ffi::CStr, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    ffi::CStr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use chrono::{DateTime, Local};
 use iced::{
@@ -196,6 +201,12 @@ pub struct Shell {
     desktop: desktop::DesktopSettings,
     /// Wallpaper surfaces by output name.
     wallpapers: HashMap<Id, String>,
+    /// Until when to keep the event loop turning for a new wallpaper.
+    wallpaper_settling: Option<Instant>,
+    /// Whether wallpaper surfaces can be made (their picture is loaded).
+    wallpaper_ready: bool,
+    /// Displays waiting for that.
+    wallpaper_waiting: Vec<String>,
     /// Own Wayland connection for output tracking.
     connection: Option<wayland_client::Connection>,
     pub icon_theme: String,
@@ -270,6 +281,8 @@ pub enum Message {
     DesktopSettings(desktop::DesktopSettings),
     /// An output appeared: give it a wallpaper.
     OutputAdded(String),
+    /// The wallpaper's picture is decoded.
+    WallpaperLoaded(Wallpaper),
     Toplevels(toplevels::Event),
     Ipc(ipc::Command),
     ShowOsd(osd::Kind),
@@ -380,8 +393,8 @@ impl Shell {
         info!(apps = apps.len(), pinned = pinned.len(), icon_theme = theme, "Shell starting");
         let desktop = desktop::load();
         theme::set_translucent(desktop.translucent());
-        let wallpaper =
-            Wallpaper::load(effective_wallpaper(&config, &desktop), effective_mode(&config, &desktop));
+        // Not shown: wallpaper surfaces wait for the real one (`WallpaperLoaded`).
+        let wallpaper = Wallpaper::placeholder();
         let shell = Self {
             config,
             apps,
@@ -395,6 +408,9 @@ impl Shell {
             wallpaper,
             desktop,
             wallpapers: HashMap::new(),
+            wallpaper_settling: None,
+            wallpaper_ready: false,
+            wallpaper_waiting: Vec::new(),
             icon_theme: theme.clone(),
             toasts: Vec::new(),
             toast_surface: None,
@@ -430,7 +446,16 @@ impl Shell {
         };
         // Autostart once the shell's own services (notifications) are up.
         let autostart = Task::perform(tokio::time::sleep(Duration::from_secs(1)), |()| Message::Autostart);
-        (shell, autostart)
+        // Wallpaper surfaces wait for their picture, so their first frame
+        // shows it.
+        let wallpaper = Task::perform(
+            wallpaper::load(
+                effective_wallpaper(&shell.config, &shell.desktop).cloned(),
+                effective_mode(&shell.config, &shell.desktop).to_owned(),
+            ),
+            Message::WallpaperLoaded,
+        );
+        (shell, Task::batch([autostart, wallpaper]))
     }
 
     fn namespace() -> String {
@@ -463,6 +488,11 @@ impl Shell {
             .map(Message::Session),
         );
         subscriptions.push(session::logind(self.config.lock_before_sleep).map(Message::Session));
+        // Background image uploads don't wake the event loop; keep it
+        // turning while a new wallpaper goes up.
+        if self.wallpaper_settling.is_some_and(|until| Instant::now() < until) {
+            subscriptions.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick));
+        }
         if self.toasts_need_timer() {
             subscriptions.push(toasts::timer());
         }
@@ -604,12 +634,30 @@ impl Shell {
                 if settings.wallpaper != self.desktop.wallpaper
                     || settings.wallpaper_mode != self.desktop.wallpaper_mode
                 {
-                    self.wallpaper = Wallpaper::load(
-                        effective_wallpaper(&self.config, &settings),
-                        effective_mode(&self.config, &settings),
+                    let load = wallpaper::load(
+                        effective_wallpaper(&self.config, &settings).cloned(),
+                        effective_mode(&self.config, &settings).to_owned(),
                     );
+                    self.desktop = settings;
+                    return Task::perform(load, Message::WallpaperLoaded);
                 }
                 self.desktop = settings;
+                Task::none()
+            }
+            Message::WallpaperLoaded(wallpaper) => {
+                self.wallpaper = wallpaper;
+                // Uploading it doesn't wake the event loop: keep it turning a
+                // little while.
+                self.wallpaper_settling = Some(Instant::now() + Duration::from_secs(1));
+                if self.wallpaper_ready {
+                    return Task::none();
+                }
+                self.wallpaper_ready = true;
+                let waiting = std::mem::take(&mut self.wallpaper_waiting);
+                Task::batch(waiting.into_iter().map(|name| self.handle(Message::OutputAdded(name))))
+            }
+            Message::OutputAdded(name) if !self.wallpaper_ready => {
+                self.wallpaper_waiting.push(name);
                 Task::none()
             }
             Message::OutputAdded(name) => {

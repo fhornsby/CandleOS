@@ -5,6 +5,11 @@
 //! never see them, and input goes to the final positions straight away.
 //! The desktop's reduced-motion setting (Oriel Settings → Appearance)
 //! turns them off.
+//!
+//! A session also starts under a black cover, which fades away once its
+//! desktop is drawn (see [`Cover`]), so logging in goes from the login
+//! screen fading out to the desktop fading in, without the pieces of the
+//! desktop appearing one by one.
 
 use std::{
     collections::HashMap,
@@ -22,6 +27,9 @@ use smithay::{
 const OPEN: Duration = Duration::from_millis(180);
 const POPUP: Duration = Duration::from_millis(160);
 const SWITCH: Duration = Duration::from_millis(260);
+const COVER_FADE: Duration = Duration::from_millis(450);
+/// The startup cover stops waiting for the desktop after this.
+pub const COVER_TIMEOUT: Duration = Duration::from_secs(8);
 /// How far popups and windows rise as they open.
 const RISE: f64 = 10.0;
 
@@ -52,9 +60,29 @@ pub struct Slide {
     pub outgoing: Vec<(Window, Point<i32, Logical>)>,
 }
 
+/// Black over every screen while a session starts, until its desktop is
+/// drawn; then it fades away.
+#[derive(Debug, Clone, Copy)]
+pub struct Cover {
+    pub since: Instant,
+    lifted: Option<Instant>,
+}
+
+impl Cover {
+    pub fn new() -> Self {
+        Self { since: Instant::now(), lifted: None }
+    }
+
+    pub fn is_lifted(&self) -> bool {
+        self.lifted.is_some()
+    }
+}
+
 #[derive(Debug)]
 pub struct Animations {
     pub enabled: bool,
+    /// The startup cover, while it is up or fading.
+    pub cover: Option<Cover>,
     windows: Vec<(Window, Instant)>,
     /// Layer surfaces seen with content, and when they first had it.
     layers: HashMap<ObjectId, (LayerSurface, Instant)>,
@@ -63,7 +91,7 @@ pub struct Animations {
 
 impl Default for Animations {
     fn default() -> Self {
-        Self { enabled: true, windows: Vec::new(), layers: HashMap::new(), slide: None }
+        Self { enabled: true, cover: None, windows: Vec::new(), layers: HashMap::new(), slide: None }
     }
 }
 
@@ -93,7 +121,27 @@ impl Animations {
         self.enabled
             && (self.windows.iter().any(|(_, start)| eased(*start, OPEN, now).is_some())
                 || self.layers.values().any(|(_, start)| eased(*start, POPUP, now).is_some())
-                || self.slide.as_ref().is_some_and(|s| eased(s.start, SWITCH, now).is_some()))
+                || self.slide.as_ref().is_some_and(|s| eased(s.start, SWITCH, now).is_some())
+                || self.cover.and_then(|c| c.lifted).is_some_and(|at| eased(at, COVER_FADE, now).is_some()))
+    }
+
+    /// How opaque the startup cover is this frame, if it is there.
+    pub fn cover_alpha(&self) -> Option<f32> {
+        let cover = self.cover?;
+        match cover.lifted {
+            None => Some(1.0),
+            Some(_) if !self.enabled => None,
+            Some(at) => eased(at, COVER_FADE, Instant::now()).map(|t| (1.0 - t) as f32),
+        }
+    }
+
+    /// The desktop is ready (or we stopped waiting): fade the cover away.
+    pub fn lift_cover(&mut self) {
+        if let Some(cover) = &mut self.cover
+            && cover.lifted.is_none()
+        {
+            cover.lifted = Some(Instant::now());
+        }
     }
 
     /// Drop finished animations and gone surfaces.
@@ -104,6 +152,9 @@ impl Animations {
         self.layers.retain(|_, (layer, _)| layer.alive());
         if self.slide.as_ref().is_some_and(|s| eased(s.start, SWITCH, now).is_none()) {
             self.slide = None;
+        }
+        if self.cover_alpha().is_none() {
+            self.cover = None;
         }
     }
 

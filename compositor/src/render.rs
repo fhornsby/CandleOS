@@ -198,6 +198,20 @@ where
     };
     let scale = Scale::from(output.current_scale().fractional_scale());
 
+    // The startup cover, over everything (the pointer too).
+    if let Some(alpha) = oriel.animations.cover_alpha()
+        && let Some(state) = oriel.output_state.get_mut(output)
+    {
+        state.cover.update(output_geo.size, Color32F::new(0.0, 0.0, 0.0, alpha));
+        elements.push(OutputRenderElement::Solid(SolidColorRenderElement::from_buffer(
+            &state.cover,
+            Point::<i32, Physical>::from((0, 0)),
+            scale,
+            1.0,
+            Kind::Unspecified,
+        )));
+    }
+
     if include_cursor {
         elements.extend(cursor_elements(oriel, renderer, output));
     }
