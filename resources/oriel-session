@@ -40,16 +40,18 @@ if command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/d
     systemd_user=1
 fi
 
-# Keep the text console this starts from blank (no text, no cursor): it
-# shows for a moment before the compositor takes the screen.
-{ printf '\033[2J\033[3J\033[H\033[?25l' >/dev/tty; } 2>/dev/null || true
+# Keep the text console this starts from blank (no text, no cursor) and
+# coloured like the welcome screen the session starts on (welcome.rs,
+# HANDOVER): it shows for a moment before the compositor takes the screen.
+{ printf '\033]P042588d\033[2J\033[3J\033[H\033[?25l' >/dev/tty; } 2>/dev/null || true
 
 if [ -t 2 ]; then
     # Started by hand from a text console: the screen belongs to the
     # compositor while it runs, so say what went wrong once it exits.
     status=0
     oriel-compositor "$@" >"$log" 2>&1 || status=$?
-    printf '\033[?25h' >&2
+    # The console as it was: its own colours, the cursor back.
+    printf '\033]R\033[2J\033[H\033[?25h' >&2
     if [ "$status" -ne 0 ]; then
         # Warnings, errors and the final error message, without backtraces.
         echo "oriel-compositor exited with status $status. From $log:" >&2

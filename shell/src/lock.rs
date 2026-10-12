@@ -11,16 +11,13 @@
 //! it lists the people who can log in, greetd checks the password, and the
 //! session (`oriel-session`) starts once the greeter has exited.
 
-use std::{
-    path::Path,
-    time::{Duration, Instant},
-};
+use std::{path::Path, time::Duration};
 
 use chrono::Local;
 use iced::{
     Alignment, Background, Border, Color, Element, Event, Length, Subscription, Task, event,
     futures::channel::oneshot,
-    widget::{Space, button, column, container, image, row, stack, svg, text, text_input},
+    widget::{Space, button, column, container, image, row, stack, text, text_input},
     window::Id,
 };
 use iced_sessionlock::{settings::Settings, to_session_message};
@@ -104,17 +101,7 @@ struct Lock {
     accessible: a11y::Accessible,
     /// Orca at the login screen, which runs it itself.
     screen_reader: Option<screen_reader::ScreenReader>,
-    /// Logged in: since when the welcome screen shows (as the session
-    /// starts on it too).
-    leaving: Option<Instant>,
-    /// Handed over to the session.
-    left: bool,
 }
-
-/// How long the welcome screen shows before the session starts.
-const WELCOME_HOLD: Duration = Duration::from_millis(400);
-/// One turn of the welcome screen's spinner.
-const SPINNER_TURN: f32 = 1.1;
 
 /// `oriel-shell lock`
 pub fn run() -> anyhow::Result<()> {
@@ -153,8 +140,6 @@ fn launch(mode: Mode) -> anyhow::Result<()> {
                 clock_24h: config.clock_24h,
                 accessible: a11y::Accessible::new(true),
                 screen_reader: None,
-                leaving: None,
-                left: false,
             };
             let mut lock = lock;
             lock.describe();
@@ -187,11 +172,6 @@ impl Lock {
 
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
-            // Welcomed: let the session start.
-            Message::Tick if !self.left && self.leaving.is_some_and(|at| at.elapsed() >= WELCOME_HOLD) => {
-                self.left = true;
-                Task::done(Message::UnLock)
-            }
             Message::Tick => Task::none(),
             Message::Focus => iced::widget::operation::focus(self.focus_target()),
             Message::Input(password) => {
@@ -259,8 +239,7 @@ impl Lock {
                 // greetd starts the session once the greeter has exited.
                 Mode::Greeter { .. } => {
                     info!("Logged in");
-                    self.leaving = Some(Instant::now());
-                    Task::none()
+                    Task::done(Message::UnLock)
                 }
             },
             Message::Checked(Err(err)) => {
@@ -321,12 +300,7 @@ impl Lock {
 
     fn subscription(&self) -> Subscription<Message> {
         Subscription::batch([
-            iced::time::every(if self.leaving.is_some() {
-                Duration::from_millis(16)
-            } else {
-                Duration::from_secs(1)
-            })
-            .map(|_| Message::Tick),
+            iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick),
             a11y::actions().map(Message::Accessibility),
             // Lock surfaces appear after boot; focus the field as they do,
             // and whenever a click might have taken focus away.
@@ -480,43 +454,13 @@ impl Lock {
             .push(field)
             .push(text(hint).size(12).color(WHITE_SOFT).height(16));
 
-        // Who is being welcomed: the selected person, or the login typed.
-        let welcomed = name.or(match &self.mode {
-            Mode::Greeter { username, .. } => Some(username.as_str()),
-            Mode::Lock { .. } => None,
-        });
-        let content = match (self.leaving, welcomed) {
-            // Logged in: the welcome screen, as the session starts on it.
-            (Some(since), Some(name)) => {
-                let turn = since.elapsed().as_secs_f32() / SPINNER_TURN * std::f32::consts::TAU;
-                let spinner = svg(glyphs::spinner())
-                    .width(26)
-                    .height(26)
-                    .rotation(iced::Rotation::Floating(iced::Radians(turn)))
-                    .style(|_, _| svg::Style { color: Some(Color::WHITE) });
-                column![
-                    Space::new().height(Length::Fill),
-                    avatar(name, 112.0),
-                    Space::new().height(14),
-                    text(name).size(24).font(theme::FONT_SEMIBOLD).color(Color::WHITE),
-                    Space::new().height(16),
-                    row![spinner, text("Welcome").size(17).color(WHITE_SOFT)]
-                        .spacing(12)
-                        .align_y(Alignment::Center),
-                    Space::new().height(Length::Fill),
-                    // Where the session's welcome screen has it
-                    // (compositor/src/shell/welcome.rs).
-                    Space::new().height(53),
-                ]
-            }
-            _ => column![
-                Space::new().height(Length::FillPortion(1)),
-                clock,
-                Space::new().height(Length::FillPortion(3)),
-                user,
-                Space::new().height(Length::Fixed(72.0)),
-            ],
-        }
+        let content = column![
+            Space::new().height(Length::FillPortion(1)),
+            clock,
+            Space::new().height(Length::FillPortion(3)),
+            user,
+            Space::new().height(Length::Fixed(72.0)),
+        ]
         .align_x(Alignment::Center)
         .width(Length::Fill)
         .height(Length::Fill);
@@ -536,9 +480,7 @@ impl Lock {
                 ..Default::default()
             });
         let mut layers = stack![background, shade, content];
-        if let Mode::Greeter { users, selected, .. } = &self.mode
-            && self.leaving.is_none()
-        {
+        if let Mode::Greeter { users, selected, .. } = &self.mode {
             layers = layers.push(self.greeter_corners(users, *selected));
         }
         container(layers)

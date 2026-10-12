@@ -90,8 +90,6 @@ pub fn icon<'a, Message: 'a>(handle: Handle, size: f32, color: Color) -> Element
         .into()
 }
 
-// Three quarters of a ring, turned to make a spinner.
-glyph!(spinner, r#"<path d="M12 3a9 9 0 1 1 -9 9" stroke-width="2.6"/>"#);
 glyph!(bluetooth, r#"<path d="M7 7.5l10 9-5 4.5V3l5 4.5-10 9"/>"#);
 glyph!(
     sun,

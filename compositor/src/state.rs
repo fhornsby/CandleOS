@@ -411,6 +411,9 @@ impl Oriel {
         backend: &Backend,
     ) -> anyhow::Result<Self> {
         let dh = display.handle();
+        // Start under a cover (see `animation::Cover`) on a real screen.
+        let covered =
+            matches!(backend, Backend::Udev(_)) || std::env::var_os("ORIEL_STARTUP_COVER").is_some();
         let screenshot_clipboard = crate::screenshot::clipboard_channel(&loop_handle)?;
         crate::desktop_settings::watch(&loop_handle);
         crate::screen_power::watch(&loop_handle);
@@ -664,9 +667,7 @@ impl Oriel {
                 let mut animations = crate::animation::Animations::default();
                 // On a real screen, start on the welcome screen (the login
                 // screen: black) until the desktop is drawn.
-                let cover =
-                    matches!(backend, Backend::Udev(_)) || std::env::var_os("ORIEL_STARTUP_COVER").is_some();
-                animations.cover = cover.then(|| {
+                animations.cover = covered.then(|| {
                     if cli.greeter {
                         crate::animation::Cover::new()
                     } else {
@@ -675,7 +676,8 @@ impl Oriel {
                 });
                 animations
             },
-            welcome: None,
+            // Made now, so its first frame has the wallpaper.
+            welcome: covered.then(crate::shell::welcome::Welcome::new),
             greeter: cli.greeter,
             logged_in: false,
             cover_settle: HashMap::new(),

@@ -200,7 +200,7 @@ where
 
     // The startup cover, over everything (the pointer too).
     let welcome = oriel.animations.cover.is_some_and(|c| c.welcome);
-    if !welcome {
+    if oriel.animations.cover.is_none() {
         oriel.welcome = None;
     }
     if welcome && let Some(alpha) = oriel.animations.cover_alpha() {
