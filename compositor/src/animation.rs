@@ -6,10 +6,10 @@
 //! The desktop's reduced-motion setting (Oriel Settings → Appearance)
 //! turns them off.
 //!
-//! A session also starts under a black cover, which fades away once its
-//! desktop is drawn (see [`Cover`]), so logging in goes from the login
-//! screen fading out to the desktop fading in, without the pieces of the
-//! desktop appearing one by one.
+//! A session also starts under a cover, the welcome screen (see
+//! [`crate::shell::welcome`]), until its desktop is drawn behind it, so the
+//! pieces of the desktop don't appear one by one; the login screen starts
+//! under a black one.
 
 use std::{
     collections::HashMap,
@@ -28,6 +28,8 @@ const OPEN: Duration = Duration::from_millis(180);
 const POPUP: Duration = Duration::from_millis(160);
 const SWITCH: Duration = Duration::from_millis(260);
 const COVER_FADE: Duration = Duration::from_millis(450);
+/// The welcome screen gives way to the desktop quicker.
+const WELCOME_FADE: Duration = Duration::from_millis(250);
 /// The startup cover stops waiting for the desktop after this.
 pub const COVER_TIMEOUT: Duration = Duration::from_secs(8);
 /// How far popups and windows rise as they open.
@@ -60,17 +62,29 @@ pub struct Slide {
     pub outgoing: Vec<(Window, Point<i32, Logical>)>,
 }
 
-/// Black over every screen while a session starts, until its desktop is
-/// drawn; then it fades away.
+/// Over every screen while a session starts, until its desktop is drawn;
+/// then it fades away.
 #[derive(Debug, Clone, Copy)]
 pub struct Cover {
     pub since: Instant,
     lifted: Option<Instant>,
+    /// The welcome screen, rather than black.
+    pub welcome: bool,
 }
 
 impl Cover {
+    /// Black.
     pub fn new() -> Self {
-        Self { since: Instant::now(), lifted: None }
+        Self { since: Instant::now(), lifted: None, welcome: false }
+    }
+
+    /// The welcome screen.
+    pub fn welcome() -> Self {
+        Self { welcome: true, ..Self::new() }
+    }
+
+    fn fade(&self) -> Duration {
+        if self.welcome { WELCOME_FADE } else { COVER_FADE }
     }
 
     pub fn is_lifted(&self) -> bool {
@@ -122,7 +136,11 @@ impl Animations {
             && (self.windows.iter().any(|(_, start)| eased(*start, OPEN, now).is_some())
                 || self.layers.values().any(|(_, start)| eased(*start, POPUP, now).is_some())
                 || self.slide.as_ref().is_some_and(|s| eased(s.start, SWITCH, now).is_some())
-                || self.cover.and_then(|c| c.lifted).is_some_and(|at| eased(at, COVER_FADE, now).is_some()))
+                || self.cover.is_some_and(|c| match c.lifted {
+                    // The welcome screen's spinner turns.
+                    None => c.welcome,
+                    Some(at) => eased(at, c.fade(), now).is_some(),
+                }))
     }
 
     /// How opaque the startup cover is this frame, if it is there.
@@ -131,7 +149,7 @@ impl Animations {
         match cover.lifted {
             None => Some(1.0),
             Some(_) if !self.enabled => None,
-            Some(at) => eased(at, COVER_FADE, Instant::now()).map(|t| (1.0 - t) as f32),
+            Some(at) => eased(at, cover.fade(), Instant::now()).map(|t| (1.0 - t) as f32),
         }
     }
 

@@ -381,6 +381,8 @@ pub struct Oriel {
     pub animations: crate::animation::Animations,
     /// Running the login screen (`--greeter`).
     pub greeter: bool,
+    /// The welcome screen, while the session starts under it.
+    pub welcome: Option<crate::shell::welcome::Welcome>,
     /// The login screen let someone in: black until it exits.
     pub logged_in: bool,
     /// Wallpaper surfaces under the startup cover: their last commit and
@@ -660,12 +662,20 @@ impl Oriel {
             switcher: None,
             animations: {
                 let mut animations = crate::animation::Animations::default();
-                // On a real screen, start black until the desktop is drawn.
-                animations.cover = (matches!(backend, Backend::Udev(_))
-                    || std::env::var_os("ORIEL_STARTUP_COVER").is_some())
-                .then(crate::animation::Cover::new);
+                // On a real screen, start on the welcome screen (the login
+                // screen: black) until the desktop is drawn.
+                let cover =
+                    matches!(backend, Backend::Udev(_)) || std::env::var_os("ORIEL_STARTUP_COVER").is_some();
+                animations.cover = cover.then(|| {
+                    if cli.greeter {
+                        crate::animation::Cover::new()
+                    } else {
+                        crate::animation::Cover::welcome()
+                    }
+                });
                 animations
             },
+            welcome: None,
             greeter: cli.greeter,
             logged_in: false,
             cover_settle: HashMap::new(),

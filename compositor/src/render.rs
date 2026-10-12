@@ -199,7 +199,19 @@ where
     let scale = Scale::from(output.current_scale().fractional_scale());
 
     // The startup cover, over everything (the pointer too).
-    if let Some(alpha) = oriel.animations.cover_alpha()
+    let welcome = oriel.animations.cover.is_some_and(|c| c.welcome);
+    if !welcome {
+        oriel.welcome = None;
+    }
+    if welcome && let Some(alpha) = oriel.animations.cover_alpha() {
+        let welcome = oriel.welcome.get_or_insert_with(crate::shell::welcome::Welcome::new);
+        elements.extend(
+            welcome
+                .elements(renderer, output, output_geo.size, scale, alpha)
+                .into_iter()
+                .map(OutputRenderElement::Memory),
+        );
+    } else if let Some(alpha) = oriel.animations.cover_alpha()
         && let Some(state) = oriel.output_state.get_mut(output)
     {
         state.cover.update(output_geo.size, Color32F::new(0.0, 0.0, 0.0, alpha));

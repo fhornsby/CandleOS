@@ -21,6 +21,7 @@ pub mod share_picker;
 pub mod snap;
 pub mod snap_assist;
 pub mod switcher;
+pub mod welcome;
 pub mod window_menu;
 pub mod workspaces;
 

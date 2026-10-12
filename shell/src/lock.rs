@@ -20,7 +20,7 @@ use chrono::Local;
 use iced::{
     Alignment, Background, Border, Color, Element, Event, Length, Subscription, Task, event,
     futures::channel::oneshot,
-    widget::{Space, button, column, container, image, row, stack, text, text_input},
+    widget::{Space, button, column, container, image, row, stack, svg, text, text_input},
     window::Id,
 };
 use iced_sessionlock::{settings::Settings, to_session_message};
@@ -104,15 +104,17 @@ struct Lock {
     accessible: a11y::Accessible,
     /// Orca at the login screen, which runs it itself.
     screen_reader: Option<screen_reader::ScreenReader>,
-    /// Logged in: when the screen started fading to black, so the session
-    /// starts from black rather than from a jump.
+    /// Logged in: since when the welcome screen shows (as the session
+    /// starts on it too).
     leaving: Option<Instant>,
-    /// Faded out and gone.
+    /// Handed over to the session.
     left: bool,
 }
 
-/// How long the login screen takes to fade out.
-const FADE_OUT: Duration = Duration::from_millis(350);
+/// How long the welcome screen shows before the session starts.
+const WELCOME_HOLD: Duration = Duration::from_millis(400);
+/// One turn of the welcome screen's spinner.
+const SPINNER_TURN: f32 = 1.1;
 
 /// `oriel-shell lock`
 pub fn run() -> anyhow::Result<()> {
@@ -185,8 +187,8 @@ impl Lock {
 
     fn handle(&mut self, message: Message) -> Task<Message> {
         match message {
-            // Faded out: let the session start.
-            Message::Tick if !self.left && self.leaving.is_some_and(|at| at.elapsed() >= FADE_OUT) => {
+            // Welcomed: let the session start.
+            Message::Tick if !self.left && self.leaving.is_some_and(|at| at.elapsed() >= WELCOME_HOLD) => {
                 self.left = true;
                 Task::done(Message::UnLock)
             }
@@ -478,13 +480,43 @@ impl Lock {
             .push(field)
             .push(text(hint).size(12).color(WHITE_SOFT).height(16));
 
-        let content = column![
-            Space::new().height(Length::FillPortion(1)),
-            clock,
-            Space::new().height(Length::FillPortion(3)),
-            user,
-            Space::new().height(Length::Fixed(72.0)),
-        ]
+        // Who is being welcomed: the selected person, or the login typed.
+        let welcomed = name.or(match &self.mode {
+            Mode::Greeter { username, .. } => Some(username.as_str()),
+            Mode::Lock { .. } => None,
+        });
+        let content = match (self.leaving, welcomed) {
+            // Logged in: the welcome screen, as the session starts on it.
+            (Some(since), Some(name)) => {
+                let turn = since.elapsed().as_secs_f32() / SPINNER_TURN * std::f32::consts::TAU;
+                let spinner = svg(glyphs::spinner())
+                    .width(26)
+                    .height(26)
+                    .rotation(iced::Rotation::Floating(iced::Radians(turn)))
+                    .style(|_, _| svg::Style { color: Some(Color::WHITE) });
+                column![
+                    Space::new().height(Length::Fill),
+                    avatar(name, 112.0),
+                    Space::new().height(14),
+                    text(name).size(24).font(theme::FONT_SEMIBOLD).color(Color::WHITE),
+                    Space::new().height(16),
+                    row![spinner, text("Welcome").size(17).color(WHITE_SOFT)]
+                        .spacing(12)
+                        .align_y(Alignment::Center),
+                    Space::new().height(Length::Fill),
+                    // Where the session's welcome screen has it
+                    // (compositor/src/shell/welcome.rs).
+                    Space::new().height(53),
+                ]
+            }
+            _ => column![
+                Space::new().height(Length::FillPortion(1)),
+                clock,
+                Space::new().height(Length::FillPortion(3)),
+                user,
+                Space::new().height(Length::Fixed(72.0)),
+            ],
+        }
         .align_x(Alignment::Center)
         .width(Length::Fill)
         .height(Length::Fill);
@@ -504,17 +536,10 @@ impl Lock {
                 ..Default::default()
             });
         let mut layers = stack![background, shade, content];
-        if let Mode::Greeter { users, selected, .. } = &self.mode {
+        if let Mode::Greeter { users, selected, .. } = &self.mode
+            && self.leaving.is_none()
+        {
             layers = layers.push(self.greeter_corners(users, *selected));
-        }
-        if let Some(at) = self.leaving {
-            let a = (at.elapsed().as_secs_f32() / FADE_OUT.as_secs_f32()).min(1.0);
-            layers = layers.push(container(Space::new().width(Length::Fill).height(Length::Fill)).style(
-                move |_| container::Style {
-                    background: Some(Background::Color(Color { a, ..Color::BLACK })),
-                    ..Default::default()
-                },
-            ));
         }
         container(layers)
             .width(Length::Fill)
