@@ -664,8 +664,9 @@ impl Shell {
             Message::Polkit(event) => self.polkit_event(event),
             Message::Desktops(desktops::Event::Changed(controller, desktops)) => {
                 self.desktops_controller = Some(controller);
+                let resize = desktops.len() != self.desktops.len();
                 self.desktops = desktops;
-                Task::none()
+                if resize { self.resize_desktops() } else { Task::none() }
             }
             Message::Desktops(desktops::Event::Unavailable) => {
                 self.desktops_controller = None;
@@ -734,13 +735,14 @@ impl Shell {
                 {
                     controller.remove(desktop);
                 }
-                self.close_desktops()
+                // Stays open, to close or pick another.
+                Task::none()
             }
             Message::NewDesktop => {
                 if let Some(controller) = &self.desktops_controller {
                     controller.create();
                 }
-                self.close_desktops()
+                Task::none()
             }
             Message::DesktopClick(path) => self.desktop_click(path),
             Message::DesktopRightClick(path) => self.desktop_right_click(path),

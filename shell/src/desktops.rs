@@ -9,7 +9,7 @@ use std::sync::Arc;
 use iced::{
     Alignment, Element, Length, Task,
     futures::{SinkExt, StreamExt, channel::mpsc},
-    widget::{Space, button, column, container, row, text},
+    widget::{Space, button, column, container, row, scrollable, text},
     window::Id,
 };
 use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer, NewLayerShellSettings, OutputOption};
@@ -241,6 +241,8 @@ pub struct DesktopsMenu {
 pub const BUTTON_WIDTH: f32 = 44.0;
 const MENU_WIDTH: f32 = 240.0;
 const ROW: f32 = 36.0;
+/// Desktops listed before the list scrolls.
+const MAX_ROWS: usize = 8;
 const PAD: f32 = 16.0;
 
 impl Shell {
@@ -274,10 +276,7 @@ impl Shell {
             return self.close_desktops();
         }
         let close = Task::batch([self.close_menu(), self.close_quick(), self.close_task_menu()]);
-        let rows = self.desktops.len().max(1) as f32 + 1.0;
-        // Rows, the card's padding, and a little slack for its border.
-        let height = rows * ROW + 12.0 + 8.0;
-        let size = ((MENU_WIDTH + 2.0 * PAD) as u32, (height + 2.0 * PAD).ceil() as u32);
+        let size = self.desktops_size();
         let left = (left + BUTTON_WIDTH / 2.0 - MENU_WIDTH / 2.0 - PAD).max(-PAD).round() as i32;
         let id = Id::unique();
         let backdrop = Id::unique();
@@ -303,6 +302,23 @@ impl Shell {
             }))
     }
 
+    /// The panel's size: a row per desktop (up to [`MAX_ROWS`], then it
+    /// scrolls) and one for New desktop.
+    fn desktops_size(&self) -> (u32, u32) {
+        let rows = self.desktops.len().clamp(1, MAX_ROWS) as f32 + 1.0;
+        // Rows, the card's padding, and a little slack for its border.
+        let height = rows * ROW + 12.0 + 8.0;
+        ((MENU_WIDTH + 2.0 * PAD) as u32, (height + 2.0 * PAD).ceil() as u32)
+    }
+
+    /// The desktops changed: fit the open panel to them.
+    pub fn resize_desktops(&self) -> Task<Message> {
+        match &self.desktops_menu {
+            Some(menu) => Task::done(Message::SizeChange { id: menu.id, size: self.desktops_size() }),
+            None => Task::none(),
+        }
+    }
+
     pub fn close_desktops(&mut self) -> Task<Message> {
         match self.desktops_menu.take() {
             Some(menu) => iced::window::close::<Message>(menu.id).chain(iced::window::close(menu.backdrop)),
@@ -312,7 +328,7 @@ impl Shell {
 
     pub fn desktops_view(&self) -> Element<'_, Message> {
         let can_close = self.desktops.len() > 1;
-        let mut list = column![].spacing(0);
+        let mut list = column![].spacing(0).width(Length::Fill);
         for (index, desktop) in self.desktops.iter().enumerate() {
             let name =
                 if desktop.name.is_empty() { format!("Desktop {}", index + 1) } else { desktop.name.clone() };
@@ -342,7 +358,19 @@ impl Shell {
                     .on_press(Message::SwitchDesktop(index)),
             );
         }
-        list = list.push(
+        // Past MAX_ROWS the list scrolls; New desktop stays in view.
+        let list: Element<'_, Message> = if self.desktops.len() > MAX_ROWS {
+            scrollable(list)
+                .height(MAX_ROWS as f32 * ROW)
+                .direction(scrollable::Direction::Vertical(
+                    scrollable::Scrollbar::new().width(4).scroller_width(4),
+                ))
+                .into()
+        } else {
+            list.into()
+        };
+        let list = column![
+            list,
             button(
                 container(
                     row![icon(glyphs::plus(), 14.0, theme::text()), text("New desktop").size(13)]
@@ -356,7 +384,7 @@ impl Shell {
             .width(Length::Fill)
             .style(theme::ghost(8.0, false))
             .on_press(Message::NewDesktop),
-        );
+        ];
         let card = container(list).padding(6).width(MENU_WIDTH).style(crate::taskbar::bubble(12.0));
         container(card)
             .padding(PAD)
