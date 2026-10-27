@@ -296,7 +296,7 @@ pub struct Oriel {
     pub idle_notifier_state: IdleNotifierState<State>,
     pub foreign_toplevel_list_state: ForeignToplevelListState,
     pub foreign_toplevel_manager_state: ForeignToplevelManagerState,
-    pub _blur_protocol_state: crate::protocols::blur::BlurProtocolState,
+    pub blur_protocol_state: crate::protocols::blur::BlurProtocolState,
     pub xwayland_shell_state: XWaylandShellState,
 
     #[allow(dead_code)]
@@ -587,7 +587,7 @@ impl Oriel {
             idle_notifier_state,
             foreign_toplevel_list_state,
             foreign_toplevel_manager_state,
-            _blur_protocol_state: blur_protocol_state,
+            blur_protocol_state,
             xwayland_shell_state,
 
             globals: PassiveGlobals {

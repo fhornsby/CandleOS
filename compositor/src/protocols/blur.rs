@@ -100,6 +100,9 @@ fn region_rects(region: &WlRegion) -> Vec<Rectangle<i32, Logical>> {
 pub struct BlurProtocolState {
     _ext_global: GlobalId,
     _kde_global: GlobalId,
+    /// Bound `ext_background_effect_manager_v1`s, told again when blur turns
+    /// on or off (the Translucency setting).
+    ext_managers: Vec<ExtBackgroundEffectManagerV1>,
 }
 
 impl BlurProtocolState {
@@ -112,7 +115,26 @@ impl BlurProtocolState {
         Self {
             _ext_global: dh.create_global::<D, ExtBackgroundEffectManagerV1, _>(1, ExtGlobalData),
             _kde_global: dh.create_global::<D, OrgKdeKwinBlurManager, _>(1, KdeGlobalData),
+            ext_managers: Vec::new(),
         }
+    }
+
+    /// Blur turned on or off: "the compositor may send this event again
+    /// when the supported effects change", so apps can stop being
+    /// see-through where nothing blurs behind them.
+    pub fn blur_enabled_changed(&mut self, enabled: bool) {
+        self.ext_managers.retain(|m| m.is_alive());
+        for manager in &self.ext_managers {
+            manager.capabilities(ext_capabilities(enabled));
+        }
+    }
+}
+
+fn ext_capabilities(blur: bool) -> ext_background_effect_manager_v1::Capability {
+    if blur {
+        ext_background_effect_manager_v1::Capability::Blur
+    } else {
+        ext_background_effect_manager_v1::Capability::empty()
     }
 }
 
@@ -135,12 +157,10 @@ impl GlobalDispatch2<ExtBackgroundEffectManagerV1, State> for ExtGlobalData {
         data_init: &mut DataInit<'_, State>,
     ) {
         let manager = data_init.init(resource, ExtManagerData);
-        let capabilities = if state.oriel.blur_enabled() {
-            ext_background_effect_manager_v1::Capability::Blur
-        } else {
-            ext_background_effect_manager_v1::Capability::empty()
-        };
-        manager.capabilities(capabilities);
+        manager.capabilities(ext_capabilities(state.oriel.blur_enabled()));
+        let managers = &mut state.oriel.blur_protocol_state.ext_managers;
+        managers.retain(|m| m.is_alive());
+        managers.push(manager);
     }
 }
 

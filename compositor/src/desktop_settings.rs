@@ -172,6 +172,7 @@ fn apply(state: &mut State, settings: DesktopSettings) {
         info!(translucency = settings.translucency, "Desktop settings changed");
         oriel.translucency = settings.translucency;
         oriel.blur_watch.send_replace(oriel.blur_enabled());
+        oriel.blur_protocol_state.blur_enabled_changed(oriel.blur_enabled());
         oriel.queue_redraw_all();
     }
 
