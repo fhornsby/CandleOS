@@ -326,11 +326,14 @@ impl BlurCache {
 
         let gles = renderer.gles().ok_or_else(|| anyhow::anyhow!("no OpenGL ES renderer"))?;
         let capture = self.capture;
-        let rects: Vec<[f32; 4]> = request
-            .mask
-            .rects
+        // More rectangles than the shader takes (a region following rounded
+        // corners row by row has dozens): the box round them all instead, so
+        // none is left unblurred. The alpha mask still keeps blur off what
+        // the surface leaves clear, its rounded corners and shadow.
+        let all = [request.area];
+        let rects = if request.mask.rects.len() > MAX_RECTS { &all[..] } else { &request.mask.rects[..] };
+        let rects: Vec<[f32; 4]> = rects
             .iter()
-            .take(MAX_RECTS)
             .map(|r| {
                 [
                     (r.loc.x - capture.loc.x) as f32 / capture.size.w as f32,
