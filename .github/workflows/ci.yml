@@ -77,6 +77,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The VM's disk grows on the runner's; a full debug build outgrows
+      # what the runner has free, so drop the toolchains this job never uses.
+      - name: Free disk space for the VM
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Build and test on FreeBSD
         uses: vmactions/freebsd-vm@v1
         with:
@@ -95,6 +102,8 @@ jobs:
             set -e
             . "$HOME/.cargo/env"
             export CARGO_TERM_COLOR=always
+            # Smaller build artifacts: no debug info, no incremental caches.
+            export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
             cargo clippy --workspace --all-targets --locked -- -D warnings
             cargo test --workspace --locked
             cargo build --workspace --locked
