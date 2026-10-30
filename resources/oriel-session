@@ -6,11 +6,40 @@ set -e
 
 # Find oriel-compositor and oriel-shell next to this script, whatever PATH
 # the display manager gives the session.
-here=$(dirname "$(readlink -f "$0")")
+self=$(readlink -f "$0")
+here=$(dirname "$self")
 case ":$PATH:" in
     *":$here:"*) ;;
     *) export PATH="$here:$PATH" ;;
 esac
+
+# Without systemd (FreeBSD, or Linux without it), nothing may have made the
+# runtime directory Wayland needs (FreeBSD's pam_xdg does, when enabled), a
+# session bus, or the ConsoleKit2 session polkit asks about: make them.
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/oriel-runtime-$(id -u)
+    mkdir -m 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
+    if [ -L "$XDG_RUNTIME_DIR" ] || [ ! -d "$XDG_RUNTIME_DIR" ] \
+        || [ -z "$(find "$XDG_RUNTIME_DIR" -maxdepth 0 -user "$(id -u)")" ]; then
+        echo "oriel-session: $XDG_RUNTIME_DIR is not yours; set XDG_RUNTIME_DIR" >&2
+        exit 1
+    fi
+    chmod 0700 "$XDG_RUNTIME_DIR"
+    export XDG_RUNTIME_DIR
+fi
+if [ -z "${ORIEL_SESSION_WRAPPED:-}" ] && [ ! -d /run/systemd/system ]; then
+    export ORIEL_SESSION_WRAPPED=1
+    wrap=
+    if [ -z "${XDG_SESSION_COOKIE:-}" ] && command -v ck-launch-session >/dev/null 2>&1; then
+        wrap=ck-launch-session
+    fi
+    if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ ! -S "$XDG_RUNTIME_DIR/bus" ] \
+        && command -v dbus-run-session >/dev/null 2>&1; then
+        wrap="$wrap dbus-run-session --"
+    fi
+    # shellcheck disable=SC2086
+    [ -n "$wrap" ] && exec $wrap "$self" "$@"
+fi
 
 export XDG_CURRENT_DESKTOP=Oriel
 export XDG_SESSION_DESKTOP=Oriel
@@ -43,7 +72,12 @@ fi
 # Keep the text console this starts from blank (no text, no cursor) and
 # coloured like the welcome screen the session starts on (welcome.rs,
 # HANDOVER): it shows for a moment before the compositor takes the screen.
-{ printf '\033]P042588d\033[2J\033[3J\033[H\033[?25l' >/dev/tty; } 2>/dev/null || true
+# The colour is a Linux console escape, not one FreeBSD's vt(4) knows.
+palette='' unpalette=''
+if [ "$(uname -s)" = Linux ]; then
+    palette='\033]P042588d' unpalette='\033]R'
+fi
+{ printf '%b\033[2J\033[3J\033[H\033[?25l' "$palette" >/dev/tty; } 2>/dev/null || true
 
 if [ -t 2 ]; then
     # Started by hand from a text console: the screen belongs to the
@@ -51,7 +85,7 @@ if [ -t 2 ]; then
     status=0
     oriel-compositor "$@" >"$log" 2>&1 || status=$?
     # The console as it was: its own colours, the cursor back.
-    printf '\033]R\033[2J\033[H\033[?25h' >&2
+    printf '%b\033[2J\033[H\033[?25h' "$unpalette" >&2
     if [ "$status" -ne 0 ]; then
         # Warnings, errors and the final error message, without backtraces.
         echo "oriel-compositor exited with status $status. From $log:" >&2

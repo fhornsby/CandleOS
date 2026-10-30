@@ -1,7 +1,8 @@
 # Oriel
 
 A Linux desktop environment, named after the oriel: a bay window that
-juts out from a wall to catch the light.
+juts out from a wall to catch the light. It runs on FreeBSD too (see
+[docs/freebsd.md](docs/freebsd.md)).
 
 * **Compositor:** `oriel-compositor`, a Wayland compositor built on
   [Smithay](https://github.com/Smithay/smithay) (this repository).
@@ -114,6 +115,10 @@ to it: pick who you are, type your password, and you are in Oriel. A
 computer that already has a login screen (GDM, SDDM, LightDM) keeps it, and
 "Oriel" appears in its session list.
 
+On FreeBSD (14 or newer), the same `./install.sh` installs with `pkg`
+instead and sets up seatd; [docs/freebsd.md](docs/freebsd.md) says what
+differs, and how to run Oriel in a virtual machine without a GPU driver.
+
 Options: `--no-login-screen` leaves how the computer starts alone,
 `--tty-autostart` starts Oriel when you log in on tty1, `--with-dotnet`
 adds the .NET 8 SDK and the Avalonia smoke test, `--uninstall` removes what
@@ -123,8 +128,9 @@ screen, run `oriel-session` from a text console.
 ## Building
 
 Requires Rust 1.88+ and the development packages for Wayland, libinput,
-libseat, udev, GBM, libdrm, xkbcommon, EGL/GLES, Pixman and
-libdisplay-info. On Debian/Ubuntu:
+libseat, udev, GBM, libdrm, xkbcommon, EGL/GLES, Pixman,
+libdisplay-info and PipeWire (with libclang for its bindings). On FreeBSD,
+`install-freebsd.sh` lists the ports. On Debian/Ubuntu:
 
 ```sh
 sudo apt install libwayland-dev libinput-dev libseat-dev libudev-dev libgbm-dev \

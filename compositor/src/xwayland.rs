@@ -265,11 +265,19 @@ pub fn session_environment_commands(oriel: &mut Oriel, with_display: bool) -> Ve
     if with_display {
         vars.push("DISPLAY");
     }
-    let mut systemctl = vec!["systemctl".to_owned(), "--user".to_owned(), "import-environment".to_owned()];
-    systemctl.extend(vars.iter().map(|v| v.to_string()));
+    let mut commands = Vec::new();
+    // Only where systemd is the init system (not on FreeBSD, Alpine, ...);
+    // this is how sd_booted(3) tells.
+    if std::path::Path::new("/run/systemd/system").is_dir() {
+        let mut systemctl =
+            vec!["systemctl".to_owned(), "--user".to_owned(), "import-environment".to_owned()];
+        systemctl.extend(vars.iter().map(|v| v.to_string()));
+        commands.push(systemctl);
+    }
     let mut dbus = vec!["dbus-update-activation-environment".to_owned()];
     dbus.extend(vars.iter().map(|v| v.to_string()));
-    vec![systemctl, dbus]
+    commands.push(dbus);
+    commands
 }
 
 /// Run the command given on the command line once Xwayland is up (if it

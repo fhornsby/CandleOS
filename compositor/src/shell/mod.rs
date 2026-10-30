@@ -144,7 +144,7 @@ fn process_app_id(surface: &WlSurface) -> Option<String> {
     let client = surface.client()?;
     let handle = smithay::reexports::wayland_server::DisplayHandle::from(handle);
     let pid = client.get_credentials(&handle).ok()?.pid;
-    app_id_from_cmdline(&std::fs::read(format!("/proc/{pid}/cmdline")).ok()?)
+    app_id_from_cmdline(&crate::utils::process_cmdline(pid)?)
 }
 
 fn app_id_from_cmdline(cmdline: &[u8]) -> Option<String> {

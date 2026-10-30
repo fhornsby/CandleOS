@@ -21,7 +21,9 @@ export XDG_CURRENT_DESKTOP=Oriel
 # the welcome screen on either side of that moment (welcome.rs, HANDOVER)
 # rather than black, and log to a file instead (the previous login screen's
 # log is kept as .old).
-{ printf '\033]P042588d\033[2J\033[3J\033[H\033[?25l' >/dev/tty; } 2>/dev/null || true
+palette=''
+[ "$(uname -s)" = Linux ] && palette='\033]P042588d'
+{ printf '%b\033[2J\033[3J\033[H\033[?25l' "$palette" >/dev/tty; } 2>/dev/null || true
 log=/dev/null
 if [ -w "$state" ]; then
     log="$state/greeter.log"

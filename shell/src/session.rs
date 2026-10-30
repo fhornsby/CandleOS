@@ -3,8 +3,9 @@
 //!
 //! - Idle times come from the compositor through `ext-idle-notify-v1`, which
 //!   honours idle inhibitors (video players, presentations).
-//! - logind's `Lock` signal (`loginctl lock-session`) and `PrepareForSleep`
-//!   start the locker; a delay inhibitor holds suspend until it is up.
+//! - logind's (or ConsoleKit2's) `Lock` signal (`loginctl lock-session`)
+//!   and `PrepareForSleep` start the locker; a delay inhibitor holds
+//!   suspend until it is up.
 //! - The locker is `oriel-shell lock`, a separate process (see `lock.rs`).
 
 use std::{
@@ -33,7 +34,7 @@ use wayland_protocols::ext::idle_notify::v1::client::{
     ext_idle_notification_v1::{self, ExtIdleNotificationV1},
     ext_idle_notifier_v1::ExtIdleNotifierV1,
 };
-use zbus::zvariant::{OwnedFd, OwnedObjectPath};
+use zbus::zvariant::OwnedFd;
 
 #[derive(Debug, Clone, Copy)]
 pub enum Event {
@@ -222,22 +223,13 @@ pub fn logind(lock_before_sleep: bool) -> Subscription<Event> {
 
 async fn watch_logind(lock_before_sleep: bool, output: &mut mpsc::Sender<Event>) -> zbus::Result<()> {
     let connection = zbus::Connection::system().await?;
-    let manager = zbus::Proxy::new(
-        &connection,
-        "org.freedesktop.login1",
-        "/org/freedesktop/login1",
-        "org.freedesktop.login1.Manager",
-    )
-    .await?;
-    let id = std::env::var("XDG_SESSION_ID").unwrap_or_else(|_| "auto".into());
-    let path: OwnedObjectPath = manager.call("GetSession", &(id.as_str())).await?;
-    let session =
-        zbus::Proxy::new(&connection, "org.freedesktop.login1", path, "org.freedesktop.login1.Session")
-            .await?;
+    let login = crate::login::find(&connection).await?;
+    let manager = login.manager(&connection).await?;
+    let session = login.session(&connection).await?;
     let mut locks = session.receive_signal("Lock").await?;
     let mut sleeps = manager.receive_signal("PrepareForSleep").await?;
     let mut inhibitor = if lock_before_sleep { inhibit(&manager).await } else { None };
-    info!("Watching logind");
+    info!("Watching {}", login.name);
 
     loop {
         tokio::select! {
@@ -290,23 +282,9 @@ async fn wait_locked(session: &zbus::Proxy<'_>) {
     }
 }
 
-/// Suspend through logind.
+/// Suspend through logind (or ConsoleKit2, or on FreeBSD `zzz`).
 pub async fn suspend() {
-    let result = async {
-        let connection = zbus::Connection::system().await?;
-        connection
-            .call_method(
-                Some("org.freedesktop.login1"),
-                "/org/freedesktop/login1",
-                Some("org.freedesktop.login1.Manager"),
-                "Suspend",
-                &(false),
-            )
-            .await?;
-        zbus::Result::Ok(())
-    }
-    .await;
-    if let Err(err) = result {
+    if let Err(err) = crate::login::power_or_command("Suspend").await {
         warn!("Suspend failed: {err}");
     }
 }

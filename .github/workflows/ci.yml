@@ -67,6 +67,42 @@ jobs:
           path: ${{ runner.temp }}/frames
           if-no-files-found: ignore
 
+  # Everything builds and works on FreeBSD too: a FreeBSD VM (the newest
+  # 15.x; the action has no 16 yet) builds the compositor, portal and shell
+  # with the packages install-freebsd.sh installs, runs their tests and the
+  # protocol checks through Xwayland, as on Linux.
+  freebsd:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test on FreeBSD
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "15"
+          mem: 8192
+          cpu: 4
+          usesh: true
+          copyback: false
+          prepare: |
+            pkg install -y devel/git devel/pkgconf ftp/curl devel/llvm \
+              graphics/wayland devel/libudev-devd x11/libinput sysutils/seatd \
+              graphics/libdrm graphics/mesa-libs graphics/mesa-dri x11/libxkbcommon \
+              x11/pixman sysutils/libdisplay-info multimedia/pipewire x11-servers/xwayland
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+          run: |
+            set -e
+            . "$HOME/.cargo/env"
+            export CARGO_TERM_COLOR=always
+            cargo clippy --workspace --all-targets --locked -- -D warnings
+            cargo test --workspace --locked
+            cargo build --workspace --locked
+            (cd shell && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
+            export XDG_RUNTIME_DIR=$(mktemp -d)
+            mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+            timeout 120 target/debug/oriel-compositor --backend headless -- target/debug/oriel-protocol-check
+
   shell:
     runs-on: ubuntu-24.04
     defaults:

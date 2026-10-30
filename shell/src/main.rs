@@ -18,6 +18,7 @@ mod glyphs;
 mod greetd;
 mod ipc;
 mod lock;
+mod login;
 mod media;
 mod notifications;
 mod osd;

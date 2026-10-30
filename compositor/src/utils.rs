@@ -43,6 +43,43 @@ pub fn find_terminal(env: &SpawnEnv) -> Option<&'static str> {
     })
 }
 
+/// Whether a process is still running (a pid we may not signal counts).
+pub fn process_exists(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 only checks that the process exists.
+    unsafe { libc::kill(pid, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) }
+}
+
+/// A process's arguments, each followed by a NUL, as Linux's
+/// `/proc/<pid>/cmdline` has them.
+#[cfg(not(target_os = "freebsd"))]
+pub fn process_cmdline(pid: i32) -> Option<Vec<u8>> {
+    std::fs::read(format!("/proc/{pid}/cmdline")).ok()
+}
+
+/// A process's arguments, each followed by a NUL. FreeBSD has no `/proc`
+/// unless procfs is mounted; the `kern.proc.args` sysctl has the same.
+#[cfg(target_os = "freebsd")]
+pub fn process_cmdline(pid: i32) -> Option<Vec<u8>> {
+    let mib = [libc::CTL_KERN, libc::KERN_PROC, libc::KERN_PROC_ARGS, pid];
+    let mut len: libc::size_t = 0;
+    // SAFETY: the first call only reads the size; the second writes at most
+    // `len` bytes into a buffer of that size.
+    unsafe {
+        if libc::sysctl(mib.as_ptr(), 4, std::ptr::null_mut(), &mut len, std::ptr::null(), 0) != 0 {
+            return None;
+        }
+        let mut args = vec![0u8; len];
+        if libc::sysctl(mib.as_ptr(), 4, args.as_mut_ptr().cast(), &mut len, std::ptr::null(), 0) != 0 {
+            return None;
+        }
+        args.truncate(len);
+        Some(args)
+    }
+}
+
 /// Spawn a command detached from the compositor.
 ///
 /// The child gets its own session so it survives a compositor restart only if
@@ -196,6 +233,19 @@ mod tests {
         // Bogus EDID.
         assert_eq!(guess_scale((3840, 2160).into(), (16, 9).into()), 1.0);
         assert_eq!(guess_scale((3840, 2160).into(), (0, 0).into()), 1.0);
+    }
+
+    #[test]
+    fn processes() {
+        let me = std::process::id();
+        assert!(process_exists(me));
+        assert!(!process_exists(i32::MAX as u32));
+        let cmdline = process_cmdline(me as i32).expect("own command line");
+        let program = cmdline.split(|b| *b == 0).next().unwrap();
+        let exe = std::env::current_exe().unwrap();
+        let name = exe.file_name().unwrap().as_encoded_bytes();
+        assert!(program.ends_with(name), "{:?}", String::from_utf8_lossy(program));
+        assert_eq!(cmdline.last(), Some(&0));
     }
 
     #[test]

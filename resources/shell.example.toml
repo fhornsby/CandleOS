@@ -26,6 +26,9 @@ wallpaper-mode = "fill"   # fill, fit, stretch or center
 # settings-command = ["oriel-settings"]
 # Empty: the built-in lock screen (oriel-shell lock).
 lock-command = []
+# On FreeBSD the defaults are ["zzz"], ["shutdown", "-r", "now"] and
+# ["shutdown", "-p", "now"] (for members of the operator group), and log
+# out ends the compositor.
 sleep-command = ["systemctl", "suspend"]
 restart-command = ["systemctl", "reboot"]
 shutdown-command = ["systemctl", "poweroff"]

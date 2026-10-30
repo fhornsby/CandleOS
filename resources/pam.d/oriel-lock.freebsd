@@ -1,0 +1,8 @@
+# PAM service for the Oriel lock screen (oriel-shell lock) on FreeBSD.
+# Install to /usr/local/etc/pam.d/oriel-lock.
+#
+# FreeBSD's pam_unix needs root to read /etc/master.passwd, and the lock
+# screen runs as you, so (as for swaylock) the setuid unix-selfauth-helper
+# checks your own password first (pkg install security/unix-selfauth-helper).
+auth		sufficient	pam_exec.so	return_prog_exit_status expose_authtok /usr/local/libexec/unix-selfauth-helper
+auth		include		login

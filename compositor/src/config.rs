@@ -166,9 +166,16 @@ impl Default for KeyboardConfig {
 
 /// Where distributions store the system keyboard layout: Debian and Ubuntu
 /// (`dpkg-reconfigure keyboard-configuration`), systemd's `localectl`
-/// (vconsole.conf since systemd 251, the Xorg snippet before).
-const SYSTEM_KEYBOARD_FILES: &[&str] =
-    &["/etc/default/keyboard", "/etc/vconsole.conf", "/etc/X11/xorg.conf.d/00-keyboard.conf"];
+/// (vconsole.conf since systemd 251, the Xorg snippet before), and on
+/// FreeBSD the Xorg snippets under /usr/local, as its handbook names them.
+const SYSTEM_KEYBOARD_FILES: &[&str] = &[
+    "/etc/default/keyboard",
+    "/etc/vconsole.conf",
+    "/etc/X11/xorg.conf.d/00-keyboard.conf",
+    "/usr/local/etc/X11/xorg.conf.d/00-keyboard.conf",
+    "/usr/local/etc/X11/xorg.conf.d/keyboard.conf",
+    "/usr/local/etc/X11/xorg.conf.d/kbd-layout-multi.conf",
+];
 
 /// A keyboard setting read from a system file.
 #[derive(Debug, Default, PartialEq, Eq)]

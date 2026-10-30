@@ -2,15 +2,19 @@
 //! volume, network and Bluetooth.
 //!
 //! Sources, chosen to avoid linking GLib/GTK client libraries:
-//! * battery and backlight: the kernel's sysfs;
-//! * brightness changes: logind's `SetBrightness` (no root needed);
+//! * battery and backlight: the kernel's sysfs (on FreeBSD, the ACPI
+//!   battery sysctls and the backlight(9) devices);
+//! * brightness changes: logind's `SetBrightness` (no root needed; on
+//!   FreeBSD the backlight device, which the `video` group may write);
 //! * volume: `pactl` (works with PulseAudio and PipeWire's pulse server),
 //!   with `pactl subscribe` for live updates;
 //! * network: NetworkManager's D-Bus API; Bluetooth: BlueZ's, via zbus.
 //!
 //! Every source is optional: what is missing is simply not shown.
 
-use std::{path::PathBuf, sync::LazyLock, time::Duration};
+#[cfg(not(target_os = "freebsd"))]
+use std::path::PathBuf;
+use std::{sync::LazyLock, time::Duration};
 
 use iced::{
     Subscription,
@@ -85,14 +89,17 @@ pub struct Status {
 static REFRESH: LazyLock<Notify> = LazyLock::new(Notify::new);
 
 /// Root of sysfs; overridable for tests.
+#[cfg(not(target_os = "freebsd"))]
 fn sysfs() -> PathBuf {
     std::env::var_os("ORIEL_SYSFS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/sys"))
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn read(path: PathBuf) -> Option<String> {
     std::fs::read_to_string(path).ok().map(|s| s.trim().to_owned())
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn battery() -> Option<Battery> {
     let dir = sysfs().join("class/power_supply");
     let mut total = (0u64, 0u64);
@@ -131,6 +138,7 @@ fn battery() -> Option<Battery> {
     Some(Battery { percent, charging: status == "Charging", full: status == "Full" })
 }
 
+#[cfg(not(target_os = "freebsd"))]
 fn backlight() -> Option<Backlight> {
     let dir = sysfs().join("class/backlight");
     let mut best: Option<Backlight> = None;
@@ -145,6 +153,95 @@ fn backlight() -> Option<Backlight> {
         }
     }
     best
+}
+
+/// The batteries together, from acpi_battery(4)'s sysctls.
+#[cfg(target_os = "freebsd")]
+fn battery() -> Option<Battery> {
+    fn sysctl(name: &std::ffi::CStr) -> Option<i32> {
+        let mut value: libc::c_int = 0;
+        let mut len = size_of::<libc::c_int>();
+        // SAFETY: the kernel writes at most `len` bytes into `value`.
+        let ok = unsafe {
+            libc::sysctlbyname(name.as_ptr(), (&raw mut value).cast(), &mut len, std::ptr::null(), 0) == 0
+        };
+        ok.then_some(value)
+    }
+    // Bits of hw.acpi.battery.state (acpiio.h).
+    const DISCHARGING: i32 = 0x1;
+    const CHARGING: i32 = 0x2;
+    const NOT_PRESENT: i32 = 0x7;
+    if sysctl(c"hw.acpi.battery.units")? < 1 {
+        return None;
+    }
+    let state = sysctl(c"hw.acpi.battery.state")?;
+    let life = sysctl(c"hw.acpi.battery.life")?;
+    if state == NOT_PRESENT || life < 0 {
+        return None;
+    }
+    let charging = state & CHARGING != 0;
+    let on_power = sysctl(c"hw.acpi.acline") == Some(1);
+    let full = on_power && !charging && state & DISCHARGING == 0 && life >= 100;
+    Some(Battery { percent: life.min(100) as u8, charging, full })
+}
+
+/// backlight(9) devices (FreeBSD 13 and newer).
+#[cfg(target_os = "freebsd")]
+mod freebsd_backlight {
+    use std::{fs::File, os::fd::AsRawFd, path::Path};
+
+    pub const DIR: &str = "/dev/backlight";
+
+    /// `struct backlight_props` (sys/backlight.h); brightness is 0-100.
+    #[repr(C)]
+    pub struct Props {
+        pub brightness: u32,
+        nlevels: u32,
+        levels: [u32; 100],
+    }
+
+    // _IOWR('G', 0 and 1, struct backlight_props).
+    const GET_STATUS: libc::c_ulong =
+        0xc000_0000 | ((size_of::<Props>() as libc::c_ulong) << 16) | (b'G' as libc::c_ulong) << 8;
+    const UPDATE_STATUS: libc::c_ulong = GET_STATUS | 1;
+
+    fn ioctl(file: &File, request: libc::c_ulong, props: &mut Props) -> std::io::Result<()> {
+        // SAFETY: both requests read and write one `struct backlight_props`.
+        if unsafe { libc::ioctl(file.as_raw_fd(), request, props as *mut Props) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        }
+    }
+
+    pub fn get(name: &str) -> std::io::Result<Props> {
+        let file = File::open(Path::new(DIR).join(name))?;
+        let mut props = Props { brightness: 0, nlevels: 0, levels: [0; 100] };
+        ioctl(&file, GET_STATUS, &mut props)?;
+        Ok(props)
+    }
+
+    pub fn set(name: &str, percent: u32) -> std::io::Result<()> {
+        let file = std::fs::OpenOptions::new().read(true).write(true).open(Path::new(DIR).join(name))?;
+        let mut props = get(name)?;
+        props.brightness = percent.min(100);
+        ioctl(&file, UPDATE_STATUS, &mut props)
+    }
+}
+
+#[cfg(target_os = "freebsd")]
+fn backlight() -> Option<Backlight> {
+    let mut names: Vec<String> = std::fs::read_dir(freebsd_backlight::DIR)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    // backlight0 is usually the panel; keyboards come later.
+    names.sort();
+    names.into_iter().find_map(|name| {
+        let props = freebsd_backlight::get(&name).ok()?;
+        Some(Backlight { name, value: props.brightness, max: 100 })
+    })
 }
 
 async fn pactl(args: &[&str]) -> Option<String> {
@@ -308,6 +405,15 @@ pub async fn toggle_mic() -> Option<bool> {
     Some(pactl(&["get-source-mute", "@DEFAULT_SOURCE@"]).await?.contains("yes"))
 }
 
+#[cfg(target_os = "freebsd")]
+pub async fn set_brightness(device: String, value: u32) {
+    if let Err(err) = freebsd_backlight::set(&device, value) {
+        warn!("Cannot set brightness: {err}");
+    }
+    refresh_soon();
+}
+
+#[cfg(not(target_os = "freebsd"))]
 pub async fn set_brightness(device: String, value: u32) {
     let result = async {
         let conn = zbus::Connection::system().await?;
@@ -353,7 +459,8 @@ pub async fn set_bluetooth(adapter: OwnedObjectPath, powered: bool) {
     refresh_soon();
 }
 
-#[cfg(test)]
+// The sysfs readers are Linux's.
+#[cfg(all(test, not(target_os = "freebsd")))]
 mod tests {
     use super::*;
 

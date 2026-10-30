@@ -52,7 +52,10 @@ linking GTK, Qt or GLib/GObject, or big-tech stacks such as Skia.
 Each says what it is, where it comes in, and whether it could go.
 
 * Mesa, libinput, libseat, libdrm, xkbcommon, Xwayland: the Linux graphics
-  and input stack itself. libpam: the system's own authentication.
+  and input stack itself. libpam: the system's own authentication. On
+  FreeBSD the same libraries, with libudev-devd for udev, seatd for the
+  seat, ConsoleKit2 (over D-Bus) where Linux has logind, and
+  unix-selfauth-helper for the lock screen's password check.
 * `pactl` (libpulse, no GLib) for volume, until a native PipeWire client is
   worth its weight.
 * **libpipewire** (C, no GLib), linked by the compositor through the

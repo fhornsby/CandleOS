@@ -112,7 +112,14 @@ fn timezone_location() -> Option<(f64, f64)> {
         .ok()
         .map(|tz| tz.trim_start_matches(':').to_owned())
         .filter(|tz| tz.contains('/'))
-        .or_else(|| std::fs::read_to_string("/etc/timezone").ok().map(|s| s.trim().to_owned()))
+        // Debian's /etc/timezone, then FreeBSD's tzsetup(8) record, for an
+        // /etc/localtime that is a copy rather than a link.
+        .or_else(|| {
+            ["/etc/timezone", "/var/db/zoneinfo"]
+                .iter()
+                .find_map(|path| Some(std::fs::read_to_string(path).ok()?.trim().to_owned()))
+                .filter(|name| !name.is_empty())
+        })
         .or_else(|| {
             let target = std::fs::read_link("/etc/localtime").ok()?;
             let target = target.to_string_lossy();

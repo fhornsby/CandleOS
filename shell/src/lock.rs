@@ -609,28 +609,15 @@ fn remember(login: &str) {
     }
 }
 
-/// Restart or shut down through logind, which lets whoever sits at the
-/// computer do it (the greeter's session is the active one).
+/// Restart or shut down through logind (or ConsoleKit2, or on FreeBSD
+/// `shutdown`), which lets whoever sits at the computer do it (the
+/// greeter's session is the active one).
 async fn logind_power(power: Power) {
     let method = match power {
         Power::Restart => "Reboot",
         Power::ShutDown => "PowerOff",
     };
-    let result = async {
-        let connection = zbus::Connection::system().await?;
-        connection
-            .call_method(
-                Some("org.freedesktop.login1"),
-                "/org/freedesktop/login1",
-                Some("org.freedesktop.login1.Manager"),
-                method,
-                &(false),
-            )
-            .await?;
-        zbus::Result::Ok(())
-    }
-    .await;
-    if let Err(err) = result {
+    if let Err(err) = crate::login::power_or_command(method).await {
         warn!("{method} failed: {err}");
     }
 }
@@ -638,20 +625,7 @@ async fn logind_power(power: Power) {
 /// Tell logind whether the session is locked (`LockedHint`), for tools
 /// that ask it. Best effort.
 async fn set_locked_hint(locked: bool) {
-    let call = async {
-        let connection = zbus::Connection::system().await?;
-        connection
-            .call_method(
-                Some("org.freedesktop.login1"),
-                "/org/freedesktop/login1/session/auto",
-                Some("org.freedesktop.login1.Session"),
-                "SetLockedHint",
-                &(locked),
-            )
-            .await?;
-        zbus::Result::Ok(())
-    };
-    match tokio::time::timeout(Duration::from_secs(1), call).await {
+    match tokio::time::timeout(Duration::from_secs(1), crate::login::set_locked_hint(locked)).await {
         Ok(Ok(())) => {}
         Ok(Err(err)) => tracing::debug!("SetLockedHint: {err}"),
         Err(_) => tracing::debug!("SetLockedHint timed out"),

@@ -33,7 +33,12 @@ use zbus::zvariant::{OwnedValue, Value};
 
 const AGENT_PATH: &str = "/org/freedesktop/PolicyKit1/AuthenticationAgent";
 const HELPER_SOCKET: &str = "/run/polkit/agent-helper.socket";
-const HELPERS: &[&str] = &["/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-agent-helper-1"];
+const HELPERS: &[&str] = &[
+    "/usr/lib/polkit-1/polkit-agent-helper-1",
+    "/usr/libexec/polkit-agent-helper-1",
+    // FreeBSD's polkit package.
+    "/usr/local/lib/polkit-1/polkit-agent-helper-1",
+];
 
 #[derive(Debug, Clone)]
 pub struct Request {
@@ -331,25 +336,16 @@ fn unescape(line: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The logind session this shell runs in, which polkit asks about.
+/// The logind (or ConsoleKit2) session this shell runs in, which polkit
+/// asks about.
 async fn session_id(system: &zbus::Connection) -> Option<String> {
-    if let Ok(id) = std::env::var("XDG_SESSION_ID") {
+    let login = crate::login::find(system).await.ok();
+    if login.is_none_or(|login| login == crate::login::LOGIND)
+        && let Ok(id) = std::env::var("XDG_SESSION_ID")
+    {
         return Some(id);
     }
-    let manager = zbus::Proxy::new(
-        system,
-        "org.freedesktop.login1",
-        "/org/freedesktop/login1",
-        "org.freedesktop.login1.Manager",
-    )
-    .await
-    .ok()?;
-    let path: zbus::zvariant::OwnedObjectPath =
-        manager.call("GetSessionByPID", &(std::process::id())).await.ok()?;
-    let session = zbus::Proxy::new(system, "org.freedesktop.login1", path, "org.freedesktop.login1.Session")
-        .await
-        .ok()?;
-    session.get_property("Id").await.ok()
+    login?.polkit_session_id(system).await.ok()
 }
 
 pub fn subscription() -> Subscription<Event> {
@@ -362,7 +358,7 @@ pub fn subscription() -> Subscription<Event> {
                     .build()
                     .await?;
                 let Some(session) = session_id(&system).await else {
-                    return Err(zbus::Error::Failure("not in a logind session".into()));
+                    return Err(zbus::Error::Failure("not in a logind or ConsoleKit2 session".into()));
                 };
                 let authority = zbus::Proxy::new(
                     &system,

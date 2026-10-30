@@ -58,16 +58,39 @@ impl Default for Config {
                 "systemsettings",
             ])],
             lock_command: Vec::new(),
-            sleep_command: cmd(&["systemctl", "suspend"]),
-            restart_command: cmd(&["systemctl", "reboot"]),
-            shutdown_command: cmd(&["systemctl", "poweroff"]),
-            logout_command: cmd(&["loginctl", "terminate-session", "self"]),
+            sleep_command: cmd(POWER_COMMANDS[0]),
+            restart_command: cmd(POWER_COMMANDS[1]),
+            shutdown_command: cmd(POWER_COMMANDS[2]),
+            logout_command: logout_command(),
             autostart: true,
             idle_lock_minutes: 10,
             idle_suspend_minutes: 0,
             lock_before_sleep: true,
         }
     }
+}
+
+/// Sleep, restart and shut down.
+#[cfg(not(target_os = "freebsd"))]
+const POWER_COMMANDS: [&[&str]; 3] =
+    [&["systemctl", "suspend"], &["systemctl", "reboot"], &["systemctl", "poweroff"]];
+
+/// FreeBSD has no systemd: its own tools, which members of the `operator`
+/// group may run.
+#[cfg(target_os = "freebsd")]
+const POWER_COMMANDS: [&[&str]; 3] = [&["zzz"], &["shutdown", "-r", "now"], &["shutdown", "-p", "now"]];
+
+#[cfg(not(target_os = "freebsd"))]
+fn logout_command() -> Vec<String> {
+    ["loginctl", "terminate-session", "self"].map(String::from).to_vec()
+}
+
+/// Without logind, log out by ending the compositor, which started the
+/// shell (oriel-session then exits, and the console or display manager
+/// takes over).
+#[cfg(target_os = "freebsd")]
+fn logout_command() -> Vec<String> {
+    vec!["kill".to_owned(), "-TERM".to_owned(), std::os::unix::process::parent_id().to_string()]
 }
 
 /// The default terminal, in the order the compositor's `terminal` key
@@ -136,7 +159,7 @@ mod tests {
         assert_eq!(config.pinned.unwrap().len(), 2);
         assert!(!config.clock_24h);
         assert_eq!(config.terminal, ["foot", "-e"]);
-        assert_eq!(config.shutdown_command, ["systemctl", "poweroff"]);
+        assert_eq!(config.shutdown_command, POWER_COMMANDS[2]);
     }
 
     #[test]

@@ -63,7 +63,7 @@ pub fn serve(
         Event::Msg(Request::Blur(pid)) => {
             let oriel = &mut state.oriel;
             // Forget processes that have gone, so a reused pid starts clean.
-            oriel.blur_pids.retain(|pid| std::path::Path::new(&format!("/proc/{pid}")).exists());
+            oriel.blur_pids.retain(|pid| crate::utils::process_exists(*pid));
             if oriel.blur_pids.insert(pid) {
                 info!(pid, "Blurring behind a process's windows");
                 oriel.queue_redraw_all();

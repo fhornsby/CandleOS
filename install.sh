@@ -1,5 +1,6 @@
 #!/bin/sh
-# Install Oriel on Ubuntu (24.04 or newer) or Debian (12 or newer).
+# Install Oriel on Ubuntu (24.04 or newer) or Debian (12 or newer). On
+# FreeBSD it runs install-freebsd.sh instead.
 #
 #   ./install.sh                 install packages, build, install
 #   ./install.sh --no-login-screen  leave how the computer starts as it is
@@ -30,6 +31,16 @@
 # to ~/.local/src/oriel first; ORIEL_REPO and ORIEL_REF pick the source.
 set -eu
 
+# FreeBSD has its own script: pkg, ports' paths, seatd, no systemd.
+if [ "$(uname -s)" = FreeBSD ]; then
+    freebsd=$(dirname "$0")/install-freebsd.sh
+    [ -f "$freebsd" ] || {
+        echo "error: install-freebsd.sh not found; clone the repository and run it from there" >&2
+        exit 1
+    }
+    exec sh "$freebsd" "$@"
+fi
+
 PREFIX=/usr/local
 MANIFEST=$PREFIX/share/oriel/installed-files
 GREETD_CONFIG=/etc/greetd/config.toml
@@ -47,7 +58,7 @@ for arg in "$@"; do
         --keep-network) keep_network=1 ;;
         --no-login-screen) login_screen=0 ;;
         --uninstall) uninstall=1 ;;
-        -h | --help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h | --help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "unknown option $arg (see --help)" ;;
     esac
 done

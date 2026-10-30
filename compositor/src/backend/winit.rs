@@ -22,7 +22,11 @@ use smithay::{
             timer::{TimeoutAction, Timer},
         },
         wayland_protocols::wp::presentation_time::server::wp_presentation_feedback,
-        winit::{dpi::LogicalSize, window::WindowAttributes},
+        winit::{
+            dpi::{LogicalSize, PhysicalPosition},
+            monitor::Fullscreen,
+            window::WindowAttributes,
+        },
     },
     utils::Transform,
     wayland::{dmabuf::DmabufFeedbackBuilder, presentation::Refresh},
@@ -52,6 +56,9 @@ impl Winit {
         let (backend, winit_loop) = winit::init_from_attributes::<GlesRenderer>(attributes)
             .map_err(|err| anyhow!("{err}"))
             .context("failed to initialize the winit backend")?;
+        if std::env::var_os("ORIEL_WINIT_FULLSCREEN").is_some() {
+            cover_screen(&backend);
+        }
 
         let size = backend.window_size();
         let mode = Mode { size, refresh: REFRESH_MHZ };
@@ -198,4 +205,18 @@ impl Winit {
     pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
         self.backend.renderer().import_dmabuf(dmabuf, None).is_ok()
     }
+}
+
+/// Cover the whole screen: for running as the desktop under a bare X server
+/// (`ORIEL_WINIT_FULLSCREEN=1 startx oriel-session`), as in virtual machines
+/// whose GPU has no KMS driver (FreeBSD's drm-kmod covers Intel, AMD and
+/// Radeon). Without a window manager the fullscreen hint alone does nothing,
+/// so the window also moves to the corner and takes the screen's size.
+fn cover_screen(backend: &WinitGraphicsBackend<GlesRenderer>) {
+    let window = backend.window();
+    if let Some(mode) = window.current_monitor().and_then(|monitor| monitor.current_video_mode()) {
+        window.set_outer_position(PhysicalPosition::new(0, 0).into());
+        let _ = window.request_surface_size(mode.size().into());
+    }
+    window.set_fullscreen(Some(Fullscreen::Borderless(None)));
 }
