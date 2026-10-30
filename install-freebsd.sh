@@ -216,6 +216,13 @@ rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install 2>/dev/
 # Build
 # --------------------------------------------------------------------------
 
+# bindgen (PipeWire's bindings) with the packaged LLVM's libclang rather
+# than whichever it finds first, as FreeBSD's niri port does.
+if [ -z "${LLVM_CONFIG_PATH:-}" ]; then
+    LLVM_CONFIG_PATH=$(ls "$PREFIX"/bin/llvm-config[0-9]* 2>/dev/null | sort -V | tail -n 1)
+    [ -n "$LLVM_CONFIG_PATH" ] && export LLVM_CONFIG_PATH
+fi
+
 say "Building the compositor and portal (a few minutes the first time)"
 cargo build --release --locked -p oriel-compositor -p oriel-portal
 say "Building the shell"
