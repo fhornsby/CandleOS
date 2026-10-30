@@ -70,10 +70,7 @@ use smithay::{
         presentation::Refresh,
     },
 };
-use smithay_drm_extras::{
-    display_info,
-    drm_scanner::{DrmScanEvent, DrmScanner},
-};
+use smithay_drm_extras::drm_scanner::{DrmScanEvent, DrmScanner};
 use tracing::{debug, error, info, trace, warn};
 
 use super::{Backend, RenderResult};
@@ -557,7 +554,7 @@ impl Udev {
             })
             .unwrap_or(false);
 
-        let info = display_info::for_connector(drm, connector.handle());
+        let info = super::edid::for_connector(drm, connector.handle());
         let make = info.as_ref().and_then(|i| i.make()).unwrap_or_else(|| "Unknown".into());
         let model = info.as_ref().and_then(|i| i.model()).unwrap_or_else(|| "Unknown".into());
         let serial = info.as_ref().and_then(|i| i.serial()).unwrap_or_else(|| "Unknown".into());
@@ -1017,8 +1014,7 @@ impl Udev {
                     continue;
                 }
                 // Turned off: what the monitor offers.
-                let info =
-                    display_info::for_connector(device.drm_output_manager.device(), connector.handle());
+                let info = super::edid::for_connector(device.drm_output_manager.device(), connector.handle());
                 let (width_mm, height_mm) = connector.size().unwrap_or((0, 0));
                 infos.push(OutputInfo {
                     name: connector_name(connector),

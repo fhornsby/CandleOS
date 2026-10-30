@@ -59,6 +59,12 @@ features = [
     "x11rb_event_source",
 ]
 
+# Monitor names from EDID through libdisplay-info, except on FreeBSD, which
+# packages libdisplay-info 0.4: no binding supports it yet, so the compositor
+# reads the EDID itself there (backend/edid.rs).
+[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+smithay-drm-extras = { workspace = true, features = ["display-info"] }
+
 [dev-dependencies]
 wayland-client = "0.31.11"
 wayland-protocols = { version = "0.32.9", features = ["client", "staging", "unstable"] }

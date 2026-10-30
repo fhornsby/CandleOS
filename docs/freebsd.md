@@ -84,6 +84,7 @@ target/debug/oriel-protocol-check` runs the same protocol checks as CI.
 | Log out | `loginctl terminate-session` | ends the compositor |
 | Battery | `/sys/class/power_supply` | `hw.acpi.battery.*` sysctls |
 | Backlight | `/sys/class/backlight`, logind | `/dev/backlight/*` (video group) |
+| Monitor make, model, serial | libdisplay-info | the EDID, read by the compositor (FreeBSD's libdisplay-info 0.4 has no Rust binding yet); the make is the PNP id, e.g. `DEL` |
 | A client's command line | `/proc/<pid>/cmdline` | the `kern.proc.args` sysctl |
 | `XDG_RUNTIME_DIR` | made by logind | made by `pam_xdg` if enabled, else `oriel-session` makes `/tmp/oriel-runtime-<uid>` |
 | Session bus | systemd's user bus | `oriel-session` starts one with `dbus-run-session` |

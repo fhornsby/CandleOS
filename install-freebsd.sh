@@ -98,7 +98,7 @@ fi
 BUILD_PORTS="devel/git devel/pkgconf ftp/curl devel/llvm
     graphics/wayland devel/libudev-devd x11/libinput sysutils/seatd
     graphics/libdrm graphics/mesa-libs x11/libxkbcommon x11/pixman
-    sysutils/libdisplay-info multimedia/pipewire"
+    multimedia/pipewire"
 # Run: Mesa's drivers (also software rendering in VMs), Xwayland for X11
 # apps, the session bus, fonts and icons, a terminal, pactl for the volume
 # slider, xdg-open, xdg-desktop-portal (apps' file dialogs, settings and

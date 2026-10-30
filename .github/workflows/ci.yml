@@ -89,7 +89,7 @@ jobs:
             pkg install -y devel/git devel/pkgconf ftp/curl devel/llvm \
               graphics/wayland devel/libudev-devd x11/libinput sysutils/seatd \
               graphics/libdrm graphics/mesa-libs graphics/mesa-dri x11/libxkbcommon \
-              x11/pixman sysutils/libdisplay-info multimedia/pipewire x11-servers/xwayland
+              x11/pixman multimedia/pipewire x11-servers/xwayland
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           run: |
             set -e

@@ -1,5 +1,6 @@
 //! Backends own the display hardware (or its stand-in) and the renderer.
 
+mod edid;
 pub mod headless;
 pub mod udev;
 pub mod winit;

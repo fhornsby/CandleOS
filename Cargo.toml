@@ -35,6 +35,8 @@ default-features = false
 [workspace.dependencies.smithay-drm-extras]
 git = "https://github.com/Smithay/smithay.git"
 rev = "2bf8be86b96dfa0a6d608c56508712b45df5271a"
+# display-info (libdisplay-info) is turned on per platform by the compositor.
+default-features = false
 
 [profile.release]
 debug = "line-tables-only"
