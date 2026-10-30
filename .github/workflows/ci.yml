@@ -95,22 +95,6 @@ jobs:
             set -e
             . "$HOME/.cargo/env"
             export CARGO_TERM_COLOR=always
-            # bindgen (PipeWire's bindings) with the packaged LLVM's libclang,
-            # as install-freebsd.sh and the niri port do.
-            export LLVM_CONFIG_PATH=$(ls /usr/local/bin/llvm-config[0-9]* | sort -V | tail -n 1)
-            echo "LLVM_CONFIG_PATH=$LLVM_CONFIG_PATH"
-            cargo build -p pipewire --locked || {
-              echo "::group::PipeWire bindings diagnostics"
-              ls -d /usr/local/llvm* /usr/local/bin/llvm-config* || true
-              pkg info -x 'llvm|clang|pipewire' || true
-              grep -n 'pw_init\|pw_deinit' /usr/local/include/pipewire-0.3/pipewire/pipewire.h || true
-              grep -rln 'pw_init' /usr/include /usr/local/include 2>/dev/null | head || true
-              for f in target/debug/build/pipewire-sys-*/out/bindings.rs; do
-                echo "$f: $(grep -c 'pub fn pw_' "$f") pw_ functions"; grep -n 'fn pw_init\|fn pw_deinit' "$f" || true
-              done
-              echo "::endgroup::"
-              exit 1
-            }
             cargo clippy --workspace --all-targets --locked -- -D warnings
             cargo test --workspace --locked
             cargo build --workspace --locked

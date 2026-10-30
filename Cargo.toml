@@ -44,3 +44,9 @@ lto = "thin"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# pipewire-sys 0.10.1 with pw_init and pw_deinit declared on FreeBSD, whose
+# PipeWire package renames them (see third_party/pipewire-sys/src/lib.rs).
+# Drop once pipewire-sys handles it itself.
+[patch.crates-io]
+pipewire-sys = { path = "third_party/pipewire-sys" }
