@@ -599,6 +599,15 @@ pub(super) struct Label<'a> {
 pub(super) fn draw_label(pixmap: &mut Pixmap, scale: f32, label: &Label<'_>) {
     FONTS.with_borrow_mut(|fonts| {
         let (font_system, cache) = fonts.get_or_insert_with(|| (font_system(), SwashCache::new()));
+        // cosmic-text panics shaping text without any font at all; draw
+        // none rather than lose the session (font-less VMs, bare installs).
+        if font_system.db().is_empty() {
+            static WARNED: std::sync::Once = std::sync::Once::new();
+            WARNED.call_once(|| {
+                tracing::warn!("No fonts are installed; window titles and labels are left blank")
+            });
+            return;
+        }
         let line_height = label.size * 1.3 * scale;
         let metrics = Metrics::new(label.size * scale, line_height);
         let attrs = Attrs::new().family(Family::Name("Inter")).weight(label.weight);
@@ -1109,5 +1118,21 @@ impl smithay::input::touch::TouchTarget<State> for DecorationTarget {
 
     fn last_frame(&self, _: &Seat<State>, _: &mut State) -> Option<smithay::input::touch::FrameMarker> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A system without any fonts (a bare VM) gets labels without text
+    /// rather than a compositor that panics on its first title bar.
+    #[test]
+    fn no_fonts_installed() {
+        let empty = FontSystem::new_with_locale_and_db("en-US".into(), cosmic_text::fontdb::Database::new());
+        FONTS.with_borrow_mut(|fonts| *fonts = Some((empty, SwashCache::new())));
+        let mut pixmap = Pixmap::new(200, 40).unwrap();
+        draw_text(&mut pixmap, "Untitled window", 180.0, 200.0, 40.0, 1.0, Color::BLACK);
+        assert!(pixmap.pixels().iter().all(|p| p.alpha() == 0));
     }
 }
