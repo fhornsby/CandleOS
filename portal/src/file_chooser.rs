@@ -1,5 +1,5 @@
-//! Open and Save dialogs: Oriel Files in its picker mode
-//! (`oriel-files --pick …`), which prints the chosen paths.
+//! Open and Save dialogs: Candle Files in its picker mode
+//! (`candle-files --pick …`), which prints the chosen paths.
 
 use std::{collections::HashMap, sync::OnceLock};
 

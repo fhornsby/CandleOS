@@ -213,15 +213,15 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) {
 /// Set the gamma for the current temperature. Re-applied every time, as
 /// reconnected displays start out neutral.
 pub fn update(state: &mut State) {
-    let temperature = state.oriel.night_shift.current_temperature();
-    if temperature != state.oriel.night_shift_applied {
+    let temperature = state.candle.night_shift.current_temperature();
+    if temperature != state.candle.night_shift_applied {
         info!(temperature, "Night Shift");
-        state.oriel.night_shift_applied = temperature;
+        state.candle.night_shift_applied = temperature;
     }
-    if temperature != NEUTRAL || state.oriel.night_shift_was_on {
+    if temperature != NEUTRAL || state.candle.night_shift_was_on {
         debug!(temperature, "Setting gamma");
         state.backend.set_color_temperature(temperature);
-        state.oriel.night_shift_was_on = temperature != NEUTRAL;
+        state.candle.night_shift_was_on = temperature != NEUTRAL;
     }
 }
 

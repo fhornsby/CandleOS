@@ -41,22 +41,22 @@ jobs:
         run: |
           cargo build --workspace
           export XDG_RUNTIME_DIR=$(mktemp -d)
-          export ORIEL_HEADLESS_DUMP_DIR=$RUNNER_TEMP/frames
+          export CANDLE_HEADLESS_DUMP_DIR=$RUNNER_TEMP/frames
           sudo mkdir -p /tmp/.X11-unix && sudo chmod 1777 /tmp/.X11-unix
-          timeout 120 target/debug/oriel-compositor --backend headless -- target/debug/oriel-protocol-check
+          timeout 120 target/debug/candle-compositor --backend headless -- target/debug/candle-protocol-check
 
       - name: Avalonia smoke test (native Wayland backend)
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
           dotnet build tests/avalonia-smoke -c Release
-          timeout 300 target/debug/oriel-compositor --backend headless --no-xwayland -- \
+          timeout 300 target/debug/candle-compositor --backend headless --no-xwayland -- \
             dotnet tests/avalonia-smoke/bin/Release/net8.0/AvaloniaSmoke.dll
 
       - name: Avalonia smoke test (X11 backend through Xwayland, 1.5x scale)
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
           printf '[[output]]\nname = "HEADLESS-1"\nscale = 1.5\n' > $RUNNER_TEMP/scaled.toml
-          timeout 300 target/debug/oriel-compositor --backend headless -c $RUNNER_TEMP/scaled.toml -- \
+          timeout 300 target/debug/candle-compositor --backend headless -c $RUNNER_TEMP/scaled.toml -- \
             dotnet tests/avalonia-smoke/bin/Release/net8.0/AvaloniaSmoke.dll --x11
 
       - name: Upload rendered frames
@@ -110,7 +110,7 @@ jobs:
             (cd shell && cargo clippy --all-targets --locked -- -D warnings && cargo test --locked)
             export XDG_RUNTIME_DIR=$(mktemp -d)
             mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
-            timeout 120 target/debug/oriel-compositor --backend headless -- target/debug/oriel-protocol-check
+            timeout 120 target/debug/candle-compositor --backend headless -- target/debug/candle-protocol-check
 
   shell:
     runs-on: ubuntu-24.04

@@ -1,4 +1,4 @@
-//! The parts of `~/.config/oriel/settings.toml` (desktop settings written by
+//! The parts of `~/.config/candle/settings.toml` (desktop settings written by
 //! settings apps; see the shell's `desktop.rs`) that concern the compositor.
 //! The file is checked every second and changes apply straight away:
 //!
@@ -167,29 +167,29 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) {
 }
 
 fn apply(state: &mut State, settings: DesktopSettings) {
-    let oriel = &mut state.oriel;
-    if settings.translucency != oriel.translucency {
+    let candle = &mut state.candle;
+    if settings.translucency != candle.translucency {
         info!(translucency = settings.translucency, "Desktop settings changed");
-        oriel.translucency = settings.translucency;
-        oriel.blur_watch.send_replace(oriel.blur_enabled());
-        oriel.blur_protocol_state.blur_enabled_changed(oriel.blur_enabled());
-        oriel.queue_redraw_all();
+        candle.translucency = settings.translucency;
+        candle.blur_watch.send_replace(candle.blur_enabled());
+        candle.blur_protocol_state.blur_enabled_changed(candle.blur_enabled());
+        candle.queue_redraw_all();
     }
 
-    if settings.night_shift != oriel.night_shift {
+    if settings.night_shift != candle.night_shift {
         info!(night_shift = ?settings.night_shift, "Night Shift settings changed");
-        oriel.night_shift = settings.night_shift.clone();
+        candle.night_shift = settings.night_shift.clone();
         crate::night_shift::update(state);
     }
-    let oriel = &mut state.oriel;
-    if settings.screen_off_after != oriel.screen_off_after {
+    let candle = &mut state.candle;
+    if settings.screen_off_after != candle.screen_off_after {
         info!(after = ?settings.screen_off_after, "Screen off time changed");
-        oriel.screen_off_after = settings.screen_off_after;
+        candle.screen_off_after = settings.screen_off_after;
     }
 
-    let input = settings.input(&oriel.input_from_file);
-    let old = std::mem::replace(&mut oriel.config.input, input.clone());
-    let keyboard = oriel.keyboard.clone();
+    let input = settings.input(&candle.input_from_file);
+    let old = std::mem::replace(&mut candle.config.input, input.clone());
+    let keyboard = candle.keyboard.clone();
     let layout = |k: &crate::config::KeyboardConfig| {
         (k.rules.clone(), k.model.clone(), k.layout.clone(), k.variant.clone(), k.options.clone())
     };
@@ -204,7 +204,7 @@ fn apply(state: &mut State, settings: DesktopSettings) {
     {
         keyboard.change_repeat_info(input.keyboard.repeat_rate, input.keyboard.repeat_delay);
     }
-    let config = state.oriel.config.clone();
+    let config = state.candle.config.clone();
     state.backend.configure_input_devices(&config);
 }
 

@@ -1,4 +1,4 @@
-//! Nested backend: runs Oriel in a window of another Wayland or X11
+//! Nested backend: runs Candle in a window of another Wayland or X11
 //! session. Intended for development of the compositor and the shell.
 
 use std::time::Duration;
@@ -36,7 +36,7 @@ use tracing::{error, info, warn};
 use super::RenderResult;
 use crate::{
     render::{CLEAR_COLOR, output_elements},
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 const REFRESH_MHZ: i32 = 60_000;
@@ -50,13 +50,13 @@ pub struct Winit {
 impl Winit {
     pub fn new(loop_handle: &LoopHandle<'static, State>) -> anyhow::Result<Self> {
         let attributes = WindowAttributes::default()
-            .with_title("Oriel (nested)")
+            .with_title("Candle (nested)")
             .with_surface_size(LogicalSize::new(1440.0, 900.0))
             .with_visible(true);
         let (backend, winit_loop) = winit::init_from_attributes::<GlesRenderer>(attributes)
             .map_err(|err| anyhow!("{err}"))
             .context("failed to initialize the winit backend")?;
-        if std::env::var_os("ORIEL_WINIT_FULLSCREEN").is_some() {
+        if std::env::var_os("CANDLE_WINIT_FULLSCREEN").is_some() {
             cover_screen(&backend);
         }
 
@@ -67,7 +67,7 @@ impl Winit {
             PhysicalProperties {
                 size: (0, 0).into(),
                 subpixel: Subpixel::Unknown,
-                make: "Oriel".into(),
+                make: "Candle".into(),
                 model: "Nested".into(),
                 serial_number: "0".into(),
             },
@@ -80,29 +80,29 @@ impl Winit {
         loop_handle
             .insert_source(winit_loop, |event, _, state| match event {
                 WinitEvent::Resized { size, .. } => {
-                    let State { backend, oriel } = state;
+                    let State { backend, candle } = state;
                     let super::Backend::Winit(winit) = backend else {
                         return;
                     };
                     let mode = Mode { size, refresh: REFRESH_MHZ };
                     winit.output.change_current_state(Some(mode), None, None, None);
                     winit.output.set_preferred(mode);
-                    oriel.on_outputs_changed();
+                    candle.on_outputs_changed();
                 }
                 WinitEvent::Input(event) => crate::input::process_input_event(state, event),
                 WinitEvent::Focus(false) => crate::input::release_all_keys(state),
                 WinitEvent::Focus(true) => {}
-                WinitEvent::Redraw => state.oriel.queue_redraw_all(),
-                WinitEvent::CloseRequested => state.oriel.loop_signal.stop(),
+                WinitEvent::Redraw => state.candle.queue_redraw_all(),
+                WinitEvent::CloseRequested => state.candle.loop_signal.stop(),
             })
             .map_err(|err| anyhow!("failed to register the winit event source: {err}"))?;
 
         Ok(Self { backend, output, damage_tracker })
     }
 
-    pub fn init(&mut self, oriel: &mut Oriel) -> anyhow::Result<()> {
+    pub fn init(&mut self, candle: &mut Candle) -> anyhow::Result<()> {
         let renderer = self.backend.renderer();
-        oriel.shm_state.update_formats(renderer.shm_formats());
+        candle.shm_state.update_formats(renderer.shm_formats());
 
         // linux-dmabuf v4+ (with feedback) needs the render node. Mesa's EGL
         // (used by Avalonia's default WSI swapchain) requires it.
@@ -115,48 +115,48 @@ impl Winit {
                 let feedback = DmabufFeedbackBuilder::new(node.dev_id(), formats)
                     .build()
                     .context("failed to build dmabuf feedback")?;
-                oriel
+                candle
                     .dmabuf_state
-                    .create_global_with_default_feedback::<State>(&oriel.display_handle, &feedback)
+                    .create_global_with_default_feedback::<State>(&candle.display_handle, &feedback)
             }
             None => {
                 warn!("No render node for the host EGL display; exposing linux-dmabuf v3 only");
-                oriel.dmabuf_state.create_global::<State>(&oriel.display_handle, formats)
+                candle.dmabuf_state.create_global::<State>(&candle.display_handle, formats)
             }
         };
-        oriel.dmabuf_global = Some(global);
+        candle.dmabuf_global = Some(global);
 
-        if let Err(err) = renderer.bind_wl_display(&oriel.display_handle) {
+        if let Err(err) = renderer.bind_wl_display(&candle.display_handle) {
             info!("EGL wl_display binding unavailable: {err}");
         }
 
         // We draw our own cursor, so hide the host's.
         self.backend.window().set_cursor_visible(false);
 
-        oriel.add_output(self.output.clone(), Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
+        candle.add_output(self.output.clone(), Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64));
         Ok(())
     }
 
     pub fn capture(
         &mut self,
-        oriel: &mut Oriel,
+        candle: &mut Candle,
         target: &crate::screenshot::Target,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         crate::screenshot::capture::<_, smithay::backend::renderer::gles::GlesTexture>(
             self.backend.renderer(),
-            oriel,
+            candle,
             target,
         )
     }
 
-    pub fn render(&mut self, oriel: &mut Oriel, output: &Output) -> RenderResult {
+    pub fn render(&mut self, candle: &mut Candle, output: &Output) -> RenderResult {
         let interval = Duration::from_micros(1_000_000_000 / REFRESH_MHZ as u64);
 
         let age = self.backend.buffer_age().unwrap_or(0);
         let damage_tracker = &mut self.damage_tracker;
         let result =
             self.backend.bind().map_err(|e| anyhow!("{e}")).and_then(|(renderer, mut framebuffer)| {
-                let elements = output_elements(oriel, renderer, output, true);
+                let elements = output_elements(candle, renderer, output, true);
                 damage_tracker
                     .render_output(renderer, &mut framebuffer, age, &elements, CLEAR_COLOR)
                     .map(|res| (res.damage.cloned(), res.states))
@@ -173,7 +173,7 @@ impl Winit {
                 return RenderResult::Skipped;
             }
         };
-        oriel.update_primary_scanout_output(output, &states);
+        candle.update_primary_scanout_output(output, &states);
 
         let Some(damage) = damage else {
             return RenderResult::NoDamage;
@@ -183,9 +183,9 @@ impl Winit {
             return RenderResult::Skipped;
         }
 
-        let mut feedback = oriel.take_presentation_feedback(output, &states);
+        let mut feedback = candle.take_presentation_feedback(output, &states);
         feedback.presented(
-            oriel.clock.now(),
+            candle.clock.now(),
             Refresh::fixed(interval),
             0,
             wp_presentation_feedback::Kind::Vsync,
@@ -194,9 +194,9 @@ impl Winit {
         // The host compositor paces us through eglSwapBuffers; emulate the
         // vblank one refresh interval later.
         let output = output.clone();
-        let _ = oriel.loop_handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
-            let now = state.oriel.clock.now().into();
-            state.oriel.on_vblank(&output, now);
+        let _ = candle.loop_handle.insert_source(Timer::from_duration(interval), move |_, _, state| {
+            let now = state.candle.clock.now().into();
+            state.candle.on_vblank(&output, now);
             TimeoutAction::Drop
         });
         RenderResult::Submitted
@@ -208,7 +208,7 @@ impl Winit {
 }
 
 /// Cover the whole screen: for running as the desktop under a bare X server
-/// (`ORIEL_WINIT_FULLSCREEN=1 startx oriel-session`), as in virtual machines
+/// (`CANDLE_WINIT_FULLSCREEN=1 startx candle-session`), as in virtual machines
 /// whose GPU has no KMS driver (FreeBSD's drm-kmod covers Intel, AMD and
 /// Radeon). Without a window manager the fullscreen hint alone does nothing,
 /// so the window also moves to the corner and takes the screen's size.

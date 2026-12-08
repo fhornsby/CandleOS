@@ -157,8 +157,8 @@ impl GlobalDispatch2<ExtBackgroundEffectManagerV1, State> for ExtGlobalData {
         data_init: &mut DataInit<'_, State>,
     ) {
         let manager = data_init.init(resource, ExtManagerData);
-        manager.capabilities(ext_capabilities(state.oriel.blur_enabled()));
-        let managers = &mut state.oriel.blur_protocol_state.ext_managers;
+        manager.capabilities(ext_capabilities(state.candle.blur_enabled()));
+        let managers = &mut state.candle.blur_protocol_state.ext_managers;
         managers.retain(|m| m.is_alive());
         managers.push(manager);
     }

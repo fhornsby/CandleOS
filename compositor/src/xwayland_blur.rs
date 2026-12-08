@@ -110,13 +110,13 @@ fn run(
 }
 
 fn apply(state: &mut State, id: u32, region: Option<Vec<[u32; 4]>>) {
-    let oriel = &mut state.oriel;
-    let scale = oriel.xwayland.scale.max(1.0);
-    let Some(window) = oriel
+    let candle = &mut state.candle;
+    let scale = candle.xwayland.scale.max(1.0);
+    let Some(window) = candle
         .space
         .elements()
-        .chain(oriel.minimized_windows.iter())
-        .chain(oriel.hidden_windows.iter())
+        .chain(candle.minimized_windows.iter())
+        .chain(candle.hidden_windows.iter())
         .find(|w| w.x11_surface().is_some_and(|x| x.window_id() == id))
         .cloned()
     else {
@@ -143,5 +143,5 @@ fn apply(state: &mut State, id: u32, region: Option<Vec<[u32; 4]>>) {
     });
     debug!(window = id, ?region, "X11 blur region");
     crate::shell::window_state(&window).x11_blur = region;
-    oriel.queue_redraw_all();
+    candle.queue_redraw_all();
 }

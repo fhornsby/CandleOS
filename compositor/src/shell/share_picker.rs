@@ -44,7 +44,7 @@ use super::{
 use crate::{
     screencast::{self, Reply, Source},
     screenshot::Target,
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 /// Marks the picker's pointer grab (no real button starts it).
@@ -103,8 +103,8 @@ struct Layout {
 }
 
 impl SharePicker {
-    fn layout(&self, oriel: &Oriel) -> Option<Layout> {
-        let size = oriel.space.output_geometry(&self.output)?.size;
+    fn layout(&self, candle: &Candle) -> Option<Layout> {
+        let size = candle.space.output_geometry(&self.output)?.size;
         let n = self.items.len() as i32;
         let avail =
             Size::<i32, Logical>::from((size.w - 80 - 2 * PAD, size.h - 80 - HEADER_H - FOOTER_H - 2 * PAD));
@@ -138,18 +138,18 @@ impl SharePicker {
     }
 
     /// The output's top-left, to turn global positions into ours.
-    fn origin(&self, oriel: &Oriel) -> Option<Point<f64, Logical>> {
-        Some(oriel.space.output_geometry(&self.output)?.loc.to_f64())
+    fn origin(&self, candle: &Candle) -> Option<Point<f64, Logical>> {
+        Some(candle.space.output_geometry(&self.output)?.loc.to_f64())
     }
 
-    fn cell_at(&self, oriel: &Oriel, pos: Point<f64, Logical>) -> Option<usize> {
-        let local = pos - self.origin(oriel)?;
-        self.layout(oriel)?.cells.iter().position(|c| c.to_f64().contains(local))
+    fn cell_at(&self, candle: &Candle, pos: Point<f64, Logical>) -> Option<usize> {
+        let local = pos - self.origin(candle)?;
+        self.layout(candle)?.cells.iter().position(|c| c.to_f64().contains(local))
     }
 
-    fn button_at(&self, oriel: &Oriel, pos: Point<f64, Logical>) -> Option<Button> {
-        let local = pos - self.origin(oriel)?;
-        let layout = self.layout(oriel)?;
+    fn button_at(&self, candle: &Candle, pos: Point<f64, Logical>) -> Option<Button> {
+        let local = pos - self.origin(candle)?;
+        let layout = self.layout(candle)?;
         if layout.cancel.to_f64().contains(local) {
             Some(Button::Cancel)
         } else if layout.share.to_f64().contains(local) && self.selected.is_some() {
@@ -163,27 +163,27 @@ impl SharePicker {
 /// An app (`app`, its id if known) asks to share kinds of `types`: ask the
 /// user. `reply` hears about the stream, or that they said no.
 pub fn open(state: &mut State, app: String, types: u32, cursor: bool, reply: Reply) {
-    if state.oriel.share_picker.is_some() {
+    if state.candle.share_picker.is_some() {
         let _ = reply.send(Err("already asking".into()));
         return;
     }
-    if state.oriel.lock_state.is_locked() {
+    if state.candle.lock_state.is_locked() {
         let _ = reply.send(Err("the screen is locked".into()));
         return;
     }
-    let Some(output) = state.oriel.active_output() else {
+    let Some(output) = state.candle.active_output() else {
         let _ = reply.send(Err("no screen".into()));
         return;
     };
     let types = if types & (MONITOR | WINDOW) == 0 { MONITOR | WINDOW } else { types };
     let mut items = Vec::new();
     if types & MONITOR != 0 {
-        let outputs: Vec<Output> = state.oriel.space.outputs().cloned().collect();
+        let outputs: Vec<Output> = state.candle.space.outputs().cloned().collect();
         let several = outputs.len() > 1;
         for (index, screen) in outputs.into_iter().enumerate() {
             let snapshot = match state
                 .backend
-                .capture(&mut state.oriel, &Target::Output { output: &screen, cursor: false })
+                .capture(&mut state.candle, &Target::Output { output: &screen, cursor: false })
             {
                 Ok(capture) => Some((
                     MemoryRenderBuffer::from_slice(
@@ -210,7 +210,7 @@ pub fn open(state: &mut State, app: String, types: u32, cursor: bool, reply: Rep
         }
     }
     if types & WINDOW != 0 {
-        for window in switcher::candidates(&state.oriel) {
+        for window in switcher::candidates(&state.candle) {
             let title = switcher::title(&window);
             items.push(Item { source: Source::Window(window), title, snapshot: None });
         }
@@ -222,9 +222,9 @@ pub fn open(state: &mut State, app: String, types: u32, cursor: bool, reply: Rep
     info!(app, "Asking what to share");
     // Any other overlay gives way.
     super::snap_assist::close(state);
-    super::switcher::cancel(&mut state.oriel);
-    let oriel = &mut state.oriel;
-    oriel.share_picker = Some(SharePicker {
+    super::switcher::cancel(&mut state.candle);
+    let candle = &mut state.candle;
+    candle.share_picker = Some(SharePicker {
         output,
         app,
         items,
@@ -235,10 +235,10 @@ pub fn open(state: &mut State, app: String, types: u32, cursor: bool, reply: Rep
         last_click: None,
         cache: None,
     });
-    oriel.cursor.set_status(CursorImageStatus::Named(CursorIcon::Default));
-    oriel.queue_redraw_all();
+    candle.cursor.set_status(CursorImageStatus::Named(CursorIcon::Default));
+    candle.queue_redraw_all();
 
-    let pointer = oriel.pointer.clone();
+    let pointer = candle.pointer.clone();
     let start_data =
         PointerGrabStartData { focus: None, button: GRAB_MARK, location: pointer.current_location() };
     pointer.set_grab(state, PickerGrab { start_data }, SERIAL_COUNTER.next_serial(), Focus::Clear);
@@ -246,11 +246,11 @@ pub fn open(state: &mut State, app: String, types: u32, cursor: bool, reply: Rep
 
 /// Close it, sharing the selected item when `share`, else saying no.
 fn answer(state: &mut State, share: bool) {
-    let Some(mut picker) = state.oriel.share_picker.take() else {
+    let Some(mut picker) = state.candle.share_picker.take() else {
         return;
     };
-    state.oriel.queue_redraw_all();
-    let pointer = state.oriel.pointer.clone();
+    state.candle.queue_redraw_all();
+    let pointer = state.candle.pointer.clone();
     if pointer.grab_start_data().is_some_and(|d| d.button == GRAB_MARK) {
         pointer.unset_grab(state, SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
     }
@@ -272,8 +272,8 @@ fn answer(state: &mut State, share: bool) {
 
 /// Drop windows that closed; give up when the screen locks.
 pub fn refresh(state: &mut State) {
-    let locked = state.oriel.lock_state.is_locked();
-    let Some(picker) = state.oriel.share_picker.as_mut() else {
+    let locked = state.candle.lock_state.is_locked();
+    let Some(picker) = state.candle.share_picker.as_mut() else {
         return;
     };
     let before = picker.items.len();
@@ -285,7 +285,7 @@ pub fn refresh(state: &mut State) {
     if picker.items.len() != before {
         picker.selected = picker.selected.filter(|&i| i < picker.items.len());
         picker.last_click = None;
-        state.oriel.queue_redraw_all();
+        state.candle.queue_redraw_all();
     }
     if locked || empty {
         answer(state, false);
@@ -294,7 +294,7 @@ pub fn refresh(state: &mut State) {
 
 /// Keys while it is open (it takes them all).
 pub fn handle_key(state: &mut State, keysym: Keysym) {
-    let Some(picker) = state.oriel.share_picker.as_mut() else {
+    let Some(picker) = state.candle.share_picker.as_mut() else {
         return;
     };
     let n = picker.items.len();
@@ -312,11 +312,11 @@ pub fn handle_key(state: &mut State, keysym: Keysym) {
         }
         Keysym::Right | Keysym::Down | Keysym::Tab => {
             picker.selected = Some(step(true, picker.selected));
-            state.oriel.queue_redraw_all();
+            state.candle.queue_redraw_all();
         }
         Keysym::Left | Keysym::Up | Keysym::ISO_Left_Tab => {
             picker.selected = Some(step(false, picker.selected));
-            state.oriel.queue_redraw_all();
+            state.candle.queue_redraw_all();
         }
         _ => {}
     }
@@ -324,22 +324,22 @@ pub fn handle_key(state: &mut State, keysym: Keysym) {
 
 /// A click (or tap) at `pos`: choose a thumbnail, or press a button.
 fn click(state: &mut State, pos: Point<f64, Logical>) {
-    let Some(picker) = state.oriel.share_picker.as_ref() else {
+    let Some(picker) = state.candle.share_picker.as_ref() else {
         return;
     };
-    if let Some(button) = picker.button_at(&state.oriel, pos) {
+    if let Some(button) = picker.button_at(&state.candle, pos) {
         answer(state, button == Button::Share);
         return;
     }
-    let Some(index) = picker.cell_at(&state.oriel, pos) else {
+    let Some(index) = picker.cell_at(&state.candle, pos) else {
         return;
     };
     let now = Instant::now();
-    let picker = state.oriel.share_picker.as_mut().expect("open");
+    let picker = state.candle.share_picker.as_mut().expect("open");
     let double = picker.last_click.is_some_and(|(i, at)| i == index && now - at < DOUBLE_CLICK);
     picker.selected = Some(index);
     picker.last_click = Some((index, now));
-    state.oriel.queue_redraw_all();
+    state.candle.queue_redraw_all();
     if double {
         answer(state, true);
     }
@@ -347,7 +347,7 @@ fn click(state: &mut State, pos: Point<f64, Logical>) {
 
 /// A touch while it is open.
 pub fn handle_touch(state: &mut State, pos: Point<f64, Logical>) -> bool {
-    if state.oriel.share_picker.is_none() {
+    if state.candle.share_picker.is_none() {
         return false;
     }
     click(state, pos);
@@ -355,16 +355,16 @@ pub fn handle_touch(state: &mut State, pos: Point<f64, Logical>) -> bool {
 }
 
 /// The card's area on `output`, for blurring behind it.
-pub fn card_area(oriel: &Oriel, output: &Output) -> Option<Rectangle<i32, Logical>> {
-    let picker = oriel.share_picker.as_ref().filter(|p| p.output == *output)?;
-    Some(picker.layout(oriel)?.card)
+pub fn card_area(candle: &Candle, output: &Output) -> Option<Rectangle<i32, Logical>> {
+    let picker = candle.share_picker.as_ref().filter(|p| p.output == *output)?;
+    Some(picker.layout(candle)?.card)
 }
 
 /// What to draw for `output`: window thumbnails, screen pictures (both on
 /// top) and the card.
 #[allow(clippy::type_complexity)]
 pub fn elements<R>(
-    oriel: &mut Oriel,
+    candle: &mut Candle,
     renderer: &mut R,
     output: &Output,
     scale: Scale<f64>,
@@ -377,9 +377,9 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let dark = oriel.dark;
-    let layout = oriel.share_picker.as_ref().filter(|p| p.output == *output)?.layout(oriel)?;
-    let picker = oriel.share_picker.as_mut()?;
+    let dark = candle.dark;
+    let layout = candle.share_picker.as_ref().filter(|p| p.output == *output)?.layout(candle)?;
+    let picker = candle.share_picker.as_mut()?;
     let mut thumbnails = Vec::new();
     let mut pictures = Vec::new();
     for (item, cell) in picker.items.iter().zip(&layout.cells) {
@@ -570,12 +570,12 @@ impl PointerGrab<State> for PickerGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
-        let oriel = &mut data.oriel;
-        if let Some(picker) = oriel.share_picker.as_ref() {
-            let hover = picker.button_at(oriel, event.location);
+        let candle = &mut data.candle;
+        if let Some(picker) = candle.share_picker.as_ref() {
+            let hover = picker.button_at(candle, event.location);
             if hover != picker.hover {
-                oriel.share_picker.as_mut().expect("open").hover = hover;
-                oriel.queue_redraw_all();
+                candle.share_picker.as_mut().expect("open").hover = hover;
+                candle.queue_redraw_all();
             }
         }
     }
@@ -591,14 +591,14 @@ impl PointerGrab<State> for PickerGrab {
     }
 
     fn button(&mut self, data: &mut State, handle: &mut PointerInnerHandle<'_, State>, event: &ButtonEvent) {
-        if data.oriel.share_picker.is_none() {
+        if data.candle.share_picker.is_none() {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         }
         if event.state == smithay::backend::input::ButtonState::Released {
             // Answering lets go of the pointer, so not from inside the grab.
             let pos = handle.current_location();
-            let loop_handle = data.oriel.loop_handle.clone();
+            let loop_handle = data.candle.loop_handle.clone();
             loop_handle.insert_idle(move |state| click(state, pos));
         }
     }
@@ -673,8 +673,8 @@ impl PointerGrab<State> for PickerGrab {
     fn unset(&mut self, data: &mut State) {
         // Something else took the pointer (a client's grab can't, but a
         // nested compositor or a backend change might): say no.
-        if data.oriel.share_picker.is_some() {
-            let loop_handle = data.oriel.loop_handle.clone();
+        if data.candle.share_picker.is_some() {
+            let loop_handle = data.candle.loop_handle.clone();
             loop_handle.insert_idle(|state| answer(state, false));
         }
     }

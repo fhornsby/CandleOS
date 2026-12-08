@@ -2,8 +2,8 @@
 //!
 //! The switch is GNOME's `screen-reader-enabled` setting
 //! (`org.gnome.desktop.a11y.applications`), the one the accessibility bus
-//! (at-spi2-core) and the toolkits already follow: Oriel Settings and
-//! Super+Alt+S (`oriel-shell screen-reader`) flip it, and the shell runs
+//! (at-spi2-core) and the toolkits already follow: Candle Settings and
+//! Super+Alt+S (`candle-shell screen-reader`) flip it, and the shell runs
 //! Orca while it is on. Orca reads apps through AT-SPI and takes its keys
 //! through the compositor's keyboard monitor (`compositor/src/a11y.rs`).
 

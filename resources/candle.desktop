@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Candle
+Comment=The Candle desktop
+Exec=candle-session
+Type=Application
+DesktopNames=Candle

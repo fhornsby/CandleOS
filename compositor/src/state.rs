@@ -1,7 +1,7 @@
 //! Global compositor state.
 //!
 //! [`State`] is the type every Wayland protocol is dispatched to. It is split
-//! into the [`Backend`] (hardware/rendering) and [`Oriel`] (everything else)
+//! into the [`Backend`] (hardware/rendering) and [`Candle`] (everything else)
 //! so that backends can borrow the rest of the compositor mutably while
 //! rendering.
 
@@ -115,7 +115,7 @@ const COVER_SETTLE: Duration = Duration::from_millis(250);
 /// The type all Wayland requests are dispatched to.
 pub struct State {
     pub backend: Backend,
-    pub oriel: Oriel,
+    pub candle: Candle,
 }
 
 /// Per-client data attached to every Wayland connection we accept.
@@ -211,7 +211,7 @@ pub struct DndIcon {
 
 /// Globals whose behaviour is entirely implemented by Smithay. They are
 /// kept so their global IDs stay reachable (e.g. to disable a protocol at
-/// runtime) and to document in one place what Oriel advertises.
+/// runtime) and to document in one place what Candle advertises.
 #[allow(dead_code)]
 pub struct PassiveGlobals {
     pub xdg_decoration_global: smithay::reexports::wayland_server::backend::GlobalId,
@@ -244,7 +244,7 @@ pub struct PassiveGlobals {
     pub alpha_modifier_state: AlphaModifierState,
 }
 
-pub struct Oriel {
+pub struct Candle {
     pub config: Config,
     /// `[input]` as `compositor.toml` has it; `config.input` adds the
     /// desktop settings on top.
@@ -401,7 +401,7 @@ pub struct Oriel {
     pub screenshot_clipboard: smithay::reexports::calloop::channel::Sender<Arc<Vec<u8>>>,
 }
 
-impl Oriel {
+impl Candle {
     pub fn new(
         mut config: Config,
         cli: &Cli,
@@ -413,7 +413,7 @@ impl Oriel {
         let dh = display.handle();
         // Start under a cover (see `animation::Cover`) on a real screen.
         let covered =
-            matches!(backend, Backend::Udev(_)) || std::env::var_os("ORIEL_STARTUP_COVER").is_some();
+            matches!(backend, Backend::Udev(_)) || std::env::var_os("CANDLE_STARTUP_COVER").is_some();
         let screenshot_clipboard = crate::screenshot::clipboard_channel(&loop_handle)?;
         crate::desktop_settings::watch(&loop_handle);
         crate::screen_power::watch(&loop_handle);
@@ -436,7 +436,7 @@ impl Oriel {
         loop_handle
             .insert_source(source, |stream, _, state| {
                 if let Err(err) =
-                    state.oriel.display_handle.insert_client(stream, Arc::new(ClientState::default()))
+                    state.candle.display_handle.insert_client(stream, Arc::new(ClientState::default()))
                 {
                     warn!("Failed to accept a Wayland client: {err}");
                 }
@@ -539,8 +539,8 @@ impl Oriel {
         let mut spawn_env = SpawnEnv::default();
         spawn_env.vars.insert("WAYLAND_DISPLAY".into(), socket_name.clone().into());
         spawn_env.vars.insert("XDG_SESSION_TYPE".into(), "wayland".into());
-        spawn_env.vars.insert("XDG_CURRENT_DESKTOP".into(), "Oriel".into());
-        spawn_env.vars.insert("XDG_SESSION_DESKTOP".into(), "Oriel".into());
+        spawn_env.vars.insert("XDG_CURRENT_DESKTOP".into(), "Candle".into());
+        spawn_env.vars.insert("XDG_SESSION_DESKTOP".into(), "Candle".into());
         for (key, value) in &config.environment {
             spawn_env.vars.insert(key.clone(), value.into());
         }
@@ -865,7 +865,7 @@ impl Oriel {
             (smithay::backend::renderer::utils::CommitCounter, Instant),
         >| {
             layer_map_for_output(output).layers().any(|l| {
-                if l.namespace() != "oriel-wallpaper" || !drawn(l.wl_surface()) {
+                if l.namespace() != "candle-wallpaper" || !drawn(l.wl_surface()) {
                     return false;
                 }
                 let Some(commit) =
@@ -892,7 +892,7 @@ impl Oriel {
             });
         let desktop_ready = !outputs.is_empty()
             && outputs.iter().all(|o| wallpaper_settled(o, settled))
-            && outputs.iter().any(|o| has_layer(o, "oriel-shell"));
+            && outputs.iter().any(|o| has_layer(o, "candle-shell"));
         let window = self.space.elements().next().is_some();
         if lock_ready || desktop_ready || window || cover.since.elapsed() >= crate::animation::COVER_TIMEOUT {
             debug!(lock_ready, desktop_ready, window, "Lifting the startup cover");
@@ -1001,7 +1001,7 @@ impl Oriel {
         let token = self
             .loop_handle
             .insert_source(Timer::from_duration(delay), move |_, _, state| {
-                state.oriel.on_estimated_vblank_timer(&output_clone);
+                state.candle.on_estimated_vblank_timer(&output_clone);
                 TimeoutAction::Drop
             })
             .expect("failed to insert the estimated vblank timer");
@@ -1478,14 +1478,14 @@ fn focus_name(target: &KeyboardFocusTarget) -> String {
 impl State {
     /// Called once the backend created its outputs.
     pub fn post_backend_init(&mut self, cli: &Cli) {
-        let oriel = &mut self.oriel;
+        let candle = &mut self.candle;
         // Look again while the cover is up: the desktop settling and the
         // time running out happen without any event to check on.
-        if oriel.animations.cover.is_some() {
+        if candle.animations.cover.is_some() {
             use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-            let _ = oriel.loop_handle.insert_source(Timer::from_duration(COVER_SETTLE), |_, _, state| {
-                state.oriel.check_cover();
-                match state.oriel.animations.cover {
+            let _ = candle.loop_handle.insert_source(Timer::from_duration(COVER_SETTLE), |_, _, state| {
+                state.candle.check_cover();
+                match state.candle.animations.cover {
                     Some(cover) if !cover.is_lifted() => TimeoutAction::ToDuration(COVER_SETTLE / 2),
                     _ => TimeoutAction::Drop,
                 }
@@ -1495,32 +1495,32 @@ impl State {
         if !cli.greeter {
             // The colour scheme comes from the portal, which must not start
             // before it can see the display: the watcher exports first.
-            let export = crate::xwayland::session_environment_commands(oriel, false);
-            crate::appearance::watch(&oriel.loop_handle, export, oriel.spawn_env.clone());
+            let export = crate::xwayland::session_environment_commands(candle, false);
+            crate::appearance::watch(&candle.loop_handle, export, candle.spawn_env.clone());
             crate::dbus::serve(
-                &oriel.loop_handle,
-                oriel.blur_watch.subscribe(),
-                oriel.sharing_watch.subscribe(),
+                &candle.loop_handle,
+                candle.blur_watch.subscribe(),
+                candle.sharing_watch.subscribe(),
             );
         }
         // The screen reader works at the login screen too (its greeter
         // script gives it a session bus).
-        crate::a11y::serve(&oriel.loop_handle);
-        if oriel.config.xwayland.enable && !cli.no_xwayland {
+        crate::a11y::serve(&candle.loop_handle);
+        if candle.config.xwayland.enable && !cli.no_xwayland {
             crate::xwayland::start(self);
         }
 
-        let oriel = &mut self.oriel;
+        let candle = &mut self.candle;
         let startup: Vec<Vec<String>> =
-            oriel.config.spawn_at_startup.0.iter().map(|s| s.command.clone()).collect();
+            candle.config.spawn_at_startup.0.iter().map(|s| s.command.clone()).collect();
         for command in startup {
-            oriel.spawn(&command);
+            candle.spawn(&command);
         }
 
         info!(
-            wayland_display = self.oriel.socket_name,
-            display = ?self.oriel.xwayland.display,
-            "Oriel is ready"
+            wayland_display = self.candle.socket_name,
+            display = ?self.candle.xwayland.display,
+            "Candle is ready"
         );
         if !cli.command.is_empty() {
             crate::xwayland::start_session_command(self, cli.command.clone());
@@ -1528,17 +1528,17 @@ impl State {
     }
 
     pub fn refresh_and_flush(&mut self) {
-        self.oriel.refresh();
+        self.candle.refresh();
         crate::displays::write_status_if_dirty(self);
         crate::shell::window_menu::refresh(self);
         crate::shell::snap_assist::refresh(self);
         crate::shell::share_picker::refresh(self);
         self.update_keyboard_focus();
-        crate::shell::send_pending_configures(&self.oriel);
+        crate::shell::send_pending_configures(&self.candle);
         self.process_pending_unblocks();
         self.redraw_queued_outputs();
         self.process_pending_unblocks();
-        if let Err(err) = self.oriel.display_handle.flush_clients() {
+        if let Err(err) = self.candle.display_handle.flush_clients() {
             warn!("Failed to flush clients: {err}");
         }
     }
@@ -1546,49 +1546,49 @@ impl State {
     /// Apply commits that were waiting on a released commit-timing or FIFO
     /// barrier.
     pub fn process_pending_unblocks(&mut self) {
-        if self.oriel.pending_unblock.is_empty() {
+        if self.candle.pending_unblock.is_empty() {
             return;
         }
-        let dh = self.oriel.display_handle.clone();
+        let dh = self.candle.display_handle.clone();
         let clients: HashMap<ClientId, Client> =
-            std::mem::take(&mut self.oriel.pending_unblock).into_iter().map(|c| (c.id(), c)).collect();
+            std::mem::take(&mut self.candle.pending_unblock).into_iter().map(|c| (c.id(), c)).collect();
         for client in clients.into_values() {
             crate::handlers::client_compositor_state(&client).blocker_cleared(self, &dh);
         }
     }
 
     pub fn redraw_queued_outputs(&mut self) {
-        for output in self.oriel.outputs_to_redraw() {
+        for output in self.candle.outputs_to_redraw() {
             // Release commit-timing barriers targeting this frame and apply
             // the unblocked commits before drawing.
             let interval = self
-                .oriel
+                .candle
                 .output_state
                 .get(&output)
                 .map(|s| s.refresh_interval)
                 .unwrap_or(Duration::from_micros(16_667));
-            let now: Duration = self.oriel.clock.now().into();
-            let timers_pending = self.oriel.pre_repaint(&output, now + interval);
+            let now: Duration = self.candle.clock.now().into();
+            let timers_pending = self.candle.pre_repaint(&output, now + interval);
             self.process_pending_unblocks();
 
-            let result = self.backend.render(&mut self.oriel, &output);
-            self.oriel.after_render(&output, result);
+            let result = self.backend.render(&mut self.candle, &output);
+            self.candle.after_render(&output, result);
             if timers_pending {
-                self.oriel.queue_redraw(&output);
+                self.candle.queue_redraw(&output);
             }
         }
     }
 
-    /// Apply keyboard focus as computed by [`Oriel`]'s focus policy.
+    /// Apply keyboard focus as computed by [`Candle`]'s focus policy.
     pub fn update_keyboard_focus(&mut self) {
-        let keyboard = self.oriel.keyboard.clone();
+        let keyboard = self.candle.keyboard.clone();
         // Popup grabs and Xwayland keyboard grabs manage focus themselves,
         // except that the lock screen always wins.
-        if keyboard.is_grabbed() && !self.oriel.lock_state.is_locked() {
+        if keyboard.is_grabbed() && !self.candle.lock_state.is_locked() {
             return;
         }
 
-        let target = self.oriel.compute_keyboard_focus();
+        let target = self.candle.compute_keyboard_focus();
 
         // Activation follows keyboard focus. Kept in sync on every call; only
         // actual changes produce a configure.
@@ -1596,7 +1596,7 @@ impl State {
             Some(KeyboardFocusTarget::Window(w)) => Some(w.clone()),
             _ => None,
         };
-        for window in self.oriel.space.elements() {
+        for window in self.candle.space.elements() {
             let active = Some(window) == new_window.as_ref();
             // Avoid needless X11 property updates for Xwayland windows.
             if crate::shell::WindowExt::is_activated(window) != active {
@@ -1608,16 +1608,16 @@ impl State {
         }
 
         if let Some(x11) = new_window.as_ref().and_then(|w| w.x11_surface()) {
-            self.oriel.xwayland.raise_window(x11);
+            self.candle.xwayland.raise_window(x11);
         }
 
         debug!(target = target.as_ref().map(focus_name), "Keyboard focus changed");
         keyboard.set_focus(self, target, SERIAL_COUNTER.next_serial());
-        self.oriel.foreign_toplevel_refresh();
+        self.candle.foreign_toplevel_refresh();
     }
 
     pub fn shutdown(&mut self) {
         info!("Shutting down");
-        self.oriel.xwayland.shutdown();
+        self.candle.xwayland.shutdown();
     }
 }

@@ -1,20 +1,20 @@
 #!/bin/sh
 # The login screen. greetd starts it as its greeter (see the
 # [default_session] in /etc/greetd/config.toml) and, once someone has
-# logged in, starts their Oriel session in its place.
+# logged in, starts their Candle session in its place.
 set -e
 
-# oriel-compositor, oriel-shell and oriel-session sit next to this script.
+# candle-compositor, candle-shell and candle-session sit next to this script.
 here=$(dirname "$(readlink -f "$0")")
 export PATH="$here:$PATH"
 
 # The greeter's user has no home of its own; the screen reader (Orca, on
 # Super+Alt+S) keeps its settings here (install.sh creates it).
-state=/var/lib/oriel-greeter
+state=/var/lib/candle-greeter
 if [ -w "$state" ]; then
     export HOME="$state" XDG_CONFIG_HOME="$state/config" XDG_DATA_HOME="$state/data" XDG_CACHE_HOME="$state/cache"
 fi
-export XDG_CURRENT_DESKTOP=Oriel
+export XDG_CURRENT_DESKTOP=Candle
 
 # The text console greetd runs this on shows for a moment between the login
 # screen and the session: keep it blank (no text, no cursor), coloured like
@@ -33,6 +33,6 @@ exec >>"$log" 2>&1
 
 # A session bus of its own, for the screen reader and the accessibility bus.
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-run-session >/dev/null; then
-    exec dbus-run-session -- oriel-compositor --greeter -- oriel-shell greeter --session "$here/oriel-session"
+    exec dbus-run-session -- candle-compositor --greeter -- candle-shell greeter --session "$here/candle-session"
 fi
-exec oriel-compositor --greeter -- oriel-shell greeter --session "$here/oriel-session"
+exec candle-compositor --greeter -- candle-shell greeter --session "$here/candle-session"

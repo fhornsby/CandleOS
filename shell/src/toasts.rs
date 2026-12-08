@@ -180,7 +180,7 @@ impl Shell {
                         keyboard_interactivity: KeyboardInteractivity::None,
                         output_option: OutputOption::LastOutput,
                         events_transparent: false,
-                        namespace: Some("oriel-notifications".into()),
+                        namespace: Some("candle-notifications".into()),
                     },
                     id,
                 })

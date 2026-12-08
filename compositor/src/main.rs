@@ -1,8 +1,8 @@
-//! Oriel compositor entry point.
+//! Candle compositor entry point.
 //!
 //! The compositor is a single-threaded calloop application. Everything that
 //! touches Wayland state runs on the main thread; backends only feed events
-//! into the loop and render when [`state::Oriel`] asks them to.
+//! into the loop and render when [`state::Candle`] asks them to.
 
 // Wayland object handles hash by their protocol ID, which never changes; the
 // interior mutability clippy sees is the object's user data.
@@ -42,7 +42,7 @@ use tracing::{error, info};
 use crate::{
     backend::Backend,
     config::Config,
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -57,16 +57,16 @@ pub enum BackendKind {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = "oriel-compositor", version, about = "The Oriel Wayland compositor")]
+#[command(name = "candle-compositor", version, about = "The Candle Wayland compositor")]
 pub struct Cli {
     /// Backend to use. Defaults to `winit` when started inside an existing
     /// graphical session and `udev` otherwise.
-    #[arg(long, value_enum, env = "ORIEL_BACKEND")]
+    #[arg(long, value_enum, env = "CANDLE_BACKEND")]
     pub backend: Option<BackendKind>,
 
     /// Path to the configuration file.
-    /// Defaults to `$XDG_CONFIG_HOME/oriel/compositor.toml`.
-    #[arg(long, short = 'c', env = "ORIEL_CONFIG")]
+    /// Defaults to `$XDG_CONFIG_HOME/candle/compositor.toml`.
+    #[arg(long, short = 'c', env = "CANDLE_CONFIG")]
     pub config: Option<PathBuf>,
 
     /// Name of the Wayland socket to create in `$XDG_RUNTIME_DIR`.
@@ -108,9 +108,9 @@ pub struct Cli {
 fn init_logging() {
     use tracing_subscriber::{EnvFilter, fmt};
 
-    let filter = EnvFilter::try_from_env("ORIEL_LOG")
+    let filter = EnvFilter::try_from_env("CANDLE_LOG")
         .or_else(|_| EnvFilter::try_from_default_env())
-        .unwrap_or_else(|_| EnvFilter::new("oriel_compositor=info,smithay=warn,warn"));
+        .unwrap_or_else(|_| EnvFilter::new("candle_compositor=info,smithay=warn,warn"));
     // Plain text in log files and the journal.
     let ansi = std::io::stderr().is_terminal();
     fmt().with_env_filter(filter).with_target(true).with_ansi(ansi).with_writer(std::io::stderr).init();
@@ -143,7 +143,7 @@ fn main() -> anyhow::Result<()> {
     };
 
     let kind = pick_backend(&cli);
-    info!(backend = ?kind, version = env!("CARGO_PKG_VERSION"), "Starting Oriel compositor");
+    info!(backend = ?kind, version = env!("CARGO_PKG_VERSION"), "Starting Candle compositor");
 
     shell::decorations::preload_fonts();
     let mut event_loop: EventLoop<'static, State> =
@@ -151,9 +151,9 @@ fn main() -> anyhow::Result<()> {
     let display: Display<State> = Display::new().context("failed to create the Wayland display")?;
 
     let backend = Backend::new(kind, &cli, &event_loop.handle())?;
-    let oriel = Oriel::new(config, &cli, event_loop.handle(), event_loop.get_signal(), display, &backend)?;
-    let mut state = State { backend, oriel };
-    state.backend.init(&mut state.oriel)?;
+    let candle = Candle::new(config, &cli, event_loop.handle(), event_loop.get_signal(), display, &backend)?;
+    let mut state = State { backend, candle };
+    state.backend.init(&mut state.candle)?;
     state.post_backend_init(&cli);
 
     event_loop.run(None, &mut state, |state| state.refresh_and_flush()).context("event loop failed")?;
@@ -162,7 +162,7 @@ fn main() -> anyhow::Result<()> {
     info!("Compositor exited");
     // When running a session command (tests, scripted sessions), propagate
     // its exit status.
-    if let Some(code) = state.oriel.session_command_status {
+    if let Some(code) = state.candle.session_command_status {
         std::process::exit(code);
     }
     Ok(())

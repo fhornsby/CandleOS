@@ -30,26 +30,26 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) {
 }
 
 fn check(state: &mut State) {
-    let oriel = &state.oriel;
-    let Some(after) = oriel.screen_off_after else {
+    let candle = &state.candle;
+    let Some(after) = candle.screen_off_after else {
         return;
     };
-    if oriel.screens_off || oriel.idle_inhibited || oriel.last_activity.elapsed() < after {
+    if candle.screens_off || candle.idle_inhibited || candle.last_activity.elapsed() < after {
         return;
     }
     info!("Idle: turning the screens off");
-    state.oriel.screens_off = true;
+    state.candle.screens_off = true;
     state.backend.set_screens_on(false);
 }
 
 /// Input happened: note it, and wake the screens if they are off.
 pub fn activity(state: &mut State) {
-    state.oriel.last_activity = Instant::now();
-    if state.oriel.screens_off {
+    state.candle.last_activity = Instant::now();
+    if state.candle.screens_off {
         info!("Input: turning the screens on");
-        state.oriel.screens_off = false;
+        state.candle.screens_off = false;
         state.backend.set_screens_on(true);
-        state.oriel.queue_redraw_all();
+        state.candle.queue_redraw_all();
     }
 }
 

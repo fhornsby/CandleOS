@@ -1,5 +1,5 @@
-# PAM service for the Oriel lock screen (oriel-shell lock) on FreeBSD.
-# Install to /usr/local/etc/pam.d/oriel-lock.
+# PAM service for the Candle lock screen (candle-shell lock) on FreeBSD.
+# Install to /usr/local/etc/pam.d/candle-lock.
 #
 # FreeBSD's pam_unix needs root to read /etc/master.passwd, and the lock
 # screen runs as you, so (as for swaylock) the setuid unix-selfauth-helper

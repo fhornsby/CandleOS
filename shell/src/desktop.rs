@@ -1,8 +1,8 @@
-//! Desktop settings that settings apps change: `~/.config/oriel/settings.toml`.
+//! Desktop settings that settings apps change: `~/.config/candle/settings.toml`.
 //!
 //! The hand-written config files (`shell.toml`, `compositor.toml`) are the
-//! user's; this one is written by tools such as Oriel Settings, and wins
-//! over them. Oriel watches it and applies changes straight away:
+//! user's; this one is written by tools such as Candle Settings, and wins
+//! over them. Candle watches it and applies changes straight away:
 //!
 //! ```toml
 //! wallpaper = "/home/me/Pictures/beach.jpg"

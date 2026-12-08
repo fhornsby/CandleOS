@@ -29,9 +29,9 @@ const WINDOW: u32 = 2;
 const CURSOR_HIDDEN: u32 = 1;
 const CURSOR_EMBEDDED: u32 = 2;
 
-const COMPOSITOR: &str = "io.github.fhornsby.Oriel.Compositor";
-const COMPOSITOR_PATH: &str = "/io/github/fhornsby/Oriel/Compositor";
-const COMPOSITOR_INTERFACE: &str = "io.github.fhornsby.Oriel.Compositor1";
+const COMPOSITOR: &str = "io.github.fhornsby.Candle.Compositor";
+const COMPOSITOR_PATH: &str = "/io/github/fhornsby/Candle/Compositor";
+const COMPOSITOR_INTERFACE: &str = "io.github.fhornsby.Candle.Compositor1";
 
 #[derive(Default)]
 struct SessionState {

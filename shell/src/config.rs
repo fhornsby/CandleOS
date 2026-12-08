@@ -1,4 +1,4 @@
-//! `~/.config/oriel/shell.toml`. Every field is optional.
+//! `~/.config/candle/shell.toml`. Every field is optional.
 
 use std::path::PathBuf;
 
@@ -14,7 +14,7 @@ pub struct Config {
     pub pinned: Option<Vec<String>>,
     /// 24-hour clock in the taskbar.
     pub clock_24h: bool,
-    /// Wallpaper image; defaults to the Oriel wallpaper.
+    /// Wallpaper image; defaults to the Candle wallpaper.
     pub wallpaper: Option<PathBuf>,
     /// fill (crop to cover), fit (letterbox), stretch or center.
     pub wallpaper_mode: String,
@@ -52,8 +52,8 @@ impl Default for Config {
             icon_theme: None,
             terminal: default_terminal(),
             settings_command: vec![first_on_path(&[
-                "oriel-settings",
-                "oriel-settings",
+                "candle-settings",
+                "candle-settings",
                 "gnome-control-center",
                 "systemsettings",
             ])],
@@ -86,7 +86,7 @@ fn logout_command() -> Vec<String> {
 }
 
 /// Without logind, log out by ending the compositor, which started the
-/// shell (oriel-session then exits, and the console or display manager
+/// shell (candle-session then exits, and the console or display manager
 /// takes over).
 #[cfg(target_os = "freebsd")]
 fn logout_command() -> Vec<String> {
@@ -101,7 +101,7 @@ fn default_terminal() -> Vec<String> {
     let terminal = first_on_path(&[
         "xdg-terminal-exec",
         "x-terminal-emulator",
-        "oriel-terminal",
+        "candle-terminal",
         "alacritty",
         "foot",
         "xterm",
@@ -125,7 +125,7 @@ impl Config {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-        Some(base.join("oriel").join("shell.toml"))
+        Some(base.join("candle").join("shell.toml"))
     }
 
     pub fn load() -> Self {

@@ -1,6 +1,6 @@
-//! The compositor's own D-Bus service, `io.github.fhornsby.Oriel.Compositor`:
+//! The compositor's own D-Bus service, `io.github.fhornsby.Candle.Compositor`:
 //!
-//! * `Screenshot`, for the Oriel portal: apps ask the portal for a
+//! * `Screenshot`, for the Candle portal: apps ask the portal for a
 //!   screenshot (`org.freedesktop.portal.Screenshot`) and the portal asks
 //!   us. Only the portal may call it, so apps cannot capture the screen
 //!   behind its back.
@@ -27,10 +27,10 @@ use zbus::{Connection, fdo, message::Header, names::BusName, object_server::Sign
 
 use crate::state::State;
 
-const NAME: &str = "io.github.fhornsby.Oriel.Compositor";
-const PATH: &str = "/io/github/fhornsby/Oriel/Compositor";
+const NAME: &str = "io.github.fhornsby.Candle.Compositor";
+const PATH: &str = "/io/github/fhornsby/Candle/Compositor";
 /// The portal backend's bus name: the only caller allowed.
-const PORTAL: &str = "org.freedesktop.impl.portal.desktop.oriel";
+const PORTAL: &str = "org.freedesktop.impl.portal.desktop.candle";
 
 enum Request {
     Screenshot(std::sync::mpsc::Sender<Result<PathBuf, String>>),
@@ -61,12 +61,12 @@ pub fn serve(
         Event::Msg(Request::StopScreencast(id)) => crate::screencast::stop(state, id),
         Event::Msg(Request::StopSharing) => crate::screencast::stop_all(state),
         Event::Msg(Request::Blur(pid)) => {
-            let oriel = &mut state.oriel;
+            let candle = &mut state.candle;
             // Forget processes that have gone, so a reused pid starts clean.
-            oriel.blur_pids.retain(|pid| crate::utils::process_exists(*pid));
-            if oriel.blur_pids.insert(pid) {
+            candle.blur_pids.retain(|pid| crate::utils::process_exists(*pid));
+            if candle.blur_pids.insert(pid) {
                 info!(pid, "Blurring behind a process's windows");
-                oriel.queue_redraw_all();
+                candle.queue_redraw_all();
             }
         }
         Event::Closed => {}
@@ -129,7 +129,7 @@ pub fn serve(
             Ok(())
         });
         if let Err(err) = served {
-            // Another Oriel (nested, for testing) has the name, or no bus.
+            // Another Candle (nested, for testing) has the name, or no bus.
             debug!("Not serving {NAME}: {err}");
         }
     });
@@ -144,7 +144,7 @@ struct Service {
     sharing: watch::Receiver<Vec<u64>>,
 }
 
-/// Whether the caller is the Oriel portal.
+/// Whether the caller is the Candle portal.
 async fn is_portal(header: &Header<'_>, connection: &Connection) -> fdo::Result<()> {
     let caller = header.sender().map(|s| s.to_string());
     let portal = fdo::DBusProxy::new(connection)
@@ -154,12 +154,12 @@ async fn is_portal(header: &Header<'_>, connection: &Connection) -> fdo::Result<
         .ok()
         .map(|owner| owner.to_string());
     if caller.is_none() || caller != portal {
-        return Err(fdo::Error::AccessDenied("only the Oriel portal may do this".into()));
+        return Err(fdo::Error::AccessDenied("only the Candle portal may do this".into()));
     }
     Ok(())
 }
 
-#[zbus::interface(name = "io.github.fhornsby.Oriel.Compositor1")]
+#[zbus::interface(name = "io.github.fhornsby.Candle.Compositor1")]
 impl Service {
     /// Capture the screen under the pointer; returns the PNG's path.
     async fn screenshot(

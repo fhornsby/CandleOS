@@ -27,7 +27,7 @@ use smithay::{
 use tiny_skia::{Color, FillRule, Paint, Pixmap, Stroke, Transform as SkTransform};
 
 use super::{WindowExt, configure_geometry, decorations, output_for_window, window_state};
-use crate::state::Oriel;
+use crate::state::Candle;
 
 /// How close to a screen edge the pointer must be to snap. Generous: in a
 /// virtual machine (GNOME Boxes, VirtualBox) the pointer stops moving where
@@ -70,8 +70,8 @@ impl Zone {
 
 /// Where the divider between the left and right zones is on `output`, as a
 /// fraction of its width.
-pub fn split(oriel: &Oriel, output: &Output) -> f64 {
-    oriel.snap_splits.get(&output.name()).copied().unwrap_or(0.5)
+pub fn split(candle: &Candle, output: &Output) -> f64 {
+    candle.snap_splits.get(&output.name()).copied().unwrap_or(0.5)
 }
 
 /// The part of the usable area a zone covers, title bar included, with the
@@ -92,9 +92,9 @@ fn zone_frame(area: Rectangle<i32, Logical>, zone: Zone, split: f64) -> Rectangl
 }
 
 /// The window's content rectangle in a zone (below its title bar).
-fn zone_content(oriel: &Oriel, window: &Window, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
-    let mut frame = zone_frame(oriel.usable_area(output), zone, split(oriel, output));
-    if decorations::is_server_side(oriel, window) {
+fn zone_content(candle: &Candle, window: &Window, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
+    let mut frame = zone_frame(candle.usable_area(output), zone, split(candle, output));
+    if decorations::is_server_side(candle, window) {
         frame.loc.y += decorations::TITLEBAR_HEIGHT;
         frame.size.h = (frame.size.h - decorations::TITLEBAR_HEIGHT).max(1);
     }
@@ -102,13 +102,13 @@ fn zone_content(oriel: &Oriel, window: &Window, output: &Output, zone: Zone) -> 
 }
 
 /// The snap target for the pointer at `pointer`, if it is at an edge.
-pub fn target_at(oriel: &Oriel, pointer: Point<f64, Logical>) -> Option<(Output, Target)> {
-    let output = oriel.space.output_under(pointer).next()?.clone();
-    let geo = oriel.space.output_geometry(&output)?.to_f64();
+pub fn target_at(candle: &Candle, pointer: Point<f64, Logical>) -> Option<(Output, Target)> {
+    let output = candle.space.output_under(pointer).next()?.clone();
+    let geo = candle.space.output_geometry(&output)?.to_f64();
     let (left, top) = (geo.loc.x, geo.loc.y);
     let (right, bottom) = (left + geo.size.w - 1.0, top + geo.size.h - 1.0);
     // An edge shared with another screen is not a screen edge.
-    let open = |x: f64, y: f64| oriel.space.output_under(Point::from((x, y))).next().is_none();
+    let open = |x: f64, y: f64| candle.space.output_under(Point::from((x, y))).next().is_none();
     let at_left = pointer.x <= left + EDGE && open(left - 1.0, pointer.y);
     let at_right = pointer.x >= right - EDGE && open(right + 1.0, pointer.y);
     let at_top = pointer.y <= top + EDGE && open(pointer.x, top - 1.0);
@@ -128,10 +128,10 @@ pub fn target_at(oriel: &Oriel, pointer: Point<f64, Logical>) -> Option<(Output,
 }
 
 /// The outline shown while dragging over a snap target.
-pub fn preview_frame(oriel: &Oriel, output: &Output, target: Target) -> Rectangle<i32, Logical> {
-    let area = oriel.usable_area(output);
+pub fn preview_frame(candle: &Candle, output: &Output, target: Target) -> Rectangle<i32, Logical> {
+    let area = candle.usable_area(output);
     match target {
-        Target::Zone(zone) => zone_frame(area, zone, split(oriel, output)),
+        Target::Zone(zone) => zone_frame(area, zone, split(candle, output)),
         Target::Maximize => area,
     }
 }
@@ -141,31 +141,31 @@ pub fn is_snapped(window: &Window) -> bool {
 }
 
 /// The part of `output` a zone covers (title bar included).
-pub fn zone_area(oriel: &Oriel, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
-    zone_frame(oriel.usable_area(output), zone, split(oriel, output))
+pub fn zone_area(candle: &Candle, output: &Output, zone: Zone) -> Rectangle<i32, Logical> {
+    zone_frame(candle.usable_area(output), zone, split(candle, output))
 }
 
 /// The snapped windows on `output`.
-pub fn snapped_on(oriel: &Oriel, output: &Output) -> Vec<(Window, Zone)> {
-    oriel
+pub fn snapped_on(candle: &Candle, output: &Output) -> Vec<(Window, Zone)> {
+    candle
         .space
         .elements()
         .filter_map(|w| Some((w.clone(), window_state(w).snapped?)))
-        .filter(|(w, _)| output_for_window(oriel, w).as_ref() == Some(output))
+        .filter(|(w, _)| output_for_window(candle, w).as_ref() == Some(output))
         .collect()
 }
 
 /// Snap `window` into `zone`, or (`None`) give it back its size from
 /// before it was snapped.
-pub fn set_snapped(oriel: &mut Oriel, window: &Window, zone: Option<Zone>) {
-    let Some(output) = output_for_window(oriel, window) else {
+pub fn set_snapped(candle: &mut Candle, window: &Window, zone: Option<Zone>) {
+    let Some(output) = output_for_window(candle, window) else {
         return;
     };
-    snap_on(oriel, window, zone, &output);
+    snap_on(candle, window, zone, &output);
 }
 
 /// [`set_snapped`], on `output` (which the window may not be on yet).
-pub fn snap_on(oriel: &mut Oriel, window: &Window, zone: Option<Zone>, output: &Output) {
+pub fn snap_on(candle: &mut Candle, window: &Window, zone: Option<Zone>, output: &Output) {
     if window_state(window).fullscreen_output.is_some() {
         return;
     }
@@ -173,10 +173,10 @@ pub fn snap_on(oriel: &mut Oriel, window: &Window, zone: Option<Zone>, output: &
     match zone {
         Some(zone) => {
             // The first window snapped on a screen starts from the middle.
-            if snapped_on(oriel, &output).iter().all(|(w, _)| w == window) {
-                oriel.snap_splits.remove(&output.name());
+            if snapped_on(candle, &output).iter().all(|(w, _)| w == window) {
+                candle.snap_splits.remove(&output.name());
             }
-            let current = oriel.space.element_geometry(window);
+            let current = candle.space.element_geometry(window);
             let was_maximized = {
                 let mut state = window_state(window);
                 // Keep the size from before snapping or maximizing.
@@ -187,8 +187,8 @@ pub fn snap_on(oriel: &mut Oriel, window: &Window, zone: Option<Zone>, output: &
                 std::mem::replace(&mut state.maximized, false)
             };
             set_tiled_states(window, Some(zone), was_maximized);
-            let area = zone_content(oriel, window, &output, zone);
-            configure_geometry(oriel, window, area);
+            let area = zone_content(candle, window, &output, zone);
+            configure_geometry(candle, window, area);
         }
         None => {
             let restore = {
@@ -200,7 +200,7 @@ pub fn snap_on(oriel: &mut Oriel, window: &Window, zone: Option<Zone>, output: &
             };
             set_tiled_states(window, None, false);
             match restore {
-                Some(geometry) => configure_geometry(oriel, window, geometry),
+                Some(geometry) => configure_geometry(candle, window, geometry),
                 None => {
                     if let Some(toplevel) = window.toplevel() {
                         toplevel.with_pending_state(|state| state.size = None);
@@ -210,7 +210,7 @@ pub fn snap_on(oriel: &mut Oriel, window: &Window, zone: Option<Zone>, output: &
             }
         }
     }
-    oriel.foreign_toplevel_refresh();
+    candle.foreign_toplevel_refresh();
 }
 
 /// Whether resizing `window` from `left_edge` (or its right edge) moves the
@@ -221,10 +221,10 @@ pub fn is_inner_edge(window: &Window, left_edge: bool) -> bool {
 
 /// Move the divider on `output` to `x` (global), as far as the snapped
 /// windows' minimum sizes allow, and fit them to it. `done` ends the drag.
-pub fn drag_split(oriel: &mut Oriel, output: &Output, x: f64, done: bool) {
-    let area = oriel.usable_area(output);
+pub fn drag_split(candle: &mut Candle, output: &Output, x: f64, done: bool) {
+    let area = candle.usable_area(output);
     let width = area.size.w.max(1) as f64;
-    let windows = snapped_on(oriel, output);
+    let windows = snapped_on(candle, output);
     let min_left =
         windows.iter().filter(|(_, z)| z.is_left()).map(|(w, _)| w.min_size().w).max().unwrap_or(0);
     let min_right =
@@ -232,7 +232,7 @@ pub fn drag_split(oriel: &mut Oriel, output: &Output, x: f64, done: bool) {
     let low = SPLIT_MIN.max(min_left as f64 / width);
     let high = (1.0 - SPLIT_MIN).min(1.0 - min_right as f64 / width);
     let split = ((x - area.loc.x as f64) / width).clamp(low, high.max(low));
-    oriel.snap_splits.insert(output.name(), split);
+    candle.snap_splits.insert(output.name(), split);
     for (window, zone) in windows {
         if let Some(toplevel) = window.toplevel() {
             toplevel.with_pending_state(|state| {
@@ -243,8 +243,8 @@ pub fn drag_split(oriel: &mut Oriel, output: &Output, x: f64, done: bool) {
                 }
             });
         }
-        let area = zone_content(oriel, &window, output, zone);
-        configure_geometry(oriel, &window, area);
+        let area = zone_content(candle, &window, output, zone);
+        configure_geometry(candle, &window, area);
     }
 }
 
@@ -294,21 +294,21 @@ fn set_tiled_states(window: &Window, zone: Option<Zone>, was_maximized: bool) {
 }
 
 /// Keep a snapped window filling its zone when the screen changes.
-pub fn refit(oriel: &mut Oriel, window: &Window) {
+pub fn refit(candle: &mut Candle, window: &Window) {
     let Some(zone) = window_state(window).snapped else {
         return;
     };
-    if let Some(output) = output_for_window(oriel, window) {
-        let area = zone_content(oriel, window, &output, zone);
-        if oriel.space.element_geometry(window) != Some(area) {
-            configure_geometry(oriel, window, area);
+    if let Some(output) = output_for_window(candle, window) {
+        let area = zone_content(candle, window, &output, zone);
+        if candle.space.element_geometry(window) != Some(area) {
+            configure_geometry(candle, window, area);
         }
     }
 }
 
 /// Super+Left and Super+Right, like Windows: snap to that half; from the
 /// other half, go back to the old size.
-pub fn snap_side(oriel: &mut Oriel, window: &Window, left: bool) {
+pub fn snap_side(candle: &mut Candle, window: &Window, left: bool) {
     let current = window_state(window).snapped;
     let next = match (current, left) {
         (Some(Zone::Right | Zone::TopRight | Zone::BottomRight), true)
@@ -316,38 +316,38 @@ pub fn snap_side(oriel: &mut Oriel, window: &Window, left: bool) {
         (_, true) => Some(Zone::Left),
         (_, false) => Some(Zone::Right),
     };
-    set_snapped(oriel, window, next);
+    set_snapped(candle, window, next);
 }
 
 /// Super+Up: a half becomes the top quarter; anything else maximizes.
-pub fn snap_up(oriel: &mut Oriel, window: &Window) {
+pub fn snap_up(candle: &mut Candle, window: &Window) {
     // Read first: the arms borrow the state again.
     let snapped = window_state(window).snapped;
     match snapped {
-        Some(Zone::Left) => set_snapped(oriel, window, Some(Zone::TopLeft)),
-        Some(Zone::Right) => set_snapped(oriel, window, Some(Zone::TopRight)),
-        Some(Zone::BottomLeft) => set_snapped(oriel, window, Some(Zone::Left)),
-        Some(Zone::BottomRight) => set_snapped(oriel, window, Some(Zone::Right)),
+        Some(Zone::Left) => set_snapped(candle, window, Some(Zone::TopLeft)),
+        Some(Zone::Right) => set_snapped(candle, window, Some(Zone::TopRight)),
+        Some(Zone::BottomLeft) => set_snapped(candle, window, Some(Zone::Left)),
+        Some(Zone::BottomRight) => set_snapped(candle, window, Some(Zone::Right)),
         Some(Zone::TopLeft | Zone::TopRight) => {}
-        None => super::set_maximized(oriel, window, true),
+        None => super::set_maximized(candle, window, true),
     }
 }
 
 /// Super+Down: a half becomes the bottom quarter, a maximized window goes
 /// back to its size, and a plain one is minimized.
-pub fn snap_down(oriel: &mut Oriel, window: &Window) {
+pub fn snap_down(candle: &mut Candle, window: &Window) {
     let (snapped, maximized) = {
         let state = window_state(window);
         (state.snapped, state.maximized)
     };
     match snapped {
-        Some(Zone::Left) => set_snapped(oriel, window, Some(Zone::BottomLeft)),
-        Some(Zone::Right) => set_snapped(oriel, window, Some(Zone::BottomRight)),
-        Some(Zone::TopLeft) => set_snapped(oriel, window, Some(Zone::Left)),
-        Some(Zone::TopRight) => set_snapped(oriel, window, Some(Zone::Right)),
-        Some(Zone::BottomLeft | Zone::BottomRight) => super::minimize(oriel, window),
-        None if maximized => super::set_maximized(oriel, window, false),
-        None => super::minimize(oriel, window),
+        Some(Zone::Left) => set_snapped(candle, window, Some(Zone::BottomLeft)),
+        Some(Zone::Right) => set_snapped(candle, window, Some(Zone::BottomRight)),
+        Some(Zone::TopLeft) => set_snapped(candle, window, Some(Zone::Left)),
+        Some(Zone::TopRight) => set_snapped(candle, window, Some(Zone::Right)),
+        Some(Zone::BottomLeft | Zone::BottomRight) => super::minimize(candle, window),
+        None if maximized => super::set_maximized(candle, window, false),
+        None => super::minimize(candle, window),
     }
 }
 
@@ -366,7 +366,7 @@ impl Preview {
 
 /// The preview as a render element for an output at `output_loc`.
 pub fn preview_element<R>(
-    oriel: &mut Oriel,
+    candle: &mut Candle,
     renderer: &mut R,
     output_loc: Point<i32, Logical>,
     scale: Scale<f64>,
@@ -375,7 +375,7 @@ where
     R: Renderer + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let preview = oriel.snap_preview.as_mut()?;
+    let preview = candle.snap_preview.as_mut()?;
     // Inset a little, so the windows around it show.
     let frame =
         Rectangle::new(preview.frame.loc + Point::from((6, 6)), preview.frame.size - Size::from((12, 12)));

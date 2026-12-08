@@ -11,9 +11,9 @@ use iced::{
 };
 use tracing::{debug, warn};
 
-const NAME: &str = "io.github.fhornsby.Oriel.Compositor";
-const PATH: &str = "/io/github/fhornsby/Oriel/Compositor";
-const INTERFACE: &str = "io.github.fhornsby.Oriel.Compositor1";
+const NAME: &str = "io.github.fhornsby.Candle.Compositor";
+const PATH: &str = "/io/github/fhornsby/Candle/Compositor";
+const INTERFACE: &str = "io.github.fhornsby.Candle.Compositor1";
 
 async fn proxy() -> zbus::Result<zbus::Proxy<'static>> {
     let connection = zbus::Connection::session().await?;

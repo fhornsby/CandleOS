@@ -1,6 +1,6 @@
 [package]
-name = "oriel-compositor"
-description = "The Oriel Wayland compositor"
+name = "candle-compositor"
+description = "The Candle Wayland compositor"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,7 +9,7 @@ license.workspace = true
 publish = false
 
 [[bin]]
-name = "oriel-compositor"
+name = "candle-compositor"
 path = "src/main.rs"
 
 [dependencies]

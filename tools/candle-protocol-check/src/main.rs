@@ -1,7 +1,7 @@
-//! Protocol conformance checks for Oriel.
+//! Protocol conformance checks for Candle.
 //!
 //! Connects to `$WAYLAND_DISPLAY` and verifies that the compositor provides
-//! what Oriel clients depend on:
+//! what Candle clients depend on:
 //!
 //! * **Avalonia**: the globals and versions bound by Avalonia's native
 //!   Wayland backend (`Avalonia.Wayland`, 12.1, `WaylandGlobals.cs`), then a
@@ -82,8 +82,8 @@ use wayland_protocols_wlr::{
     },
 };
 
-const TITLE: &str = "oriel-protocol-check";
-const APP_ID: &str = "io.github.fhornsby.Oriel.ProtocolCheck";
+const TITLE: &str = "candle-protocol-check";
+const APP_ID: &str = "io.github.fhornsby.Candle.ProtocolCheck";
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A global a client binds, with the version range it accepts.
@@ -209,7 +209,7 @@ const AVALONIA: &[Requirement] = &[
 /// Height of the compositor's title bar (`shell::decorations::TITLEBAR_HEIGHT`).
 const TITLEBAR_HEIGHT: i32 = 38;
 
-/// Globals the Oriel shell (iced) and session components rely on.
+/// Globals the Candle shell (iced) and session components rely on.
 const SHELL: &[Requirement] = &[
     Requirement {
         interface: "ext_background_effect_manager_v1",
@@ -444,7 +444,7 @@ fn wait_for(queue: &mut EventQueue<App>, app: &mut App, mut done: impl FnMut(&Ap
 fn shm_buffer(shm: &WlShm, qh: &QueueHandle<App>, width: i32, height: i32, argb: u32) -> WlBuffer {
     let stride = width * 4;
     let size = (stride * height) as usize;
-    let name = CString::new("oriel-protocol-check").unwrap();
+    let name = CString::new("candle-protocol-check").unwrap();
     // SAFETY: plain libc calls on a fresh memfd we own.
     let fd = unsafe {
         let raw = libc::memfd_create(name.as_ptr(), libc::MFD_CLOEXEC);
@@ -556,7 +556,7 @@ fn main() {
         check_globals(&mut checks, &globals, AVALONIA, "Avalonia.Wayland", gpu_expected);
     }
     if shell {
-        check_globals(&mut checks, &globals, SHELL, "Oriel shell", gpu_expected);
+        check_globals(&mut checks, &globals, SHELL, "Candle shell", gpu_expected);
     }
 
     // Bind like Avalonia: Math.Min(advertised, supported) within its range.

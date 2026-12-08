@@ -37,7 +37,7 @@ use super::{
     decorations::{Label, draw_label},
     window_state,
 };
-use crate::state::{Oriel, State};
+use crate::state::{Candle, State};
 
 const WIDTH: f32 = 220.0;
 const PADDING: f32 = 5.0;
@@ -150,24 +150,24 @@ impl WindowMenu {
 
 /// Open the window menu for `window` with its top-left near `at` (global).
 pub fn open(state: &mut State, window: &Window, at: Point<f64, Logical>) {
-    let oriel = &mut state.oriel;
+    let candle = &mut state.candle;
     let items = items_for(window);
     let size = Size::<i32, Logical>::from((WIDTH as i32, height(&items).ceil() as i32));
     let mut origin: Point<i32, Logical> = at.to_i32_round();
     // Keep it on the output it was opened on.
-    if let Some(output) = oriel.space.output_under(at).next().cloned()
-        && let Some(area) = oriel.space.output_geometry(&output)
+    if let Some(output) = candle.space.output_under(at).next().cloned()
+        && let Some(area) = candle.space.output_geometry(&output)
     {
         let max_x = area.loc.x + area.size.w - size.w;
         let max_y = area.loc.y + area.size.h - size.h;
         origin.x = origin.x.min(max_x).max(area.loc.x);
         origin.y = origin.y.min(max_y).max(area.loc.y);
     }
-    oriel.window_menu = Some(WindowMenu { window: window.clone(), origin, items, hover: None, cache: None });
-    oriel.cursor.set_status(CursorImageStatus::Named(CursorIcon::Default));
-    oriel.queue_redraw_all();
+    candle.window_menu = Some(WindowMenu { window: window.clone(), origin, items, hover: None, cache: None });
+    candle.cursor.set_status(CursorImageStatus::Named(CursorIcon::Default));
+    candle.queue_redraw_all();
 
-    let pointer = oriel.pointer.clone();
+    let pointer = candle.pointer.clone();
     let start_data =
         PointerGrabStartData { focus: None, button: MENU_GRAB_MARK, location: pointer.current_location() };
     pointer.set_grab(state, MenuGrab { start_data }, SERIAL_COUNTER.next_serial(), Focus::Clear);
@@ -175,18 +175,18 @@ pub fn open(state: &mut State, window: &Window, at: Point<f64, Logical>) {
 
 /// Close the menu (and release the pointer grab).
 pub fn close(state: &mut State) {
-    if state.oriel.window_menu.take().is_none() {
+    if state.candle.window_menu.take().is_none() {
         return;
     }
-    state.oriel.queue_redraw_all();
-    let pointer = state.oriel.pointer.clone();
+    state.candle.queue_redraw_all();
+    let pointer = state.candle.pointer.clone();
     if pointer.grab_start_data().is_some_and(|d| d.button == MENU_GRAB_MARK) {
         pointer.unset_grab(state, SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
     }
 }
 
 fn activate(state: &mut State, index: usize) {
-    let Some(menu) = state.oriel.window_menu.as_ref() else {
+    let Some(menu) = state.candle.window_menu.as_ref() else {
         return;
     };
     let Some(item) = menu.items.get(index).cloned() else {
@@ -202,14 +202,14 @@ fn run(state: &mut State, window: &Window, action: Action) {
     if !window.alive() {
         return;
     }
-    let oriel = &mut state.oriel;
+    let candle = &mut state.candle;
     match action {
-        Action::Minimize => super::minimize(oriel, &window),
-        Action::Maximize => super::set_maximized(oriel, &window, true),
-        Action::Restore => super::set_maximized(oriel, &window, false),
+        Action::Minimize => super::minimize(candle, &window),
+        Action::Maximize => super::set_maximized(candle, &window, true),
+        Action::Restore => super::set_maximized(candle, &window, false),
         Action::AlwaysOnTop => {
             let above = !window_state(&window).above;
-            super::set_above(oriel, &window, above);
+            super::set_above(candle, &window, above);
         }
         Action::Close => super::WindowExt::close(&window),
         Action::Move => start_click_move(state, &window),
@@ -219,7 +219,7 @@ fn run(state: &mut State, window: &Window, action: Action) {
 /// Keyboard handling while the menu is open. Returns whether the key was
 /// used (every key is swallowed while the menu is open).
 pub fn handle_key(state: &mut State, keysym: Keysym) -> bool {
-    let Some(menu) = state.oriel.window_menu.as_mut() else {
+    let Some(menu) = state.candle.window_menu.as_mut() else {
         return false;
     };
     let count = menu.items.len();
@@ -227,11 +227,11 @@ pub fn handle_key(state: &mut State, keysym: Keysym) -> bool {
         Keysym::Escape => close(state),
         Keysym::Down | Keysym::Tab => {
             menu.hover = Some(menu.hover.map_or(0, |h| (h + 1) % count));
-            state.oriel.queue_redraw_all();
+            state.candle.queue_redraw_all();
         }
         Keysym::Up | Keysym::ISO_Left_Tab => {
             menu.hover = Some(menu.hover.map_or(count - 1, |h| (h + count - 1) % count));
-            state.oriel.queue_redraw_all();
+            state.candle.queue_redraw_all();
         }
         Keysym::Return | Keysym::KP_Enter | Keysym::space => {
             if let Some(index) = menu.hover {
@@ -245,7 +245,7 @@ pub fn handle_key(state: &mut State, keysym: Keysym) -> bool {
 
 /// A touch while the menu is open: run the touched entry or dismiss.
 pub fn handle_touch(state: &mut State, pos: Point<f64, Logical>) -> bool {
-    let Some(menu) = state.oriel.window_menu.as_ref() else {
+    let Some(menu) = state.candle.window_menu.as_ref() else {
         return false;
     };
     match menu.item_at(pos) {
@@ -258,7 +258,7 @@ pub fn handle_touch(state: &mut State, pos: Point<f64, Logical>) -> bool {
 
 /// Drop the menu if its window went away.
 pub fn refresh(state: &mut State) {
-    if state.oriel.window_menu.as_ref().is_some_and(|m| !m.window.alive()) {
+    if state.candle.window_menu.as_ref().is_some_and(|m| !m.window.alive()) {
         close(state);
     }
 }
@@ -269,7 +269,7 @@ pub fn refresh(state: &mut State) {
 
 /// The menu's render element on an output whose top-left is `output_loc`.
 pub fn element<R>(
-    oriel: &mut Oriel,
+    candle: &mut Candle,
     renderer: &mut R,
     output_loc: Point<i32, Logical>,
     scale: Scale<f64>,
@@ -278,13 +278,13 @@ where
     R: Renderer + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let menu = oriel.window_menu.as_mut()?;
+    let menu = candle.window_menu.as_mut()?;
     let geometry = menu.geometry();
     let local = Rectangle::new(geometry.loc - output_loc, geometry.size);
     let physical = local.to_physical_precise_round(scale);
     let key = CacheKey {
         hover: menu.hover,
-        dark: oriel.dark,
+        dark: candle.dark,
         scale_milli: (scale.x * 1000.0).round() as i32,
         items: menu.items.clone(),
     };
@@ -439,11 +439,11 @@ impl PointerGrab<State> for MenuGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
-        if let Some(menu) = data.oriel.window_menu.as_mut() {
+        if let Some(menu) = data.candle.window_menu.as_mut() {
             let hover = menu.item_at(event.location);
             if hover != menu.hover {
                 menu.hover = hover;
-                data.oriel.queue_redraw_all();
+                data.candle.queue_redraw_all();
             }
         }
     }
@@ -460,7 +460,7 @@ impl PointerGrab<State> for MenuGrab {
 
     fn button(&mut self, data: &mut State, handle: &mut PointerInnerHandle<'_, State>, event: &ButtonEvent) {
         let location = handle.current_location();
-        let Some(menu) = data.oriel.window_menu.as_ref() else {
+        let Some(menu) = data.candle.window_menu.as_ref() else {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         };
@@ -468,15 +468,15 @@ impl PointerGrab<State> for MenuGrab {
         let inside = menu.geometry().to_f64().contains(location);
         let pressed = event.state == smithay::backend::input::ButtonState::Pressed;
         if !inside && pressed {
-            data.oriel.window_menu = None;
-            data.oriel.queue_redraw_all();
+            data.candle.window_menu = None;
+            data.candle.queue_redraw_all();
             handle.unset_grab(self, data, event.serial, event.time, true);
         } else if !pressed && let Some(index) = item {
             let window = menu.window.clone();
             let action = menu.items[index].action;
             // Runs after the grab is gone (the Move action sets a new one).
             handle.unset_grab(self, data, event.serial, event.time, true);
-            let handle = data.oriel.loop_handle.clone();
+            let handle = data.candle.loop_handle.clone();
             handle.insert_idle(move |state| run(state, &window, action));
         }
     }
@@ -549,8 +549,8 @@ impl PointerGrab<State> for MenuGrab {
     }
 
     fn unset(&mut self, data: &mut State) {
-        if data.oriel.window_menu.take().is_some() {
-            data.oriel.queue_redraw_all();
+        if data.candle.window_menu.take().is_some() {
+            data.candle.queue_redraw_all();
         }
     }
 }
@@ -563,12 +563,12 @@ struct ClickMoveGrab {
 }
 
 fn start_click_move(state: &mut State, window: &Window) {
-    let oriel = &mut state.oriel;
-    let Some(location) = oriel.space.element_location(window) else {
+    let candle = &mut state.candle;
+    let Some(location) = candle.space.element_location(window) else {
         return;
     };
-    oriel.cursor.set_status(CursorImageStatus::Named(CursorIcon::Move));
-    let pointer = oriel.pointer.clone();
+    candle.cursor.set_status(CursorImageStatus::Named(CursorIcon::Move));
+    let pointer = candle.pointer.clone();
     let start_data = PointerGrabStartData { focus: None, button: 0, location: pointer.current_location() };
     let grab = ClickMoveGrab { start_data, window: window.clone(), initial_location: location };
     pointer.set_grab(state, grab, SERIAL_COUNTER.next_serial(), Focus::Clear);
@@ -589,17 +589,17 @@ impl PointerGrab<State> for ClickMoveGrab {
         }
         let delta = event.location - self.start_data.location;
         let mut location: Point<i32, Logical> = (self.initial_location.to_f64() + delta).to_i32_round();
-        let oriel = &mut data.oriel;
+        let candle = &mut data.candle;
         if let Some(top) =
-            oriel.space.outputs().filter_map(|o| oriel.space.output_geometry(o)).map(|g| g.loc.y).min()
+            candle.space.outputs().filter_map(|o| candle.space.output_geometry(o)).map(|g| g.loc.y).min()
         {
-            location.y = location.y.max(top + super::decorations::top_inset(oriel, &self.window));
+            location.y = location.y.max(top + super::decorations::top_inset(candle, &self.window));
         }
-        oriel.space.relocate_element(&self.window, location);
+        candle.space.relocate_element(&self.window, location);
         if let Some(x11) = self.window.x11_surface() {
             let _ = x11.configure(Rectangle::new(location, self.window.geometry().size));
         }
-        oriel.queue_redraw_all();
+        candle.queue_redraw_all();
     }
 
     fn relative_motion(
@@ -614,7 +614,7 @@ impl PointerGrab<State> for ClickMoveGrab {
 
     fn button(&mut self, data: &mut State, handle: &mut PointerInnerHandle<'_, State>, event: &ButtonEvent) {
         if event.state == smithay::backend::input::ButtonState::Pressed {
-            data.oriel.cursor.set_status(CursorImageStatus::default_named());
+            data.candle.cursor.set_status(CursorImageStatus::default_named());
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }

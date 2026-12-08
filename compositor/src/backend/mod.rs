@@ -14,7 +14,7 @@ use smithay::{
 
 use crate::{
     BackendKind, Cli,
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 /// Outcome of rendering one output.
@@ -50,36 +50,36 @@ impl Backend {
     }
 
     /// Create outputs and backend-dependent globals (dmabuf, syncobj, ...).
-    pub fn init(&mut self, oriel: &mut Oriel) -> anyhow::Result<()> {
+    pub fn init(&mut self, candle: &mut Candle) -> anyhow::Result<()> {
         match self {
-            Self::Udev(b) => b.init(oriel),
-            Self::Winit(b) => b.init(oriel),
-            Self::Headless(b) => b.init(oriel),
+            Self::Udev(b) => b.init(candle),
+            Self::Winit(b) => b.init(candle),
+            Self::Headless(b) => b.init(candle),
         }
     }
 
     /// Turn an output off and on again so its configuration (mode, on or
     /// off) applies anew.
-    pub fn reconnect_output(&mut self, oriel: &mut Oriel, name: &str) {
+    pub fn reconnect_output(&mut self, candle: &mut Candle, name: &str) {
         match self {
-            Self::Udev(b) => b.reconnect_output(oriel, name),
-            Self::Headless(b) => b.reconnect_output(oriel, name),
+            Self::Udev(b) => b.reconnect_output(candle, name),
+            Self::Headless(b) => b.reconnect_output(candle, name),
             Self::Winit(_) => {
-                let output = oriel.space.outputs().find(|o| o.name() == name).cloned();
+                let output = candle.space.outputs().find(|o| o.name() == name).cloned();
                 if let Some(output) = output {
-                    oriel.reconfigure_output(&output);
+                    candle.reconfigure_output(&output);
                 }
             }
         }
     }
 
     /// Every connected display, on or off, for the settings app.
-    pub fn output_infos(&self, oriel: &Oriel) -> Vec<crate::displays::OutputInfo> {
+    pub fn output_infos(&self, candle: &Candle) -> Vec<crate::displays::OutputInfo> {
         match self {
-            Self::Udev(b) => b.output_infos(oriel),
-            Self::Headless(b) => b.output_infos(oriel),
+            Self::Udev(b) => b.output_infos(candle),
+            Self::Headless(b) => b.output_infos(candle),
             Self::Winit(_) => {
-                oriel.space.outputs().map(|o| crate::displays::OutputInfo::from_output(o, oriel)).collect()
+                candle.space.outputs().map(|o| crate::displays::OutputInfo::from_output(o, candle)).collect()
             }
         }
     }
@@ -113,16 +113,16 @@ impl Backend {
         }
     }
 
-    pub fn render(&mut self, oriel: &mut Oriel, output: &Output) -> RenderResult {
+    pub fn render(&mut self, candle: &mut Candle, output: &Output) -> RenderResult {
         // Nothing to show while the screens are off; the first input
         // turns them on and redraws.
-        if oriel.screens_off {
+        if candle.screens_off {
             return RenderResult::Skipped;
         }
         match self {
-            Self::Udev(b) => b.render(oriel, output),
-            Self::Winit(b) => b.render(oriel, output),
-            Self::Headless(b) => b.render(oriel, output),
+            Self::Udev(b) => b.render(candle, output),
+            Self::Winit(b) => b.render(candle, output),
+            Self::Headless(b) => b.render(candle, output),
         }
     }
 
@@ -137,13 +137,13 @@ impl Backend {
     /// Render an output or a window offscreen and read it back.
     pub fn capture(
         &mut self,
-        oriel: &mut Oriel,
+        candle: &mut Candle,
         target: &crate::screenshot::Target,
     ) -> anyhow::Result<crate::screenshot::Capture> {
         match self {
-            Self::Udev(b) => b.capture(oriel, target),
-            Self::Winit(b) => b.capture(oriel, target),
-            Self::Headless(b) => b.capture(oriel, target),
+            Self::Udev(b) => b.capture(candle, target),
+            Self::Winit(b) => b.capture(candle, target),
+            Self::Headless(b) => b.capture(candle, target),
         }
     }
 
@@ -159,12 +159,12 @@ impl Backend {
     /// Render an output or a window into a GPU buffer (screen sharing).
     pub fn render_to_dmabuf(
         &mut self,
-        oriel: &mut Oriel,
+        candle: &mut Candle,
         target: &crate::screenshot::Target,
         dmabuf: &mut Dmabuf,
     ) -> anyhow::Result<()> {
         match self {
-            Self::Udev(b) => b.render_to_dmabuf(oriel, target, dmabuf),
+            Self::Udev(b) => b.render_to_dmabuf(candle, target, dmabuf),
             Self::Winit(_) | Self::Headless(_) => anyhow::bail!("no GPU buffers here"),
         }
     }

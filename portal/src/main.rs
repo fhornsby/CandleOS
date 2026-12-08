@@ -1,14 +1,14 @@
-//! The Oriel portal backend (`org.freedesktop.impl.portal.desktop.oriel`).
+//! The Candle portal backend (`org.freedesktop.impl.portal.desktop.candle`).
 //!
 //! xdg-desktop-portal is the standard place apps (GTK, Qt, Avalonia,
 //! Electron, Flatpaks and snaps) ask the desktop for things: the colour
 //! scheme, an Open or Save dialog, a screenshot. It passes each request on to
-//! a backend; this is the Oriel one, replacing xdg-desktop-portal-gtk:
+//! a backend; this is the Candle one, replacing xdg-desktop-portal-gtk:
 //!
 //! * Settings: dark mode, the accent colour and the GNOME desktop settings
 //!   apps read (fonts, icon and cursor themes), live.
-//! * FileChooser: Oriel Files as the Open and Save dialog.
-//! * AppChooser: "Open with…", also from Oriel Files.
+//! * FileChooser: Candle Files as the Open and Save dialog.
+//! * AppChooser: "Open with…", also from Candle Files.
 //! * Screenshot: a picture of the screen, taken by the compositor.
 //! * ScreenCast: screen sharing, a PipeWire stream from the compositor of
 //!   whatever the user picks.
@@ -27,20 +27,20 @@ mod settings;
 
 use tracing::info;
 
-const NAME: &str = "org.freedesktop.impl.portal.desktop.oriel";
+const NAME: &str = "org.freedesktop.impl.portal.desktop.candle";
 pub const PATH: &str = "/org/freedesktop/portal/desktop";
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("ORIEL_LOG")
+            tracing_subscriber::EnvFilter::try_from_env("CANDLE_LOG")
                 .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info")),
         )
         .with_writer(std::io::stderr)
         .init();
     if std::env::args().any(|a| a == "--version") {
-        println!("oriel-portal {}", env!("CARGO_PKG_VERSION"));
+        println!("candle-portal {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
 
@@ -59,7 +59,7 @@ async fn main() -> anyhow::Result<()> {
         .name(NAME)?
         .build()
         .await?;
-    info!("Oriel portal ready");
+    info!("Candle portal ready");
     tokio::spawn(settings::watch(connection.clone(), store));
     tokio::spawn(screencast_watch(connection.clone()));
     // Serve until the session's bus goes away (logging out).

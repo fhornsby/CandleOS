@@ -1,12 +1,12 @@
 # Dependency policy
 
-Oriel is a new desktop, not a re-skin of GNOME or KDE, and it avoids
+Candle is a new desktop, not a re-skin of GNOME or KDE, and it avoids
 depending on big-tech stacks where a community alternative exists.
 
 The rule is about what **our code depends on**, not what is installed.
 GTK and Qt apps and libraries on the computer are fine: people will install
-GTK and Qt apps, and Oriel runs other projects' programs (Orca, the
-portal frontend) as they are. What we avoid is Oriel's own components
+GTK and Qt apps, and Candle runs other projects' programs (Orca, the
+portal frontend) as they are. What we avoid is Candle's own components
 linking GTK, Qt or GLib/GObject, or big-tech stacks such as Skia.
 
 1. **A viable alternative wins.** Viable means the same quality and
@@ -37,7 +37,7 @@ linking GTK, Qt or GLib/GObject, or big-tech stacks such as Skia.
 
 ## Avoided
 
-* **GTK, GLib/GObject/GIO** and **Qt**: not linked by Oriel components.
+* **GTK, GLib/GObject/GIO** and **Qt**: not linked by Candle components.
   System daemons that use them internally (NetworkManager, UPower, BlueZ
   tools, PipeWire's WirePlumber, AccountsService) are fine to *talk to* over D-Bus or their
   native protocols, but we never link their client libraries (libnm,
@@ -68,7 +68,7 @@ Each says what it is, where it comes in, and whether it could go.
   vello or similar renderer; nothing to do on our side.
 * **Orca**, the screen reader (Python, GTK, GStreamer), with
   speech-dispatcher and eSpeak NG for speech. Installed by `install.sh`
-  and started by the shell when the screen reader is turned on; Oriel
+  and started by the shell when the screen reader is turned on; Candle
   talks to it only through AT-SPI and D-Bus, never links it. It is the only
   mature screen reader on Linux, and a home-grown or immature one (Odilia,
   in Rust, is promising but early) would put blind users at risk. Revisit
@@ -77,10 +77,10 @@ Each says what it is, where it comes in, and whether it could go.
   screen reader uses. A system service we talk to over D-Bus; the shell
   speaks AT-SPI through AccessKit (pure Rust, zbus). Not replaceable: it
   *is* the Linux accessibility standard.
-* `oriel-portal` is the xdg-desktop-portal backend (zbus, no GLib); the
+* `candle-portal` is the xdg-desktop-portal backend (zbus, no GLib); the
   portal frontend itself is the distribution's xdg-desktop-portal, which
-  every toolkit talks to. `resources/oriel-portals.conf` falls back to the
-  `gtk` backend only for portals Oriel does not implement, and only if it
+  every toolkit talks to. `resources/candle-portals.conf` falls back to the
+  `gtk` backend only for portals Candle does not implement, and only if it
   is installed.
 
 `cargo tree` for the compositor and the shell contains no GTK, GLib, Qt,

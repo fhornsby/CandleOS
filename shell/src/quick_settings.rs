@@ -133,7 +133,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("oriel-start-menu".into()),
+                    namespace: Some("candle-start-menu".into()),
                 },
                 id,
             }))

@@ -5,7 +5,7 @@
 //! window along.
 //!
 //! Only the active desktop's windows are in the `Space`. The others wait in
-//! `Oriel::hidden_windows`, remembering where they were; minimized windows
+//! `Candle::hidden_windows`, remembering where they were; minimized windows
 //! of other desktops wait there too, so the taskbar and Alt+Tab only show
 //! the current desktop, as on Windows.
 
@@ -16,7 +16,7 @@ use smithay::{
 use tracing::info;
 
 use super::{children_of, initial_location, window_state};
-use crate::state::Oriel;
+use crate::state::Candle;
 
 /// The desktops, by stable id, in their order.
 #[derive(Debug)]
@@ -59,194 +59,195 @@ impl Workspaces {
 }
 
 /// A newly mapped window belongs to the current desktop.
-pub fn adopt(oriel: &Oriel, window: &Window) {
-    window_state(window).workspace = Some(oriel.workspaces.active_id());
+pub fn adopt(candle: &Candle, window: &Window) {
+    window_state(window).workspace = Some(candle.workspaces.active_id());
 }
 
-pub fn switch_to(oriel: &mut Oriel, index: usize) {
-    if index >= oriel.workspaces.ids.len() || index == oriel.workspaces.active {
+pub fn switch_to(candle: &mut Candle, index: usize) {
+    if index >= candle.workspaces.ids.len() || index == candle.workspaces.active {
         return;
     }
     info!(desktop = index + 1, "Switching desktop");
-    oriel.workspaces.active = index;
-    sync(oriel);
+    candle.workspaces.active = index;
+    sync(candle);
 }
 
 /// Go `delta` desktops along; no wrapping, as on Windows.
-pub fn switch_by(oriel: &mut Oriel, delta: isize) {
-    let target = oriel.workspaces.active as isize + delta;
+pub fn switch_by(candle: &mut Candle, delta: isize) {
+    let target = candle.workspaces.active as isize + delta;
     if target >= 0 {
-        switch_to(oriel, target as usize);
+        switch_to(candle, target as usize);
     }
 }
 
 /// Add a desktop at the end and go to it.
-pub fn add(oriel: &mut Oriel) {
-    let id = oriel.workspaces.next_id;
-    oriel.workspaces.next_id += 1;
-    oriel.workspaces.ids.push(id);
-    let index = oriel.workspaces.ids.len() - 1;
-    oriel.workspaces.active = index;
+pub fn add(candle: &mut Candle) {
+    let id = candle.workspaces.next_id;
+    candle.workspaces.next_id += 1;
+    candle.workspaces.ids.push(id);
+    let index = candle.workspaces.ids.len() - 1;
+    candle.workspaces.active = index;
     info!(desktop = index + 1, "New desktop");
-    sync(oriel);
+    sync(candle);
 }
 
 /// Close a desktop; its windows go to the one before it (or after, for the
 /// first). The last desktop cannot be closed.
-pub fn remove(oriel: &mut Oriel, index: usize) {
-    let workspaces = &mut oriel.workspaces;
+pub fn remove(candle: &mut Candle, index: usize) {
+    let workspaces = &mut candle.workspaces;
     if workspaces.ids.len() < 2 || index >= workspaces.ids.len() {
         return;
     }
     let removed = workspaces.ids[index];
     let target = workspaces.ids[if index > 0 { index - 1 } else { 1 }];
-    for window in all_windows(oriel) {
+    for window in all_windows(candle) {
         let mut state = window_state(&window);
         if state.workspace == Some(removed) {
             state.workspace = Some(target);
         }
     }
-    let workspaces = &mut oriel.workspaces;
+    let workspaces = &mut candle.workspaces;
     let active_id = workspaces.active_id();
     workspaces.ids.remove(index);
     let active_id = if active_id == removed { target } else { active_id };
     workspaces.active = workspaces.index_of(active_id).unwrap_or(0);
     info!(desktop = index + 1, "Closed desktop");
-    sync(oriel);
+    sync(candle);
 }
 
 /// Move a window (and its dialogs) `delta` desktops along, and follow it.
-pub fn move_window_by(oriel: &mut Oriel, window: &Window, delta: isize) {
-    let target = oriel.workspaces.active as isize + delta;
-    if target < 0 || target as usize >= oriel.workspaces.ids.len() {
+pub fn move_window_by(candle: &mut Candle, window: &Window, delta: isize) {
+    let target = candle.workspaces.active as isize + delta;
+    if target < 0 || target as usize >= candle.workspaces.ids.len() {
         return;
     }
-    move_window(oriel, window, target as usize);
+    move_window(candle, window, target as usize);
     let window = window.clone();
-    switch_to(oriel, target as usize);
-    oriel.focus_window(&window);
+    switch_to(candle, target as usize);
+    candle.focus_window(&window);
 }
 
 /// Put a window (and its dialogs) on another desktop.
-pub fn move_window(oriel: &mut Oriel, window: &Window, index: usize) {
-    let Some(&id) = oriel.workspaces.ids.get(index) else {
+pub fn move_window(candle: &mut Candle, window: &Window, index: usize) {
+    let Some(&id) = candle.workspaces.ids.get(index) else {
         return;
     };
     let mut family = vec![window.clone()];
     let mut i = 0;
     while i < family.len() {
-        let children = children_of(oriel, &family[i]);
+        let children = children_of(candle, &family[i]);
         family.extend(children);
         i += 1;
     }
     for member in &family {
         window_state(member).workspace = Some(id);
     }
-    sync(oriel);
+    sync(candle);
 }
 
 /// The index of the desktop a window is on.
-pub fn desktop_of(oriel: &Oriel, window: &Window) -> Option<usize> {
-    window_state(window).workspace.and_then(|id| oriel.workspaces.index_of(id))
+pub fn desktop_of(candle: &Candle, window: &Window) -> Option<usize> {
+    window_state(window).workspace.and_then(|id| candle.workspaces.index_of(id))
 }
 
-fn all_windows(oriel: &Oriel) -> Vec<Window> {
-    oriel
+fn all_windows(candle: &Candle) -> Vec<Window> {
+    candle
         .space
         .elements()
-        .chain(oriel.minimized_windows.iter())
-        .chain(oriel.hidden_windows.iter())
+        .chain(candle.minimized_windows.iter())
+        .chain(candle.hidden_windows.iter())
         .cloned()
         .collect()
 }
 
-fn on_active(oriel: &Oriel, window: &Window) -> bool {
+fn on_active(candle: &Candle, window: &Window) -> bool {
     // Windows without a desktop (X11 menus and tooltips) are everywhere.
-    window_state(window).workspace.is_none_or(|id| id == oriel.workspaces.active_id())
+    window_state(window).workspace.is_none_or(|id| id == candle.workspaces.active_id())
 }
 
 /// Show the active desktop's windows and hide the rest.
-fn sync(oriel: &mut Oriel) {
+fn sync(candle: &mut Candle) {
     // Switching desktops slides the old one's windows out: note them.
-    let (shown_id, shown_index) = oriel.workspaces.shown;
-    let switching = shown_id != oriel.workspaces.active_id();
+    let (shown_id, shown_index) = candle.workspaces.shown;
+    let switching = shown_id != candle.workspaces.active_id();
     let leaving: Vec<(Window, Point<i32, Logical>)> = if switching {
-        oriel.space.elements().filter_map(|w| Some((w.clone(), oriel.space.element_location(w)?))).collect()
+        candle.space.elements().filter_map(|w| Some((w.clone(), candle.space.element_location(w)?))).collect()
     } else {
         Vec::new()
     };
     if switching {
-        let to = oriel.workspaces.active;
+        let to = candle.workspaces.active;
         // A closed desktop gives way to its neighbour on the left.
-        let from = oriel.workspaces.index_of(shown_id).unwrap_or(shown_index);
+        let from = candle.workspaces.index_of(shown_id).unwrap_or(shown_index);
         let direction = if to > from { 1 } else { -1 };
-        oriel.workspaces.shown = (oriel.workspaces.active_id(), to);
-        let leaving = leaving.into_iter().filter(|(w, _)| !on_active(oriel, w)).collect();
-        oriel.animations.begin_slide(direction, leaving);
+        candle.workspaces.shown = (candle.workspaces.active_id(), to);
+        let leaving = leaving.into_iter().filter(|(w, _)| !on_active(candle, w)).collect();
+        candle.animations.begin_slide(direction, leaving);
     }
 
     // Hide, bottom to top so the stacking order comes back the same.
-    let shown: Vec<Window> = oriel.space.elements().cloned().collect();
+    let shown: Vec<Window> = candle.space.elements().cloned().collect();
     for window in shown {
-        if on_active(oriel, &window) {
+        if on_active(candle, &window) {
             continue;
         }
-        let location = oriel.space.element_location(&window);
+        let location = candle.space.element_location(&window);
         window_state(&window).workspace_location = location;
-        oriel.space.unmap_elem(&window);
+        candle.space.unmap_elem(&window);
         if let Some(x11) = window.x11_surface() {
             let _ = x11.set_hidden(true);
         }
-        oriel.hidden_windows.push(window);
+        candle.hidden_windows.push(window);
     }
-    let minimized: Vec<Window> = oriel.minimized_windows.clone();
+    let minimized: Vec<Window> = candle.minimized_windows.clone();
     for window in minimized {
-        if !on_active(oriel, &window) {
-            oriel.minimized_windows.retain(|w| *w != window);
-            oriel.hidden_windows.push(window);
+        if !on_active(candle, &window) {
+            candle.minimized_windows.retain(|w| *w != window);
+            candle.hidden_windows.push(window);
         }
     }
 
     // Show.
-    let hidden = std::mem::take(&mut oriel.hidden_windows);
+    let hidden = std::mem::take(&mut candle.hidden_windows);
     for window in hidden {
         if !window.alive() {
             continue;
         }
-        if !on_active(oriel, &window) {
-            oriel.hidden_windows.push(window);
+        if !on_active(candle, &window) {
+            candle.hidden_windows.push(window);
             continue;
         }
         if window_state(&window).minimized {
-            oriel.minimized_windows.push(window);
+            candle.minimized_windows.push(window);
             continue;
         }
         let location = window_state(&window).workspace_location.take();
-        let location = location.unwrap_or_else(|| initial_location(oriel, &window));
+        let location = location.unwrap_or_else(|| initial_location(candle, &window));
         if let Some(x11) = window.x11_surface() {
             let _ = x11.set_hidden(false);
         }
-        oriel.space.map_element(window, location, false);
+        candle.space.map_element(window, location, false);
     }
-    super::sync_window_layers(oriel);
+    super::sync_window_layers(candle);
 
     // Focus the topmost window of the desktop, if any.
-    let focused_here = oriel.focused_window.as_ref().is_some_and(|w| oriel.space.elements().any(|e| e == w));
+    let focused_here =
+        candle.focused_window.as_ref().is_some_and(|w| candle.space.elements().any(|e| e == w));
     if !focused_here {
-        let top = oriel
+        let top = candle
             .space
             .elements()
             .rev()
             .find(|w| !w.is_x11() || w.x11_surface().is_some_and(|x| !x.is_override_redirect()))
             .cloned();
         match top {
-            Some(window) => oriel.focus_window(&window),
-            None => oriel.focused_window = None,
+            Some(window) => candle.focus_window(&window),
+            None => candle.focused_window = None,
         }
     }
-    oriel.window_menu = None;
-    oriel.switcher = None;
-    oriel.foreign_toplevel_refresh();
-    crate::protocols::workspace::refresh(oriel);
-    oriel.queue_redraw_all();
+    candle.window_menu = None;
+    candle.switcher = None;
+    candle.foreign_toplevel_refresh();
+    crate::protocols::workspace::refresh(candle);
+    candle.queue_redraw_all();
 }

@@ -36,7 +36,7 @@ use tracing::{debug, info, warn};
 use crate::{
     config::Action,
     shell::{self, WindowExt, focus::PointerFocusTarget},
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 /// Actions triggered by key presses, including the non-configurable ones.
@@ -64,8 +64,8 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
         InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. } | InputEvent::Special(_)
     );
     if is_activity {
-        let seat = state.oriel.seat.clone();
-        state.oriel.idle_notifier_state.notify_activity(&seat);
+        let seat = state.candle.seat.clone();
+        state.candle.idle_notifier_state.notify_activity(&seat);
         crate::screen_power::activity(state);
     }
 
@@ -79,17 +79,17 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
         InputEvent::TouchUp { event } => on_touch_up::<B>(state, event),
         InputEvent::TouchMotion { event } => on_touch_motion::<B>(state, event),
         InputEvent::TouchFrame { .. } => {
-            if let Some(touch) = state.oriel.seat.get_touch() {
+            if let Some(touch) = state.candle.seat.get_touch() {
                 touch.frame(state);
             }
         }
         InputEvent::TouchCancel { .. } => {
-            if let Some(touch) = state.oriel.seat.get_touch() {
+            if let Some(touch) = state.candle.seat.get_touch() {
                 touch.cancel(state);
             }
         }
         InputEvent::GestureSwipeBegin { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_swipe_begin(
                 state,
                 &GestureSwipeBeginEvent {
@@ -100,14 +100,14 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
             );
         }
         InputEvent::GestureSwipeUpdate { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_swipe_update(
                 state,
                 &GestureSwipeUpdateEvent { time: event.time(), delta: event.delta() },
             );
         }
         InputEvent::GestureSwipeEnd { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_swipe_end(
                 state,
                 &GestureSwipeEndEvent {
@@ -118,7 +118,7 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
             );
         }
         InputEvent::GesturePinchBegin { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_pinch_begin(
                 state,
                 &GesturePinchBeginEvent {
@@ -129,7 +129,7 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
             );
         }
         InputEvent::GesturePinchUpdate { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_pinch_update(
                 state,
                 &GesturePinchUpdateEvent {
@@ -141,7 +141,7 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
             );
         }
         InputEvent::GesturePinchEnd { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_pinch_end(
                 state,
                 &GesturePinchEndEvent {
@@ -152,7 +152,7 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
             );
         }
         InputEvent::GestureHoldBegin { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_hold_begin(
                 state,
                 &GestureHoldBeginEvent {
@@ -163,7 +163,7 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
             );
         }
         InputEvent::GestureHoldEnd { event } => {
-            let pointer = state.oriel.pointer.clone();
+            let pointer = state.candle.pointer.clone();
             pointer.gesture_hold_end(
                 state,
                 &GestureHoldEndEvent {
@@ -190,8 +190,8 @@ pub fn process_input_event<B: InputBackend>(state: &mut State, event: InputEvent
 fn on_keyboard<B: InputBackend>(state: &mut State, event: B::KeyboardKeyEvent) {
     // A virtual keyboard may have replaced the keymap; physical keys are
     // always interpreted with the configured one.
-    if state.oriel.keymap_overridden {
-        state.oriel.keymap_overridden = false;
+    if state.candle.keymap_overridden {
+        state.candle.keymap_overridden = false;
         restore_keymap(state);
     }
     handle_key(state, event.key_code(), event.state(), Event::time(&event));
@@ -206,17 +206,17 @@ fn handle_key(
     time: smithay::backend::input::InputTime,
 ) {
     let serial = SERIAL_COUNTER.next_serial();
-    let keyboard = state.oriel.keyboard.clone();
+    let keyboard = state.candle.keyboard.clone();
 
     let mut tapped = None;
     let mut repeat = None;
     let mut switch_now = false;
     let mut close_assist = false;
     let action = keyboard.input(state, keycode, key_state, serial, time, |state, mods, handle| {
-        let oriel = &mut state.oriel;
+        let candle = &mut state.candle;
         // Letting go of Alt picks the window in the switcher; the release
         // itself still goes to the client that saw the press.
-        if oriel.switcher.is_some() && !mods.alt {
+        if candle.switcher.is_some() && !mods.alt {
             switch_now = true;
         }
         // The screen reader's keys (its modifier and what is typed with it)
@@ -231,33 +231,33 @@ fn handle_key(
                 keycode: keycode.raw() as u16,
             };
             let delay =
-                std::time::Duration::from_millis(oriel.config.input.keyboard.repeat_delay.max(0) as u64);
-            if oriel.a11y_keyboard.key(event, delay) {
-                oriel.suppressed_keys.remove(&keycode);
+                std::time::Duration::from_millis(candle.config.input.keyboard.repeat_delay.max(0) as u64);
+            if candle.a11y_keyboard.key(event, delay) {
+                candle.suppressed_keys.remove(&keycode);
                 return FilterResult::Intercept(None);
             }
         }
 
         if key_state == KeyState::Released {
-            if oriel.super_tap.take_if(|k| *k == keycode).is_some()
-                && let Some(action) = oriel.config.keybindings.super_tap()
+            if candle.super_tap.take_if(|k| *k == keycode).is_some()
+                && let Some(action) = candle.config.keybindings.super_tap()
             {
                 // The press went to the client, so the release must too.
                 tapped = Some(action.clone());
             }
-            return if oriel.suppressed_keys.remove(&keycode) {
+            return if candle.suppressed_keys.remove(&keycode) {
                 FilterResult::Intercept(None)
             } else {
                 FilterResult::Forward
             };
         }
-        oriel.super_tap = None;
+        candle.super_tap = None;
 
         // VT switching works even on the lock screen and cannot be
         // inhibited: it is the user's escape hatch.
         let modified = handle.modified_sym().raw();
         if (keysyms::KEY_XF86Switch_VT_1..=keysyms::KEY_XF86Switch_VT_12).contains(&modified) {
-            oriel.suppressed_keys.insert(keycode);
+            candle.suppressed_keys.insert(keycode);
             let vt = (modified - keysyms::KEY_XF86Switch_VT_1 + 1) as i32;
             return FilterResult::Intercept(Some(KeyAction::VtSwitch(vt)));
         }
@@ -266,36 +266,36 @@ fn handle_key(
         // screen and fullscreen games included.
         let sym: Keysym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
         if is_media_key(sym)
-            && let Some(action) = oriel.config.keybindings.action_for(mods, sym)
+            && let Some(action) = candle.config.keybindings.action_for(mods, sym)
         {
-            oriel.suppressed_keys.insert(keycode);
+            candle.suppressed_keys.insert(keycode);
             if repeats(sym) {
                 repeat = Some(action.clone());
             }
             return FilterResult::Intercept(Some(KeyAction::Bound(action.clone())));
         }
 
-        if oriel.lock_state.is_locked() || shortcuts_inhibited(oriel) {
+        if candle.lock_state.is_locked() || shortcuts_inhibited(candle) {
             // The screen reader can be turned on anywhere, so a blind user
             // can unlock the computer or leave a fullscreen game.
-            if let Some(action) = oriel.config.keybindings.action_for(mods, sym)
+            if let Some(action) = candle.config.keybindings.action_for(mods, sym)
                 && action.is_screen_reader_toggle()
             {
-                oriel.suppressed_keys.insert(keycode);
+                candle.suppressed_keys.insert(keycode);
                 return FilterResult::Intercept(Some(KeyAction::Bound(action.clone())));
             }
             return FilterResult::Forward;
         }
 
         // The share picker takes every key until it is answered.
-        if oriel.share_picker.is_some() {
-            oriel.suppressed_keys.insert(keycode);
+        if candle.share_picker.is_some() {
+            candle.suppressed_keys.insert(keycode);
             return FilterResult::Intercept(Some(KeyAction::SharePicker(sym)));
         }
 
         // The switcher takes the keyboard while Alt is held.
-        if oriel.switcher.is_some() {
-            oriel.suppressed_keys.insert(keycode);
+        if candle.switcher.is_some() {
+            candle.suppressed_keys.insert(keycode);
             let sym = handle.raw_latin_sym_or_raw_current_sym().unwrap_or_else(|| handle.modified_sym());
             return FilterResult::Intercept(Some(match sym {
                 Keysym::Tab | Keysym::ISO_Left_Tab => KeyAction::SwitcherMove(!mods.shift),
@@ -308,35 +308,35 @@ fn handle_key(
         }
 
         // Snap assist takes the keys it uses; any other closes it.
-        if oriel.snap_assist.is_some() {
+        if candle.snap_assist.is_some() {
             if !mods.logo && shell::snap_assist::takes_key(sym) {
-                oriel.suppressed_keys.insert(keycode);
+                candle.suppressed_keys.insert(keycode);
                 return FilterResult::Intercept(Some(KeyAction::SnapAssist(sym)));
             }
             close_assist = true;
         }
 
         // The window menu takes the keyboard while it is open.
-        if oriel.window_menu.is_some() {
-            oriel.suppressed_keys.insert(keycode);
+        if candle.window_menu.is_some() {
+            candle.suppressed_keys.insert(keycode);
             return FilterResult::Intercept(Some(KeyAction::WindowMenu(handle.modified_sym())));
         }
 
         if matches!(sym, Keysym::Super_L | Keysym::Super_R) && !mods.ctrl && !mods.alt && !mods.shift {
-            oriel.super_tap = Some(keycode);
+            candle.super_tap = Some(keycode);
             return FilterResult::Forward;
         }
-        if let Some(action) = oriel.config.keybindings.action_for(mods, sym) {
-            oriel.suppressed_keys.insert(keycode);
+        if let Some(action) = candle.config.keybindings.action_for(mods, sym) {
+            candle.suppressed_keys.insert(keycode);
             return FilterResult::Intercept(Some(KeyAction::Bound(action.clone())));
         }
         FilterResult::Forward
     });
 
     if key_state == KeyState::Released
-        && let Some((_, token)) = state.oriel.binding_repeat.take_if(|(k, _)| *k == keycode)
+        && let Some((_, token)) = state.candle.binding_repeat.take_if(|(k, _)| *k == keycode)
     {
-        state.oriel.loop_handle.remove(token);
+        state.candle.loop_handle.remove(token);
     }
     if close_assist {
         shell::snap_assist::close(state);
@@ -345,7 +345,7 @@ fn handle_key(
         run_action(state, action);
     }
     if switch_now {
-        shell::switcher::commit(&mut state.oriel);
+        shell::switcher::commit(&mut state.candle);
     }
     if let Some(action) = tapped {
         run_action(state, KeyAction::Bound(action));
@@ -389,44 +389,44 @@ fn repeats(sym: Keysym) -> bool {
 /// does it here (more slowly than typing, as each step spawns a command).
 fn start_binding_repeat(state: &mut State, keycode: Keycode, action: Action) {
     use smithay::reexports::calloop::timer::{TimeoutAction, Timer};
-    let oriel = &mut state.oriel;
-    if let Some((_, token)) = oriel.binding_repeat.take() {
-        oriel.loop_handle.remove(token);
+    let candle = &mut state.candle;
+    if let Some((_, token)) = candle.binding_repeat.take() {
+        candle.loop_handle.remove(token);
     }
-    let keyboard = &oriel.config.input.keyboard;
+    let keyboard = &candle.config.input.keyboard;
     let delay = std::time::Duration::from_millis(keyboard.repeat_delay.max(100) as u64);
     let interval = std::time::Duration::from_millis((1000 / keyboard.repeat_rate.clamp(1, 10)) as u64);
-    let timer = oriel.loop_handle.insert_source(Timer::from_duration(delay), move |_, _, state| {
-        if state.oriel.binding_repeat.is_none_or(|(k, _)| k != keycode) {
+    let timer = candle.loop_handle.insert_source(Timer::from_duration(delay), move |_, _, state| {
+        if state.candle.binding_repeat.is_none_or(|(k, _)| k != keycode) {
             return TimeoutAction::Drop;
         }
         run_action(state, KeyAction::Bound(action.clone()));
         TimeoutAction::ToDuration(interval)
     });
     match timer {
-        Ok(token) => oriel.binding_repeat = Some((keycode, token)),
+        Ok(token) => candle.binding_repeat = Some((keycode, token)),
         Err(err) => warn!("Cannot repeat the key binding: {err}"),
     }
 }
 
-fn shortcuts_inhibited(oriel: &Oriel) -> bool {
-    oriel
+fn shortcuts_inhibited(candle: &Candle) -> bool {
+    candle
         .keyboard
         .current_focus()
         .and_then(|focus| focus.wl_surface().map(|s| s.into_owned()))
-        .and_then(|surface| oriel.seat.keyboard_shortcuts_inhibitor_for_surface(&surface))
+        .and_then(|surface| candle.seat.keyboard_shortcuts_inhibitor_for_surface(&surface))
         .is_some_and(|inhibitor| inhibitor.is_active())
 }
 
 fn run_action(state: &mut State, action: KeyAction) {
-    let oriel = &mut state.oriel;
+    let candle = &mut state.candle;
     match action {
         KeyAction::WindowMenu(keysym) => {
             crate::shell::window_menu::handle_key(state, keysym);
         }
-        KeyAction::SwitcherMove(forward) => shell::switcher::advance(oriel, forward),
-        KeyAction::SwitcherCommit => shell::switcher::commit(oriel),
-        KeyAction::SwitcherCancel => shell::switcher::cancel(oriel),
+        KeyAction::SwitcherMove(forward) => shell::switcher::advance(candle, forward),
+        KeyAction::SwitcherCommit => shell::switcher::commit(candle),
+        KeyAction::SwitcherCancel => shell::switcher::cancel(candle),
         KeyAction::SnapAssist(keysym) => {
             shell::snap_assist::handle_key(state, keysym);
         }
@@ -438,64 +438,64 @@ fn run_action(state: &mut State, action: KeyAction) {
         KeyAction::Bound(action) => match action {
             Action::Quit => {
                 info!("Quit requested by key binding");
-                oriel.loop_signal.stop();
+                candle.loop_signal.stop();
             }
-            Action::Spawn(command) => oriel.spawn(&command),
+            Action::Spawn(command) => candle.spawn(&command),
             Action::CloseWindow => {
-                if let Some(window) = oriel.focused_window.clone() {
+                if let Some(window) = candle.focused_window.clone() {
                     window.close();
                 }
             }
             Action::ToggleMaximize => {
-                if let Some(window) = oriel.focused_window.clone() {
-                    shell::toggle_maximized(oriel, &window);
+                if let Some(window) = candle.focused_window.clone() {
+                    shell::toggle_maximized(candle, &window);
                 }
             }
             Action::ToggleFullscreen => {
-                if let Some(window) = oriel.focused_window.clone() {
-                    shell::toggle_fullscreen(oriel, &window);
+                if let Some(window) = candle.focused_window.clone() {
+                    shell::toggle_fullscreen(candle, &window);
                 }
             }
             Action::Minimize => {
-                if let Some(window) = oriel.focused_window.clone() {
-                    shell::minimize(oriel, &window);
+                if let Some(window) = candle.focused_window.clone() {
+                    shell::minimize(candle, &window);
                 }
             }
             Action::SnapLeft | Action::SnapRight | Action::SnapUp | Action::SnapDown => {
-                if let Some(window) = oriel.focused_window.clone() {
+                if let Some(window) = candle.focused_window.clone() {
                     use shell::snap;
                     match action {
                         Action::SnapLeft | Action::SnapRight => {
-                            snap::snap_side(oriel, &window, action == Action::SnapLeft);
+                            snap::snap_side(candle, &window, action == Action::SnapLeft);
                             let zone = shell::window_state(&window).snapped;
                             if let Some(zone) = zone {
                                 shell::snap_assist::offer(state, &window, zone, true);
                             }
                         }
-                        Action::SnapUp => snap::snap_up(oriel, &window),
-                        _ => snap::snap_down(oriel, &window),
+                        Action::SnapUp => snap::snap_up(candle, &window),
+                        _ => snap::snap_down(candle, &window),
                     }
                 }
             }
-            Action::WorkspaceNext => shell::workspaces::switch_by(oriel, 1),
-            Action::WorkspacePrevious => shell::workspaces::switch_by(oriel, -1),
-            Action::WorkspaceNew => shell::workspaces::add(oriel),
+            Action::WorkspaceNext => shell::workspaces::switch_by(candle, 1),
+            Action::WorkspacePrevious => shell::workspaces::switch_by(candle, -1),
+            Action::WorkspaceNew => shell::workspaces::add(candle),
             Action::WorkspaceClose => {
-                let index = oriel.workspaces.active();
-                shell::workspaces::remove(oriel, index);
+                let index = candle.workspaces.active();
+                shell::workspaces::remove(candle, index);
             }
             Action::MoveToWorkspaceNext | Action::MoveToWorkspacePrevious => {
-                if let Some(window) = oriel.focused_window.clone() {
+                if let Some(window) = candle.focused_window.clone() {
                     let delta = if matches!(action, Action::MoveToWorkspaceNext) { 1 } else { -1 };
-                    shell::workspaces::move_window_by(oriel, &window, delta);
+                    shell::workspaces::move_window_by(candle, &window, delta);
                 }
             }
-            Action::FocusNextWindow => shell::switcher::advance(oriel, true),
-            Action::FocusPreviousWindow => shell::switcher::advance(oriel, false),
+            Action::FocusNextWindow => shell::switcher::advance(candle, true),
+            Action::FocusPreviousWindow => shell::switcher::advance(candle, false),
             Action::Screenshot => crate::screenshot::take(state, false),
             Action::ScreenshotWindow => crate::screenshot::take(state, true),
-            Action::Terminal => match crate::utils::find_terminal(&oriel.spawn_env) {
-                Some(terminal) => oriel.spawn(&[terminal.to_owned()]),
+            Action::Terminal => match crate::utils::find_terminal(&candle.spawn_env) {
+                Some(terminal) => candle.spawn(&[terminal.to_owned()]),
                 None => warn!(tried = ?crate::utils::TERMINALS, "No terminal installed"),
             },
             Action::None => {}
@@ -503,14 +503,14 @@ fn run_action(state: &mut State, action: KeyAction) {
     }
 }
 
-/// `ORIEL_TEST_VIRTUAL_KEYS=1` lets virtual keyboards (wtype) trigger key
+/// `CANDLE_TEST_VIRTUAL_KEYS=1` lets virtual keyboards (wtype) trigger key
 /// bindings, so automated tests can press Alt+Tab. Never set it otherwise:
 /// any client could then drive the compositor.
 static TEST_VIRTUAL_KEYS: std::sync::LazyLock<bool> =
-    std::sync::LazyLock::new(|| std::env::var_os("ORIEL_TEST_VIRTUAL_KEYS").is_some_and(|v| v == "1"));
+    std::sync::LazyLock::new(|| std::env::var_os("CANDLE_TEST_VIRTUAL_KEYS").is_some_and(|v| v == "1"));
 
 pub fn process_virtual_keyboard_event(state: &mut State, event: InputEvent<VirtualKeyboardBackend>) {
-    let keyboard = state.oriel.keyboard.clone();
+    let keyboard = state.candle.keyboard.clone();
     match event {
         // A virtual keyboard's keycodes only mean something under its own
         // keymap, so activate it before processing its events.
@@ -518,7 +518,7 @@ pub fn process_virtual_keyboard_event(state: &mut State, event: InputEvent<Virtu
         | InputEvent::Special(VirtualKeyboardSpecialEvent::KeymapChanged { device }) => {
             if let Some(keymap) = device.keymap() {
                 match keyboard.set_keymap_from_string(state, keymap.to_string()) {
-                    Ok(()) => state.oriel.keymap_overridden = true,
+                    Ok(()) => state.candle.keymap_overridden = true,
                     Err(err) => warn!("Failed to apply virtual keyboard keymap: {err:?}"),
                 }
             }
@@ -547,8 +547,8 @@ pub fn process_virtual_keyboard_event(state: &mut State, event: InputEvent<Virtu
                 context.set_modifier_mask(mods_depressed, mods_latched, mods_locked, group)
             });
             // An on-screen keyboard letting go of Alt picks the window.
-            if state.oriel.switcher.is_some() && !keyboard.modifier_state().alt {
-                shell::switcher::commit(&mut state.oriel);
+            if state.candle.switcher.is_some() && !keyboard.modifier_state().alt {
+                shell::switcher::commit(&mut state.candle);
             }
         }
         _ => {}
@@ -557,8 +557,8 @@ pub fn process_virtual_keyboard_event(state: &mut State, event: InputEvent<Virtu
 
 /// Restore the configured keymap (after a virtual keyboard replaced it).
 fn restore_keymap(state: &mut State) {
-    let keyboard = state.oriel.keyboard.clone();
-    let config = state.oriel.config.input.keyboard.clone();
+    let keyboard = state.candle.keyboard.clone();
+    let config = state.candle.config.input.keyboard.clone();
     if let Err(err) = keyboard.set_xkb_config(state, config.xkb_config()) {
         warn!("Failed to restore keymap: {err:?}");
     }
@@ -571,14 +571,14 @@ fn restore_keymap(state: &mut State) {
 /// The surface under a global position, and that surface's origin in
 /// global coordinates.
 pub fn surface_under(
-    oriel: &Oriel,
+    candle: &Candle,
     pos: Point<f64, Logical>,
 ) -> Option<(PointerFocusTarget, Point<f64, Logical>)> {
-    let output = oriel.space.output_under(pos).next()?.clone();
-    let output_geo = oriel.space.output_geometry(&output)?;
+    let output = candle.space.output_under(pos).next()?.clone();
+    let output_geo = candle.space.output_geometry(&output)?;
 
-    if oriel.lock_state.is_locked() {
-        let lock = oriel.output_state.get(&output)?.lock_surface.as_ref()?;
+    if candle.lock_state.is_locked() {
+        let lock = candle.output_state.get(&output)?.lock_surface.as_ref()?;
         let local = pos - output_geo.loc.to_f64();
         return smithay::desktop::utils::under_from_surface_tree(
             lock.wl_surface(),
@@ -613,7 +613,7 @@ pub fn surface_under(
         return Some(hit);
     }
     // Override-redirect X11 windows (menus) sit above panels.
-    let element = oriel.space.element_under(pos);
+    let element = candle.space.element_under(pos);
     if let Some((window, render_loc)) = element
         && smithay::desktop::space::SpaceElement::z_index(window)
             > smithay::desktop::space::RenderZindex::Top as u8
@@ -621,23 +621,23 @@ pub fn surface_under(
     {
         return Some(hit);
     }
-    if let Some(fullscreen) = shell::fullscreen_window_on(oriel, &output) {
-        let location = oriel.space.element_location(&fullscreen)?;
+    if let Some(fullscreen) = shell::fullscreen_window_on(candle, &output) {
+        let location = candle.space.element_location(&fullscreen)?;
         let render_loc = location - fullscreen.geometry().loc;
         return window_under(&fullscreen, render_loc);
     }
     if let Some(hit) = layer_under(Layer::Top) {
         return Some(hit);
     }
-    if let Some((window, part)) = window_under_with_frame(oriel, pos) {
+    if let Some((window, part)) = window_under_with_frame(candle, pos) {
         if part.is_some() {
-            let origin = shell::decorations::frame_geometry(oriel, &window)?.loc.to_f64();
+            let origin = shell::decorations::frame_geometry(candle, &window)?.loc.to_f64();
             return Some((
                 PointerFocusTarget::Decoration(shell::decorations::DecorationTarget(window)),
                 origin,
             ));
         }
-        let render_loc = oriel.space.element_location(&window)? - window.geometry().loc;
+        let render_loc = candle.space.element_location(&window)? - window.geometry().loc;
         if let Some(hit) = window_under(&window, render_loc) {
             return Some(hit);
         }
@@ -649,18 +649,18 @@ pub fn surface_under(
 /// decorations (title bar, resize border) as part of it. The second value
 /// says which decoration part was hit, `None` for the content.
 pub fn window_under_with_frame(
-    oriel: &Oriel,
+    candle: &Candle,
     pos: Point<f64, Logical>,
 ) -> Option<(Window, Option<shell::decorations::Part>)> {
     use smithay::desktop::space::{RenderZindex, SpaceElement};
-    for window in oriel.space.elements().rev() {
+    for window in candle.space.elements().rev() {
         if SpaceElement::z_index(window) > RenderZindex::Top as u8 {
             continue;
         }
-        if let Some(part) = shell::decorations::hit_test(oriel, window, pos) {
+        if let Some(part) = shell::decorations::hit_test(candle, window, pos) {
             return Some((window.clone(), Some(part)));
         }
-        let Some(location) = oriel.space.element_location(window) else {
+        let Some(location) = candle.space.element_location(window) else {
             continue;
         };
         let render_loc = location - window.geometry().loc;
@@ -674,16 +674,16 @@ pub fn window_under_with_frame(
 
 /// Global location of a surface's origin, for windows, popups and layer
 /// surfaces.
-pub fn surface_global_location(oriel: &Oriel, surface: &WlSurface) -> Option<Point<f64, Logical>> {
+pub fn surface_global_location(candle: &Candle, surface: &WlSurface) -> Option<Point<f64, Logical>> {
     let root = shell::root_surface(surface);
-    if let Some(window) = oriel.mapped_window_for_surface(&root) {
-        let loc = oriel.space.element_location(&window)? - window.geometry().loc;
+    if let Some(window) = candle.mapped_window_for_surface(&root) {
+        let loc = candle.space.element_location(&window)? - window.geometry().loc;
         return Some(loc.to_f64());
     }
-    if let Some((output, layer)) = oriel.layer_for_surface(&root) {
+    if let Some((output, layer)) = candle.layer_for_surface(&root) {
         let map = layer_map_for_output(&output);
         let geo = map.layer_geometry(&layer)?;
-        let output_loc = oriel.space.output_geometry(&output)?.loc;
+        let output_loc = candle.space.output_geometry(&output)?.loc;
         return Some((geo.loc + output_loc).to_f64());
     }
     None
@@ -691,9 +691,9 @@ pub fn surface_global_location(oriel: &Oriel, surface: &WlSurface) -> Option<Poi
 
 /// Keep the pointer inside the union of outputs, even for layouts with
 /// gaps or different heights.
-fn clamp_to_outputs(oriel: &Oriel, pos: Point<f64, Logical>) -> Point<f64, Logical> {
+fn clamp_to_outputs(candle: &Candle, pos: Point<f64, Logical>) -> Point<f64, Logical> {
     let rects: Vec<Rectangle<f64, Logical>> =
-        oriel.space.outputs().filter_map(|o| oriel.space.output_geometry(o)).map(|r| r.to_f64()).collect();
+        candle.space.outputs().filter_map(|o| candle.space.output_geometry(o)).map(|r| r.to_f64()).collect();
     if rects.is_empty() || rects.iter().any(|r| r.contains(pos)) {
         return pos;
     }
@@ -713,11 +713,11 @@ fn clamp_to_outputs(oriel: &Oriel, pos: Point<f64, Logical>) -> Point<f64, Logic
 }
 
 fn on_pointer_motion<B: InputBackend>(state: &mut State, event: B::PointerMotionEvent) {
-    let oriel = &mut state.oriel;
-    let pointer = oriel.pointer.clone();
+    let candle = &mut state.candle;
+    let pointer = candle.pointer.clone();
     let mut location = pointer.current_location();
     let serial = SERIAL_COUNTER.next_serial();
-    let under = surface_under(oriel, location);
+    let under = surface_under(candle, location);
 
     let mut locked = false;
     let mut confine_region = None;
@@ -761,8 +761,8 @@ fn on_pointer_motion<B: InputBackend>(state: &mut State, event: B::PointerMotion
         return;
     }
 
-    let oriel = &mut state.oriel;
-    let target = clamp_to_outputs(oriel, location + event.delta());
+    let candle = &mut state.candle;
+    let target = clamp_to_outputs(candle, location + event.delta());
     let mut delta = target - location;
 
     if confined && let Some((_, surface_loc)) = &under {
@@ -782,7 +782,7 @@ fn on_pointer_motion<B: InputBackend>(state: &mut State, event: B::PointerMotion
     }
     location += delta;
 
-    let new_under = surface_under(oriel, location);
+    let new_under = surface_under(candle, location);
     if confined
         && let Some((surface, _)) = &under
         && new_under.as_ref().and_then(|(t, _)| t.wl_surface()) != surface.wl_surface()
@@ -797,21 +797,21 @@ fn on_pointer_motion<B: InputBackend>(state: &mut State, event: B::PointerMotion
 }
 
 fn on_pointer_motion_absolute<B: InputBackend>(state: &mut State, event: B::PointerMotionAbsoluteEvent) {
-    let oriel = &state.oriel;
+    let candle = &state.candle;
     // Windowed backends have exactly one output that matches the host
     // window; otherwise absolute devices span the whole layout.
     let area = if state.backend.is_windowed() {
-        oriel.space.outputs().next().and_then(|o| oriel.space.output_geometry(o))
+        candle.space.outputs().next().and_then(|o| candle.space.output_geometry(o))
     } else {
-        oriel.space.outputs().filter_map(|o| oriel.space.output_geometry(o)).reduce(|a, b| a.merge(b))
+        candle.space.outputs().filter_map(|o| candle.space.output_geometry(o)).reduce(|a, b| a.merge(b))
     };
     let Some(area) = area else {
         return;
     };
     let location = event.position_transformed(area.size) + area.loc.to_f64();
-    let location = clamp_to_outputs(oriel, location);
-    let under = surface_under(oriel, location);
-    let pointer = oriel.pointer.clone();
+    let location = clamp_to_outputs(candle, location);
+    let under = surface_under(candle, location);
+    let pointer = candle.pointer.clone();
     pointer.motion(
         state,
         under.clone(),
@@ -822,24 +822,25 @@ fn on_pointer_motion_absolute<B: InputBackend>(state: &mut State, event: B::Poin
 }
 
 fn after_pointer_moved(state: &mut State, under: Option<(PointerFocusTarget, Point<f64, Logical>)>) {
-    state.oriel.last_pointer_motion = std::time::Instant::now();
+    state.candle.last_pointer_motion = std::time::Instant::now();
     if let Some(surface) = under.and_then(|(t, _)| t.wl_surface().map(|s| s.into_owned())) {
         maybe_activate_pointer_constraint(state, &surface);
     }
     // The cursor moved: every output it was or is on needs a repaint.
-    state.oriel.queue_redraw_all();
+    state.candle.queue_redraw_all();
 }
 
 /// Activate a pending pointer constraint once the pointer is inside its
 /// region on the focused surface.
 pub fn maybe_activate_pointer_constraint(state: &mut State, surface: &WlSurface) {
-    let oriel = &state.oriel;
-    let pointer = oriel.pointer.clone();
-    let Some(origin) = surface_global_location(oriel, surface) else {
+    let candle = &state.candle;
+    let pointer = candle.pointer.clone();
+    let Some(origin) = surface_global_location(candle, surface) else {
         return;
     };
     // Only the surface with keyboard focus may constrain the pointer.
-    let focused_client = oriel.keyboard.current_focus().and_then(|f| f.wl_surface().and_then(|s| s.client()));
+    let focused_client =
+        candle.keyboard.current_focus().and_then(|f| f.wl_surface().and_then(|s| s.client()));
     if focused_client != surface.client() {
         return;
     }
@@ -858,13 +859,13 @@ fn on_pointer_button<B: InputBackend>(state: &mut State, event: B::PointerButton
     let serial = SERIAL_COUNTER.next_serial();
     let button = event.button_code();
     let button_state = event.state();
-    let pointer = state.oriel.pointer.clone();
+    let pointer = state.candle.pointer.clone();
     // Super+click (e.g. a window move) is not a Super tap.
-    state.oriel.super_tap = None;
+    state.candle.super_tap = None;
 
     if button_state == ButtonState::Pressed && !pointer.is_grabbed() {
         let location = pointer.current_location();
-        focus_under(&mut state.oriel, location);
+        focus_under(&mut state.candle, location);
         // Apply right away so the keyboard enter precedes the click.
         state.update_keyboard_focus();
     }
@@ -874,20 +875,20 @@ fn on_pointer_button<B: InputBackend>(state: &mut State, event: B::PointerButton
 }
 
 /// Click-to-focus: give keyboard focus to what is under `location`.
-fn focus_under(oriel: &mut Oriel, location: Point<f64, Logical>) {
-    if oriel.lock_state.is_locked() {
+fn focus_under(candle: &mut Candle, location: Point<f64, Logical>) {
+    if candle.lock_state.is_locked() {
         // The lock surface of the clicked output gets focus in
         // State::update_keyboard_focus.
         return;
     }
-    let keyboard = oriel.keyboard.clone();
-    if keyboard.is_grabbed() && !oriel.seat.input_method().keyboard_grabbed() {
+    let keyboard = candle.keyboard.clone();
+    if keyboard.is_grabbed() && !candle.seat.input_method().keyboard_grabbed() {
         return;
     }
-    let Some(output) = oriel.space.output_under(location).next().cloned() else {
+    let Some(output) = candle.space.output_under(location).next().cloned() else {
         return;
     };
-    let Some(output_geo) = oriel.space.output_geometry(&output) else {
+    let Some(output_geo) = candle.space.output_geometry(&output) else {
         return;
     };
     let local = location - output_geo.loc.to_f64();
@@ -897,16 +898,16 @@ fn focus_under(oriel: &mut Oriel, location: Point<f64, Logical>) {
         let map = layer_map_for_output(&output);
         [Layer::Overlay, Layer::Top].into_iter().find_map(|layer| map.layer_under(layer, local).cloned())
     };
-    let fullscreen = shell::fullscreen_window_on(oriel, &output);
+    let fullscreen = shell::fullscreen_window_on(candle, &output);
     if fullscreen.is_none()
         && let Some(layer) = layer_hit
     {
-        focus_layer(oriel, layer);
+        focus_layer(candle, layer);
         return;
     }
 
-    if let Some((window, _)) = window_under_with_frame(oriel, location) {
-        oriel.focus_window(&window);
+    if let Some((window, _)) = window_under_with_frame(candle, location) {
+        candle.focus_window(&window);
         return;
     }
 
@@ -917,16 +918,16 @@ fn focus_under(oriel: &mut Oriel, location: Point<f64, Logical>) {
             .find_map(|layer| map.layer_under(layer, local).cloned())
     };
     if let Some(layer) = layer_hit {
-        focus_layer(oriel, layer);
+        focus_layer(candle, layer);
     }
 }
 
-fn focus_layer(oriel: &mut Oriel, layer: smithay::desktop::LayerSurface) {
+fn focus_layer(candle: &mut Candle, layer: smithay::desktop::LayerSurface) {
     let interactivity = layer.cached_state().keyboard_interactivity;
     if interactivity == KeyboardInteractivity::None {
         return;
     }
-    oriel.layer_focus = Some(layer);
+    candle.layer_focus = Some(layer);
 }
 
 fn on_pointer_axis<B: InputBackend>(state: &mut State, event: B::PointerAxisEvent) {
@@ -963,7 +964,7 @@ fn on_pointer_axis<B: InputBackend>(state: &mut State, event: B::PointerAxisEven
             frame = frame.stop(Axis::Vertical);
         }
     }
-    let pointer = state.oriel.pointer.clone();
+    let pointer = state.candle.pointer.clone();
     pointer.axis(state, frame);
     pointer.frame(state);
 }
@@ -973,12 +974,12 @@ fn on_pointer_axis<B: InputBackend>(state: &mut State, event: B::PointerAxisEven
 // -------------------------------------------------------------------------
 
 /// Touchscreens map onto the built-in panel when there is one.
-fn touch_output(oriel: &Oriel) -> Option<Output> {
-    oriel
+fn touch_output(candle: &Candle) -> Option<Output> {
+    candle
         .space
         .outputs()
         .find(|o| o.name().starts_with("eDP") || o.name().starts_with("DSI"))
-        .or_else(|| oriel.space.outputs().next())
+        .or_else(|| candle.space.outputs().next())
         .cloned()
 }
 
@@ -986,20 +987,20 @@ fn touch_location<B: InputBackend, E: AbsolutePositionEvent<B>>(
     state: &State,
     event: &E,
 ) -> Option<Point<f64, Logical>> {
-    let oriel = &state.oriel;
+    let candle = &state.candle;
     let output = if state.backend.is_windowed() {
-        oriel.space.outputs().next().cloned()
+        candle.space.outputs().next().cloned()
     } else {
-        touch_output(oriel)
+        touch_output(candle)
     }?;
-    let geo = oriel.space.output_geometry(&output)?;
+    let geo = candle.space.output_geometry(&output)?;
     let transform = output.current_transform();
     let size = transform.invert().transform_size(geo.size);
     Some(transform.transform_point_in(event.position_transformed(size), &size.to_f64()) + geo.loc.to_f64())
 }
 
 fn on_touch_down<B: InputBackend>(state: &mut State, event: B::TouchDownEvent) {
-    let Some(touch) = state.oriel.seat.get_touch() else {
+    let Some(touch) = state.candle.seat.get_touch() else {
         return;
     };
     let Some(location) = touch_location::<B, _>(state, &event) else {
@@ -1014,15 +1015,15 @@ fn on_touch_down<B: InputBackend>(state: &mut State, event: B::TouchDownEvent) {
     }
     let serial = SERIAL_COUNTER.next_serial();
     if !touch.is_grabbed() {
-        focus_under(&mut state.oriel, location);
+        focus_under(&mut state.candle, location);
         state.update_keyboard_focus();
     }
-    let under = surface_under(&state.oriel, location);
+    let under = surface_under(&state.candle, location);
     touch.down(state, under, &DownEvent { slot: event.slot(), location, serial, time: event.time() });
 }
 
 fn on_touch_up<B: InputBackend>(state: &mut State, event: B::TouchUpEvent) {
-    let Some(touch) = state.oriel.seat.get_touch() else {
+    let Some(touch) = state.candle.seat.get_touch() else {
         return;
     };
     touch
@@ -1030,13 +1031,13 @@ fn on_touch_up<B: InputBackend>(state: &mut State, event: B::TouchUpEvent) {
 }
 
 fn on_touch_motion<B: InputBackend>(state: &mut State, event: B::TouchMotionEvent) {
-    let Some(touch) = state.oriel.seat.get_touch() else {
+    let Some(touch) = state.candle.seat.get_touch() else {
         return;
     };
     let Some(location) = touch_location::<B, _>(state, &event) else {
         return;
     };
-    let under = surface_under(&state.oriel, location);
+    let under = surface_under(&state.candle, location);
     touch.motion(
         state,
         under,
@@ -1065,10 +1066,10 @@ fn on_tablet_tool_axis<B: InputBackend>(state: &mut State, event: B::TabletToolA
     let Some(location) = touch_location::<B, _>(state, &event) else {
         return;
     };
-    let oriel = &state.oriel;
-    let tablet_seat = oriel.seat.tablet_seat();
-    let under = surface_under(oriel, location);
-    let pointer = oriel.pointer.clone();
+    let candle = &state.candle;
+    let tablet_seat = candle.seat.tablet_seat();
+    let under = surface_under(candle, location);
+    let pointer = candle.pointer.clone();
     let time = event.time();
     pointer.motion(
         state,
@@ -1089,24 +1090,24 @@ fn on_tablet_tool_axis<B: InputBackend>(state: &mut State, event: B::TabletToolA
         tool.frame(state, time);
     }
     pointer.frame(state);
-    state.oriel.queue_redraw_all();
+    state.candle.queue_redraw_all();
 }
 
 fn on_tablet_tool_proximity<B: InputBackend>(state: &mut State, event: B::TabletToolProximityEvent) {
     let Some(location) = touch_location::<B, _>(state, &event) else {
         return;
     };
-    let oriel = &state.oriel;
-    let dh = oriel.display_handle.clone();
-    let tablet_seat = oriel.seat.tablet_seat();
-    let under = surface_under(oriel, location);
+    let candle = &state.candle;
+    let dh = candle.display_handle.clone();
+    let tablet_seat = candle.seat.tablet_seat();
+    let under = surface_under(candle, location);
     let tablet = tablet_seat.get_tablet(&TabletDescriptor::from(&event.device()));
     let tool_desc = event.tool();
     let tool = match tablet_seat.get_tool(&tool_desc) {
         Some(tool) => tool,
         None => tablet_seat.add_wp_tool(state, &dh, &tool_desc),
     };
-    let pointer = state.oriel.pointer.clone();
+    let pointer = state.candle.pointer.clone();
     pointer.motion(
         state,
         under.clone(),
@@ -1141,14 +1142,14 @@ fn on_tablet_tool_proximity<B: InputBackend>(state: &mut State, event: B::Tablet
 }
 
 fn on_tablet_tool_tip<B: InputBackend>(state: &mut State, event: B::TabletToolTipEvent) {
-    let Some(tool) = state.oriel.seat.tablet_seat().get_tool(&event.tool()) else {
+    let Some(tool) = state.candle.seat.tablet_seat().get_tool(&event.tool()) else {
         return;
     };
     let serial = SERIAL_COUNTER.next_serial();
     match event.tip_state() {
         TabletToolTipState::Down => {
-            let location = state.oriel.pointer.current_location();
-            focus_under(&mut state.oriel, location);
+            let location = state.candle.pointer.current_location();
+            focus_under(&mut state.candle, location);
             state.update_keyboard_focus();
             tool.down(state, &smithay::input::tablet::tool::DownEvent { serial, time: event.time() });
         }
@@ -1160,7 +1161,7 @@ fn on_tablet_tool_tip<B: InputBackend>(state: &mut State, event: B::TabletToolTi
 }
 
 fn on_tablet_tool_button<B: InputBackend>(state: &mut State, event: B::TabletToolButtonEvent) {
-    let Some(tool) = state.oriel.seat.tablet_seat().get_tool(&event.tool()) else {
+    let Some(tool) = state.candle.seat.tablet_seat().get_tool(&event.tool()) else {
         return;
     };
     tool.button(
@@ -1181,20 +1182,20 @@ fn on_tablet_tool_button<B: InputBackend>(state: &mut State, event: B::TabletToo
 
 fn on_device_added<B: InputBackend>(state: &mut State, device: B::Device) {
     debug!(name = device.name(), "Input device added");
-    let oriel = &mut state.oriel;
-    let dh = oriel.display_handle.clone();
+    let candle = &mut state.candle;
+    let dh = candle.display_handle.clone();
     if device.has_capability(DeviceCapability::TabletTool) {
-        oriel.seat.tablet_seat().add_wp_tablet(&dh, &TabletDescriptor::from(&device));
+        candle.seat.tablet_seat().add_wp_tablet(&dh, &TabletDescriptor::from(&device));
     }
-    if device.has_capability(DeviceCapability::Touch) && oriel.seat.get_touch().is_none() {
-        oriel.seat.add_touch();
+    if device.has_capability(DeviceCapability::Touch) && candle.seat.get_touch().is_none() {
+        candle.seat.add_touch();
     }
 }
 
 fn on_device_removed<B: InputBackend>(state: &mut State, device: B::Device) {
     debug!(name = device.name(), "Input device removed");
     if device.has_capability(DeviceCapability::TabletTool) {
-        let tablet_seat = state.oriel.seat.tablet_seat();
+        let tablet_seat = state.candle.seat.tablet_seat();
         tablet_seat.remove_tablet(&TabletDescriptor::from(&device));
         if tablet_seat.count_tablets() == 0 {
             tablet_seat.clear_tools();
@@ -1205,7 +1206,7 @@ fn on_device_removed<B: InputBackend>(state: &mut State, device: B::Device) {
 /// Release every pressed key, e.g. before switching VT or when the
 /// session is paused, so clients don't see stuck keys.
 pub fn release_all_keys(state: &mut State) {
-    let keyboard = state.oriel.keyboard.clone();
+    let keyboard = state.candle.keyboard.clone();
     for keycode in keyboard.pressed_keys() {
         keyboard.input(
             state,
@@ -1216,5 +1217,5 @@ pub fn release_all_keys(state: &mut State) {
             |_, _, _| FilterResult::Forward::<bool>,
         );
     }
-    state.oriel.suppressed_keys.clear();
+    state.candle.suppressed_keys.clear();
 }

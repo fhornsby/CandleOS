@@ -3,7 +3,7 @@
 //!
 //! Animations only change where and how opaque things are drawn: clients
 //! never see them, and input goes to the final positions straight away.
-//! The desktop's reduced-motion setting (Oriel Settings → Appearance)
+//! The desktop's reduced-motion setting (Candle Settings → Appearance)
 //! turns them off.
 //!
 //! A session also starts under a cover, the welcome screen (see
@@ -109,12 +109,12 @@ impl Default for Animations {
     }
 }
 
-/// `ORIEL_ANIMATION_SLOWDOWN=10` plays animations ten times slower, to
+/// `CANDLE_ANIMATION_SLOWDOWN=10` plays animations ten times slower, to
 /// look at them closely.
 fn slowdown() -> f64 {
     static SLOWDOWN: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
     *SLOWDOWN.get_or_init(|| {
-        std::env::var("ORIEL_ANIMATION_SLOWDOWN")
+        std::env::var("CANDLE_ANIMATION_SLOWDOWN")
             .ok()
             .and_then(|v| v.parse().ok())
             .filter(|v| *v > 0.0)

@@ -38,7 +38,7 @@ use tracing::{debug, trace, warn};
 
 use crate::{
     shell::{self, focus::KeyboardFocusTarget, grabs},
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 /// How long an activation token stays usable.
@@ -46,16 +46,16 @@ const ACTIVATION_TOKEN_LIFETIME: Duration = Duration::from_secs(10);
 
 impl XdgShellHandler for State {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
-        &mut self.oriel.xdg_shell_state
+        &mut self.candle.xdg_shell_state
     }
 
     fn new_toplevel(&mut self, surface: ToplevelSurface) {
-        shell::new_toplevel(&mut self.oriel, surface);
+        shell::new_toplevel(&mut self.candle, surface);
     }
 
     fn new_popup(&mut self, surface: PopupSurface, _positioner: PositionerState) {
-        unconstrain_popup(&self.oriel, &surface);
-        if let Err(err) = self.oriel.popups.track_popup(PopupKind::from(surface)) {
+        unconstrain_popup(&self.candle, &surface);
+        if let Err(err) = self.candle.popups.track_popup(PopupKind::from(surface)) {
             warn!("Failed to track popup: {err}");
         }
     }
@@ -65,7 +65,7 @@ impl XdgShellHandler for State {
             state.geometry = positioner.get_geometry();
             state.positioner = positioner;
         });
-        unconstrain_popup(&self.oriel, &surface);
+        unconstrain_popup(&self.candle, &surface);
         surface.send_repositioned(token);
     }
 
@@ -73,7 +73,7 @@ impl XdgShellHandler for State {
         let Some(seat) = Seat::<State>::from_resource(&seat) else {
             return;
         };
-        let Some(window) = self.oriel.mapped_window_for_surface(surface.wl_surface()) else {
+        let Some(window) = self.candle.mapped_window_for_surface(surface.wl_surface()) else {
             return;
         };
         grabs::start_move(self, &seat, &window, serial);
@@ -86,10 +86,10 @@ impl XdgShellHandler for State {
         _serial: Serial,
         location: smithay::utils::Point<i32, Logical>,
     ) {
-        let Some(window) = self.oriel.mapped_window_for_surface(surface.wl_surface()) else {
+        let Some(window) = self.candle.mapped_window_for_surface(surface.wl_surface()) else {
             return;
         };
-        let Some(origin) = self.oriel.space.element_location(&window) else {
+        let Some(origin) = self.candle.space.element_location(&window) else {
             return;
         };
         crate::shell::window_menu::open(self, &window, (origin + location).to_f64());
@@ -105,7 +105,7 @@ impl XdgShellHandler for State {
         let Some(seat) = Seat::<State>::from_resource(&seat) else {
             return;
         };
-        let Some(window) = self.oriel.mapped_window_for_surface(surface.wl_surface()) else {
+        let Some(window) = self.candle.mapped_window_for_surface(surface.wl_surface()) else {
             return;
         };
         grabs::start_resize(self, &seat, &window, edges.into(), serial);
@@ -119,10 +119,10 @@ impl XdgShellHandler for State {
         let Ok(root) = find_popup_root_surface(&kind) else {
             return;
         };
-        let oriel = &self.oriel;
+        let candle = &self.candle;
         let root_target =
-            oriel.mapped_window_for_surface(&root).map(KeyboardFocusTarget::Window).or_else(|| {
-                oriel.layer_for_surface(&root).map(|(_, layer)| KeyboardFocusTarget::LayerSurface(layer))
+            candle.mapped_window_for_surface(&root).map(KeyboardFocusTarget::Window).or_else(|| {
+                candle.layer_for_surface(&root).map(|(_, layer)| KeyboardFocusTarget::LayerSurface(layer))
             });
         let Some(root_target) = root_target else {
             // Popups of unmapped or unknown parents must be dismissed.
@@ -130,7 +130,7 @@ impl XdgShellHandler for State {
             return;
         };
 
-        let Ok(mut grab) = self.oriel.popups.grab_popup(root_target, kind, &seat, serial) else {
+        let Ok(mut grab) = self.candle.popups.grab_popup(root_target, kind, &seat, serial) else {
             return;
         };
 
@@ -158,8 +158,8 @@ impl XdgShellHandler for State {
 
     fn maximize_request(&mut self, surface: ToplevelSurface) {
         let pending = pending_configure_count(&surface);
-        match self.oriel.mapped_window_for_surface(surface.wl_surface()) {
-            Some(window) => shell::set_maximized(&mut self.oriel, &window, true),
+        match self.candle.mapped_window_for_surface(surface.wl_surface()) {
+            Some(window) => shell::set_maximized(&mut self.candle, &window, true),
             None => {
                 // Not mapped yet: remember it, it is applied when mapping.
                 surface.with_pending_state(|state| state.states.set(xdg_toplevel::State::Maximized));
@@ -171,8 +171,8 @@ impl XdgShellHandler for State {
 
     fn unmaximize_request(&mut self, surface: ToplevelSurface) {
         let pending = pending_configure_count(&surface);
-        match self.oriel.mapped_window_for_surface(surface.wl_surface()) {
-            Some(window) => shell::set_maximized(&mut self.oriel, &window, false),
+        match self.candle.mapped_window_for_surface(surface.wl_surface()) {
+            Some(window) => shell::set_maximized(&mut self.candle, &window, false),
             None => {
                 surface.with_pending_state(|state| {
                     state.states.unset(xdg_toplevel::State::Maximized);
@@ -186,8 +186,8 @@ impl XdgShellHandler for State {
     fn fullscreen_request(&mut self, surface: ToplevelSurface, output: Option<WlOutput>) {
         let pending = pending_configure_count(&surface);
         let output = output.as_ref().and_then(Output::from_resource);
-        match self.oriel.mapped_window_for_surface(surface.wl_surface()) {
-            Some(window) => shell::set_fullscreen(&mut self.oriel, &window, true, output),
+        match self.candle.mapped_window_for_surface(surface.wl_surface()) {
+            Some(window) => shell::set_fullscreen(&mut self.candle, &window, true, output),
             None => {
                 surface.with_pending_state(|state| {
                     state.states.set(xdg_toplevel::State::Fullscreen);
@@ -203,8 +203,8 @@ impl XdgShellHandler for State {
 
     fn unfullscreen_request(&mut self, surface: ToplevelSurface) {
         let pending = pending_configure_count(&surface);
-        match self.oriel.mapped_window_for_surface(surface.wl_surface()) {
-            Some(window) => shell::set_fullscreen(&mut self.oriel, &window, false, None),
+        match self.candle.mapped_window_for_surface(surface.wl_surface()) {
+            Some(window) => shell::set_fullscreen(&mut self.candle, &window, false, None),
             None => {
                 surface.with_pending_state(|state| {
                     state.states.unset(xdg_toplevel::State::Fullscreen);
@@ -217,44 +217,44 @@ impl XdgShellHandler for State {
     }
 
     fn minimize_request(&mut self, surface: ToplevelSurface) {
-        if let Some(window) = self.oriel.mapped_window_for_surface(surface.wl_surface()) {
-            shell::minimize(&mut self.oriel, &window);
+        if let Some(window) = self.candle.mapped_window_for_surface(surface.wl_surface()) {
+            shell::minimize(&mut self.candle, &window);
         }
     }
 
     fn ack_configure(&mut self, surface: WlSurface, configure: Configure) {
         if let Configure::Toplevel(configure) = configure
-            && let Some(window) = self.oriel.window_for_surface(&surface)
+            && let Some(window) = self.candle.window_for_surface(&surface)
         {
             grabs::handle_resize_ack(&window, configure.serial);
         }
     }
 
     fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
-        if let Some(window) = self.oriel.window_for_surface(surface.wl_surface()) {
+        if let Some(window) = self.candle.window_for_surface(surface.wl_surface()) {
             debug!("Toplevel destroyed");
-            shell::remove_window(&mut self.oriel, &window);
+            shell::remove_window(&mut self.candle, &window);
         }
     }
 
     fn popup_destroyed(&mut self, _surface: PopupSurface) {
-        self.oriel.queue_redraw_all();
+        self.candle.queue_redraw_all();
     }
 
     fn app_id_changed(&mut self, _surface: ToplevelSurface) {
-        self.oriel.foreign_toplevel_refresh();
+        self.candle.foreign_toplevel_refresh();
     }
 
     fn title_changed(&mut self, _surface: ToplevelSurface) {
-        self.oriel.foreign_toplevel_refresh();
+        self.candle.foreign_toplevel_refresh();
     }
 
     fn parent_changed(&mut self, surface: ToplevelSurface) {
         // Re-establish the "children above parents" invariant.
-        if let Some(parent) = surface.parent().and_then(|p| self.oriel.mapped_window_for_surface(&p))
-            && self.oriel.focused_window.as_ref() == Some(&parent)
+        if let Some(parent) = surface.parent().and_then(|p| self.candle.mapped_window_for_surface(&p))
+            && self.candle.focused_window.as_ref() == Some(&parent)
         {
-            self.oriel.focus_window(&parent);
+            self.candle.focus_window(&parent);
         }
     }
 }
@@ -279,7 +279,7 @@ fn answer_with_configure(surface: &ToplevelSurface, pending_before: usize) {
 }
 
 /// Make a popup fit on screen using its positioner's constraint adjustments.
-pub fn unconstrain_popup(oriel: &Oriel, popup: &PopupSurface) {
+pub fn unconstrain_popup(candle: &Candle, popup: &PopupSurface) {
     let kind = PopupKind::Xdg(popup.clone());
     let Ok(root) = find_popup_root_surface(&kind) else {
         return;
@@ -288,22 +288,22 @@ pub fn unconstrain_popup(oriel: &Oriel, popup: &PopupSurface) {
     // Location of the root surface's window geometry and the area the popup
     // should stay within, both in global coordinates.
     let (root_loc, area): (_, Rectangle<i32, Logical>) =
-        if let Some(window) = oriel.mapped_window_for_surface(&root) {
-            let Some(geo) = oriel.space.element_geometry(&window) else {
+        if let Some(window) = candle.mapped_window_for_surface(&root) {
+            let Some(geo) = candle.space.element_geometry(&window) else {
                 return;
             };
-            let outputs = oriel.space.outputs_for_element(&window);
+            let outputs = candle.space.outputs_for_element(&window);
             let area = outputs
                 .iter()
-                .filter_map(|o| oriel.space.output_geometry(o))
+                .filter_map(|o| candle.space.output_geometry(o))
                 .reduce(|a, b| a.merge(b))
-                .or_else(|| oriel.active_output().and_then(|o| oriel.space.output_geometry(&o)));
+                .or_else(|| candle.active_output().and_then(|o| candle.space.output_geometry(&o)));
             let Some(area) = area else {
                 return;
             };
             (geo.loc, area)
-        } else if let Some((output, layer)) = oriel.layer_for_surface(&root) {
-            let Some(output_geo) = oriel.space.output_geometry(&output) else {
+        } else if let Some((output, layer)) = candle.layer_for_surface(&root) {
+            let Some(output_geo) = candle.space.output_geometry(&output) else {
                 return;
             };
             let map = layer_map_for_output(&output);
@@ -330,10 +330,10 @@ impl XdgDialogHandler for State {
         }
         // A dialog just became modal: if its parent is focused, the dialog
         // takes over.
-        if let Some(parent) = toplevel.parent().and_then(|p| self.oriel.mapped_window_for_surface(&p))
-            && self.oriel.focused_window.as_ref() == Some(&parent)
+        if let Some(parent) = toplevel.parent().and_then(|p| self.candle.mapped_window_for_surface(&p))
+            && self.candle.focused_window.as_ref() == Some(&parent)
         {
-            self.oriel.focus_window(&parent);
+            self.candle.focus_window(&parent);
         }
     }
 }
@@ -343,7 +343,7 @@ struct TokenValidity(bool);
 
 impl XdgActivationHandler for State {
     fn activation_state(&mut self) -> &mut XdgActivationState {
-        &mut self.oriel.xdg_activation_state
+        &mut self.candle.xdg_activation_state
     }
 
     fn token_created(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData) -> bool {
@@ -351,9 +351,9 @@ impl XdgActivationHandler for State {
         // response to recent user input on a surface of the requesting
         // client that has keyboard or pointer focus. Other tokens are kept
         // (clients may still pass them on) but cannot activate.
-        let oriel = &self.oriel;
+        let candle = &self.candle;
         let valid = data.serial.as_ref().is_some_and(|(serial, seat)| {
-            if Seat::<State>::from_resource(seat).as_ref() != Some(&oriel.seat) {
+            if Seat::<State>::from_resource(seat).as_ref() != Some(&candle.seat) {
                 return false;
             }
             let Some(client) = data.client_id.as_ref() else {
@@ -362,10 +362,10 @@ impl XdgActivationHandler for State {
             let owns = |surface: Option<std::borrow::Cow<'_, WlSurface>>| {
                 surface.is_some_and(|s| s.client().is_some_and(|c| c.id() == *client))
             };
-            let keyboard_ok = oriel.keyboard.current_focus().is_some_and(|focus| owns(focus.wl_surface()))
-                && oriel.keyboard.last_enter().is_some_and(|enter| serial.is_no_older_than(&enter));
-            let pointer_ok = oriel.pointer.current_focus().is_some_and(|focus| owns(focus.wl_surface()))
-                && oriel.pointer.last_enter().is_some_and(|enter| serial.is_no_older_than(&enter));
+            let keyboard_ok = candle.keyboard.current_focus().is_some_and(|focus| owns(focus.wl_surface()))
+                && candle.keyboard.last_enter().is_some_and(|enter| serial.is_no_older_than(&enter));
+            let pointer_ok = candle.pointer.current_focus().is_some_and(|focus| owns(focus.wl_surface()))
+                && candle.pointer.last_enter().is_some_and(|enter| serial.is_no_older_than(&enter));
             keyboard_ok || pointer_ok
         });
         data.user_data.insert_if_missing(|| TokenValidity(valid));
@@ -381,22 +381,22 @@ impl XdgActivationHandler for State {
     ) {
         let valid = token_data.user_data.get::<TokenValidity>().is_some_and(|v| v.0)
             && token_data.timestamp.elapsed() < ACTIVATION_TOKEN_LIFETIME;
-        let Some(window) = self.oriel.window_for_surface(&surface) else {
+        let Some(window) = self.candle.window_for_surface(&surface) else {
             return;
         };
         if valid {
             debug!("Activating window via xdg-activation");
-            shell::activate_window(&mut self.oriel, &window);
+            shell::activate_window(&mut self.candle, &window);
         } else {
             debug!("Ignoring activation request with an invalid or stale token");
         }
-        self.oriel.xdg_activation_state.remove_token(&token);
+        self.candle.xdg_activation_state.remove_token(&token);
     }
 }
 
 impl XdgForeignHandler for State {
     fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
-        &mut self.oriel.xdg_foreign_state
+        &mut self.candle.xdg_foreign_state
     }
 }
 
@@ -411,7 +411,7 @@ impl XdgToplevelTagHandler for State {
 impl XdgSystemBellHandler for State {
     fn ring(&mut self, _surface: Option<WlSurface>) {
         // The bell is a shell concern (sound theme, visual flash); the
-        // Oriel shell will subscribe to it through its IPC once available.
+        // Candle shell will subscribe to it through its IPC once available.
         trace!("System bell");
     }
 }

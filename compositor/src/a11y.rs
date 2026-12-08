@@ -182,7 +182,7 @@ pub fn serve(loop_handle: &LoopHandle<'static, State>) {
     let (sender, receiver) = channel::channel::<Request>();
     let (events, mut outgoing) = mpsc::unbounded_channel::<(String, KeyEvent)>();
     let inserted = loop_handle.insert_source(receiver, |event, _, state| {
-        let monitor = &mut state.oriel.a11y_keyboard;
+        let monitor = &mut state.candle.a11y_keyboard;
         match event {
             Event::Msg(Request::Watch(name, on)) => {
                 info!(name, on, "Screen reader watches the keyboard");
@@ -257,13 +257,13 @@ pub fn serve(loop_handle: &LoopHandle<'static, State>) {
             Ok(())
         });
         if let Err(err) = served {
-            // Another Oriel (nested, for testing) has the name, or no bus.
+            // Another Candle (nested, for testing) has the name, or no bus.
             debug!("Not serving {NAME}: {err}");
         }
     });
     match spawned {
         Ok(_) => {
-            loop_handle.insert_idle(move |state| state.oriel.a11y_keyboard.events = Some(events));
+            loop_handle.insert_idle(move |state| state.candle.a11y_keyboard.events = Some(events));
         }
         Err(err) => warn!("Cannot serve {NAME}: {err}"),
     }

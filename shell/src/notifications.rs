@@ -210,7 +210,7 @@ impl Server {
     }
 
     fn get_server_information(&self) -> (&'static str, &'static str, &'static str, &'static str) {
-        ("Oriel", "Oriel", env!("CARGO_PKG_VERSION"), "1.2")
+        ("Candle", "Candle", env!("CARGO_PKG_VERSION"), "1.2")
     }
 
     #[zbus(signal)]

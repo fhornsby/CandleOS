@@ -34,11 +34,11 @@ impl App {
             return None;
         }
         if let Some(only) = entry.only_show_in()
-            && !only.iter().any(|d| d.eq_ignore_ascii_case("Oriel"))
+            && !only.iter().any(|d| d.eq_ignore_ascii_case("Candle"))
         {
             return None;
         }
-        if entry.not_show_in().is_some_and(|not| not.iter().any(|d| d.eq_ignore_ascii_case("Oriel"))) {
+        if entry.not_show_in().is_some_and(|not| not.iter().any(|d| d.eq_ignore_ascii_case("Candle"))) {
             return None;
         }
         let exec = entry.parse_exec().ok().filter(|e| !e.is_empty())?;
@@ -189,7 +189,7 @@ fn hash_dir(dir: &Path, hasher: &mut DefaultHasher, depth: u32) {
 pub fn default_pins(apps: &[App]) -> Vec<String> {
     const KINDS: &[&[&str]] = &[
         &[
-            "io.github.fhornsby.Oriel.Files",
+            "io.github.fhornsby.Candle.Files",
             "org.gnome.Nautilus",
             "org.kde.dolphin",
             "thunar",
@@ -199,9 +199,9 @@ pub fn default_pins(apps: &[App]) -> Vec<String> {
         &["firefox", "org.mozilla.firefox", "firefox-esr", "chromium", "google-chrome", "brave-browser"],
         &["libreoffice-writer", "org.gnome.TextEditor", "org.kde.kate", "gedit"],
         &["libreoffice-calc"],
-        &["io.github.fhornsby.Oriel.Settings", "oriel-settings", "org.gnome.Settings", "systemsettings"],
+        &["io.github.fhornsby.Candle.Settings", "candle-settings", "org.gnome.Settings", "systemsettings"],
         &[
-            "io.github.fhornsby.Oriel.Terminal",
+            "io.github.fhornsby.Candle.Terminal",
             "org.gnome.Console",
             "org.gnome.Terminal",
             "org.kde.konsole",
@@ -243,7 +243,7 @@ pub fn spawn(argv: &[String]) {
 
 /// File managers to open folders with when none is the default, best first.
 const FILE_MANAGERS: &[&str] =
-    &["oriel-files", "nautilus", "nemo", "thunar", "pcmanfm-qt", "pcmanfm", "dolphin"];
+    &["candle-files", "nautilus", "nemo", "thunar", "pcmanfm-qt", "pcmanfm", "dolphin"];
 
 /// Open a folder or file with the default application.
 ///

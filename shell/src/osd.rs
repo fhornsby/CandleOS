@@ -115,7 +115,7 @@ impl Shell {
                         keyboard_interactivity: KeyboardInteractivity::None,
                         output_option: OutputOption::LastOutput,
                         events_transparent: true,
-                        namespace: Some("oriel-popup".into()),
+                        namespace: Some("candle-popup".into()),
                     },
                     id,
                 })

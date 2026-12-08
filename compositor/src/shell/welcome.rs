@@ -33,11 +33,11 @@ use tracing::{debug, warn};
 
 use super::decorations::{Label, draw_label};
 
-static DEFAULT_WALLPAPER: &[u8] = include_bytes!("../../../resources/wallpapers/oriel-default.jpg");
-const DEFAULT_NAME: &str = "oriel-default.jpg";
+static DEFAULT_WALLPAPER: &[u8] = include_bytes!("../../../resources/wallpapers/candle-default.jpg");
+const DEFAULT_NAME: &str = "candle-default.jpg";
 /// The default wallpaper's colour on the welcome screen, on average: what
-/// shows without a picture (`resources/oriel-greeter` and
-/// `resources/oriel-session` give the text console the same).
+/// shows without a picture (`resources/candle-greeter` and
+/// `resources/candle-session` give the text console the same).
 pub const HANDOVER: (u8, u8, u8) = (0x42, 0x58, 0x8d);
 const SPINNER: f32 = 34.0;
 /// One turn of the spinner, in seconds.
@@ -258,7 +258,7 @@ fn configured_wallpaper() -> Option<PathBuf> {
 fn default_wallpaper() -> Option<PathBuf> {
     let dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     dirs.split(':')
-        .map(|dir| PathBuf::from(dir).join("backgrounds/oriel").join(DEFAULT_NAME))
+        .map(|dir| PathBuf::from(dir).join("backgrounds/candle").join(DEFAULT_NAME))
         .find(|p| p.exists())
 }
 
@@ -271,7 +271,7 @@ mod tests {
     fn scripts_colour_the_console_like_the_welcome_screen() {
         let (r, g, b) = HANDOVER;
         let escape = format!("\\033]P0{r:02x}{g:02x}{b:02x}");
-        for script in ["oriel-greeter", "oriel-session"] {
+        for script in ["candle-greeter", "candle-session"] {
             let text =
                 std::fs::read_to_string(format!("{}/../resources/{script}", env!("CARGO_MANIFEST_DIR")))
                     .expect("script");

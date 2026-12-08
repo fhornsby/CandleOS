@@ -1,0 +1,3 @@
+# PAM service for the Candle lock screen (candle-shell lock): unlock with
+# the same password as for logging in. Install to /etc/pam.d/candle-lock.
+auth include login

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Session entry point started by the display manager (see oriel.desktop).
+# Session entry point started by the display manager (see candle.desktop).
 #
 # Can also be run by hand from a text console.
 set -e
 
-# Find oriel-compositor and oriel-shell next to this script, whatever PATH
+# Find candle-compositor and candle-shell next to this script, whatever PATH
 # the display manager gives the session.
 self=$(readlink -f "$0")
 here=$(dirname "$self")
@@ -17,18 +17,18 @@ esac
 # runtime directory Wayland needs (FreeBSD's pam_xdg does, when enabled), a
 # session bus, or the ConsoleKit2 session polkit asks about: make them.
 if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
-    XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/oriel-runtime-$(id -u)
+    XDG_RUNTIME_DIR=${TMPDIR:-/tmp}/candle-runtime-$(id -u)
     mkdir -m 0700 "$XDG_RUNTIME_DIR" 2>/dev/null || true
     if [ -L "$XDG_RUNTIME_DIR" ] || [ ! -d "$XDG_RUNTIME_DIR" ] \
         || [ -z "$(find "$XDG_RUNTIME_DIR" -maxdepth 0 -user "$(id -u)")" ]; then
-        echo "oriel-session: $XDG_RUNTIME_DIR is not yours; set XDG_RUNTIME_DIR" >&2
+        echo "candle-session: $XDG_RUNTIME_DIR is not yours; set XDG_RUNTIME_DIR" >&2
         exit 1
     fi
     chmod 0700 "$XDG_RUNTIME_DIR"
     export XDG_RUNTIME_DIR
 fi
-if [ -z "${ORIEL_SESSION_WRAPPED:-}" ] && [ ! -d /run/systemd/system ]; then
-    export ORIEL_SESSION_WRAPPED=1
+if [ -z "${CANDLE_SESSION_WRAPPED:-}" ] && [ ! -d /run/systemd/system ]; then
+    export CANDLE_SESSION_WRAPPED=1
     wrap=
     if [ -z "${XDG_SESSION_COOKIE:-}" ] && command -v ck-launch-session >/dev/null 2>&1; then
         wrap=ck-launch-session
@@ -41,8 +41,8 @@ if [ -z "${ORIEL_SESSION_WRAPPED:-}" ] && [ ! -d /run/systemd/system ]; then
     [ -n "$wrap" ] && exec $wrap "$self" "$@"
 fi
 
-export XDG_CURRENT_DESKTOP=Oriel
-export XDG_SESSION_DESKTOP=Oriel
+export XDG_CURRENT_DESKTOP=Candle
+export XDG_SESSION_DESKTOP=Candle
 export XDG_SESSION_TYPE=wayland
 
 # Toolkits: prefer native Wayland. Avalonia apps still default to X11 unless
@@ -51,14 +51,14 @@ export QT_QPA_PLATFORM="wayland;xcb"
 export GDK_BACKEND="wayland,x11"
 export SDL_VIDEODRIVER="wayland,x11"
 export MOZ_ENABLE_WAYLAND=1
-# Qt apps go through the portal for file dialogs (Oriel Files) and, from
+# Qt apps go through the portal for file dialogs (Candle Files) and, from
 # Qt 6.5, the colour scheme; without the plugin Qt keeps its own theme.
 export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
 export _JAVA_AWT_WM_NONREPARENTING=1
 
 # The compositor's output goes to a log file (and the journal when started
 # by a display manager). The previous session's log is kept as .old.
-log_dir=${XDG_STATE_HOME:-$HOME/.local/state}/oriel
+log_dir=${XDG_STATE_HOME:-$HOME/.local/state}/candle
 mkdir -p "$log_dir"
 log=$log_dir/session.log
 [ -f "$log" ] && mv -f "$log" "$log.old"
@@ -83,12 +83,12 @@ if [ -t 2 ]; then
     # Started by hand from a text console: the screen belongs to the
     # compositor while it runs, so say what went wrong once it exits.
     status=0
-    oriel-compositor "$@" >"$log" 2>&1 || status=$?
+    candle-compositor "$@" >"$log" 2>&1 || status=$?
     # The console as it was: its own colours, the cursor back.
     printf '%b\033[2J\033[H\033[?25h' "$unpalette" >&2
     if [ "$status" -ne 0 ]; then
         # Warnings, errors and the final error message, without backtraces.
-        echo "oriel-compositor exited with status $status. From $log:" >&2
+        echo "candle-compositor exited with status $status. From $log:" >&2
         awk '/ (ERROR|WARN) /{print; next} /^Error:/{p=1} /^Stack backtrace:/{p=0} p' "$log" | tail -n 30 >&2
         echo "(the whole log is in $log)" >&2
     fi
@@ -96,7 +96,7 @@ if [ -t 2 ]; then
 fi
 
 if [ "$systemd_user" -eq 1 ] && command -v systemd-cat >/dev/null 2>&1; then
-    oriel-compositor "$@" 2>&1 | tee "$log" | systemd-cat --identifier=oriel-compositor
+    candle-compositor "$@" 2>&1 | tee "$log" | systemd-cat --identifier=candle-compositor
 else
-    exec oriel-compositor "$@" >"$log" 2>&1
+    exec candle-compositor "$@" >"$log" 2>&1
 fi

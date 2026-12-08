@@ -67,9 +67,9 @@ public static class Program
         if (runtime == null)
             lines.Add("XDG_RUNTIME_DIR is not set: log in on a console (not su/sudo) so logind creates /run/user/$UID.");
         else if (sockets.Length == 0)
-            lines.Add("No compositor is running for this user. Start oriel-compositor first.");
+            lines.Add("No compositor is running for this user. Start candle-compositor first.");
         else if (display == null || !sockets.Contains(display))
-            lines.Add($"Start the app from the Oriel start menu or a terminal inside Oriel, or run it with WAYLAND_DISPLAY={sockets[0]}.");
+            lines.Add($"Start the app from the Candle start menu or a terminal inside Candle, or run it with WAYLAND_DISPLAY={sockets[0]}.");
         return string.Join(Environment.NewLine, lines);
     }
 
@@ -110,7 +110,7 @@ public class SmokeWindow : Window
 
     public SmokeWindow()
     {
-        Title = "Avalonia on Oriel";
+        Title = "Avalonia on Candle";
         Width = 640;
         Height = 400;
         _textBox = new TextBox { PlaceholderText = "Type here", Width = 300 };
@@ -127,7 +127,7 @@ public class SmokeWindow : Window
                 Spacing = 12,
                 Children =
                 {
-                    new TextBlock { Text = "Avalonia.Wayland on the Oriel compositor", FontSize = 20 },
+                    new TextBlock { Text = "Avalonia.Wayland on the Candle compositor", FontSize = 20 },
                     _textBox,
                     _menuButton,
                     new ComboBox { ItemsSource = new[] { "One", "Two", "Three" }, SelectedIndex = 0 },
@@ -196,10 +196,10 @@ public class SmokeWindow : Window
         var clipboard = Clipboard;
         if (clipboard != null)
         {
-            await clipboard.SetTextAsync("oriel-clipboard-check");
+            await clipboard.SetTextAsync("candle-clipboard-check");
             await Task.Delay(200);
             var text = await clipboard.TryGetTextAsync();
-            Check(text == "oriel-clipboard-check", "clipboard", $"read back {text ?? "<null>"}");
+            Check(text == "candle-clipboard-check", "clipboard", $"read back {text ?? "<null>"}");
         }
 
         var summary = _failures.Count == 0 ? "ALL CHECKS PASSED" : $"FAILED: {string.Join(", ", _failures)}";
@@ -213,14 +213,14 @@ public class SmokeWindow : Window
     }
 }
 
-/// A translucent window in the Oriel style: a frosted sidebar and a
+/// A translucent window in the Candle style: a frosted sidebar and a
 /// lighter content area. Blur behind it comes from the compositor (the
 /// `blur.app-ids` rule; Avalonia's Wayland backend has no blur API).
 public class ShowcaseWindow : Window
 {
     public ShowcaseWindow()
     {
-        Title = "Avalonia on Oriel";
+        Title = "Avalonia on Candle";
         Width = 720;
         Height = 440;
         TransparencyLevelHint = new[] { WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent };
@@ -253,7 +253,7 @@ public class ShowcaseWindow : Window
                 Children =
                 {
                     new TextBlock { Text = "Translucent Avalonia window", FontSize = 20, FontWeight = FontWeight.SemiBold },
-                    new TextBlock { Text = "Server-side title bar and background blur by the Oriel compositor.", TextWrapping = TextWrapping.Wrap },
+                    new TextBlock { Text = "Server-side title bar and background blur by the Candle compositor.", TextWrapping = TextWrapping.Wrap },
                     new Button { Content = "A button" },
                 },
             },

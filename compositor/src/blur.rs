@@ -42,7 +42,7 @@ use tracing::{debug, warn};
 
 use crate::{
     config::BlurConfig,
-    render::{CLEAR_COLOR, OrielRenderer, OutputRenderElement},
+    render::{CLEAR_COLOR, CandleRenderer, OutputRenderElement},
 };
 
 /// Where the blur shows, in output-local physical pixels.
@@ -196,7 +196,7 @@ pub fn blur_element<R>(
     scale: Scale<f64>,
 ) -> Option<OutputRenderElement<R>>
 where
-    R: OrielRenderer,
+    R: CandleRenderer,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     if !renderer.supports_blur() {
@@ -242,7 +242,7 @@ where
 }
 
 impl BlurCache {
-    fn new<R: OrielRenderer>(
+    fn new<R: CandleRenderer>(
         renderer: &mut R,
         capture: Rectangle<i32, Physical>,
         config: &BlurConfig,
@@ -287,7 +287,7 @@ impl BlurCache {
         surface: &[OutputRenderElement<R>],
     ) -> anyhow::Result<()>
     where
-        R: OrielRenderer,
+        R: CandleRenderer,
         R::TextureId: Clone + Texture + Send + 'static,
     {
         let offset = Point::from((-self.capture.loc.x, -self.capture.loc.y));

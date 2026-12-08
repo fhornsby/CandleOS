@@ -1,6 +1,6 @@
 //! "Allow this app to…?": the yes/no question xdg-desktop-portal asks
 //! before granting an app something (a screenshot, for a sandboxed app),
-//! shown by Oriel Files (`oriel-files --ask …`).
+//! shown by Candle Files (`candle-files --ask …`).
 
 use tracing::info;
 use zbus::{ObjectServer, interface, zvariant::ObjectPath};

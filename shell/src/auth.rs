@@ -100,7 +100,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("oriel-auth".into()),
+                    namespace: Some("candle-auth".into()),
                 },
                 id: surface,
             },

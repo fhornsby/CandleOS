@@ -1,6 +1,6 @@
 //! Smithay protocol handler implementations for [`State`].
 //!
-//! Every protocol global created in [`crate::state::Oriel::new`] needs its
+//! Every protocol global created in [`crate::state::Candle::new`] needs its
 //! handler trait implemented here; `delegate_dispatch2!` then routes all
 //! Wayland requests to Smithay's implementations.
 
@@ -38,7 +38,7 @@ pub fn client_compositor_state(client: &Client) -> &CompositorClientState {
     if let Some(state) = client.get_data::<ClientState>() {
         return &state.compositor_state;
     }
-    panic!("client without Oriel client data");
+    panic!("client without Candle client data");
 }
 
 impl OutputHandler for State {
@@ -55,17 +55,17 @@ impl FractionalScaleHandler for State {
         while let Some(parent) = get_parent(&root) {
             root = parent;
         }
-        let oriel = &self.oriel;
+        let candle = &self.candle;
         let output = with_states(&surface, |states| {
             smithay::desktop::utils::surface_primary_scanout_output(&surface, states)
         })
         .or_else(|| {
-            oriel
+            candle
                 .mapped_window_for_surface(&root)
-                .and_then(|w| oriel.space.outputs_for_element(&w).into_iter().next())
+                .and_then(|w| candle.space.outputs_for_element(&w).into_iter().next())
         })
-        .or_else(|| oriel.layer_for_surface(&root).map(|(o, _)| o))
-        .or_else(|| oriel.active_output());
+        .or_else(|| candle.layer_for_surface(&root).map(|(o, _)| o))
+        .or_else(|| candle.active_output());
         if let Some(output) = output {
             with_states(&surface, |states| {
                 crate::utils::send_scale_transform_to(&surface, states, &output);

@@ -1,34 +1,34 @@
 #!/bin/sh
-# Install Oriel on FreeBSD (14 or newer). install.sh runs this on FreeBSD.
+# Install Candle on FreeBSD (14 or newer). install.sh runs this on FreeBSD.
 #
 #   ./install-freebsd.sh                 install packages, build, install
-#   ./install-freebsd.sh --tty-autostart also start Oriel when you log in
+#   ./install-freebsd.sh --tty-autostart also start Candle when you log in
 #                                        on the first console (ttyv0)
 #   ./install-freebsd.sh --no-deps       skip pkg (packages already installed)
 #   ./install-freebsd.sh --uninstall     remove what a previous run installed
 #
 # Run it as your normal user from a checkout; it asks for sudo (or doas)
-# when it needs it. Rust comes from rustup (per user), since Oriel pins a
+# when it needs it. Rust comes from rustup (per user), since Candle pins a
 # newer Rust than the packaged one.
 #
-# What it sets up besides Oriel itself:
+# What it sets up besides Candle itself:
 # * seatd, which lets you open the screen and input devices without root
 #   (you join the video group), and dbus;
 # * the operator group for you, so the start menu can restart, shut down
 #   and sleep (shutdown(8) and zzz(8));
 # * the lock screen's password check, through unix-selfauth-helper (as for
 #   swaylock: FreeBSD's pam_unix only works as root);
-# * Oriel in the session list of SDDM or ly, if you use one. greetd, which
-#   Oriel's own login screen needs, is not in FreeBSD's ports.
+# * Candle in the session list of SDDM or ly, if you use one. greetd, which
+#   Candle's own login screen needs, is not in FreeBSD's ports.
 #
 # The screen needs a DRM driver: drm-kmod's i915kms, amdgpu or radeonkms.
 # The script says which one the computer wants but does not load it. In a
 # virtual machine without one, it installs a minimal Xorg instead, for
-# Oriel to run in a full-screen window of (see the end, and docs/freebsd.md).
+# Candle to run in a full-screen window of (see the end, and docs/freebsd.md).
 set -eu
 
 PREFIX=/usr/local
-MANIFEST=$PREFIX/share/oriel/installed-files
+MANIFEST=$PREFIX/share/candle/installed-files
 INTER_URL=https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip
 INTER_SHA256=9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e
 
@@ -50,7 +50,7 @@ for arg in "$@"; do
 done
 
 major=$(uname -r | cut -d. -f1)
-[ "$major" -ge 14 ] 2>/dev/null || warn "FreeBSD $(uname -r) is older than 14; Oriel is tested on 14 and newer"
+[ "$major" -ge 14 ] 2>/dev/null || warn "FreeBSD $(uname -r) is older than 14; Candle is tested on 14 and newer"
 
 user=$(id -un)
 if [ "$(id -u)" -eq 0 ]; then
@@ -77,10 +77,10 @@ if [ $uninstall -eq 1 ]; then
         $SUDO rm -f "$file"
     done < "$MANIFEST"
     $SUDO rm -f "$MANIFEST"
-    $SUDO rmdir "$PREFIX/share/oriel" "$PREFIX/share/backgrounds/oriel" "$PREFIX/share/fonts/Inter" 2>/dev/null || true
+    $SUDO rmdir "$PREFIX/share/candle" "$PREFIX/share/backgrounds/candle" "$PREFIX/share/fonts/Inter" 2>/dev/null || true
     for file in $profile_files; do
-        if grep -q '# oriel-tty-autostart' "$file" 2>/dev/null; then
-            sed -i '' '/# oriel-tty-autostart/,/# end oriel-tty-autostart/d' "$file"
+        if grep -q '# candle-tty-autostart' "$file" 2>/dev/null; then
+            sed -i '' '/# candle-tty-autostart/,/# end candle-tty-autostart/d' "$file"
             say "Removed the console autostart from $file"
         fi
     done
@@ -125,7 +125,7 @@ case $gpu in
 esac
 drm_loaded=0
 ls /dev/dri/card* >/dev/null 2>&1 && drm_loaded=1
-# Without either (most virtual machines), Oriel runs in a full-screen
+# Without either (most virtual machines), Candle runs in a full-screen
 # window of Xorg (UEFI framebuffer or VESA), which needs these too; winit,
 # which draws that window, loads the X libraries itself.
 xorg=0
@@ -187,14 +187,14 @@ done
 
 src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
 if [ -z "$src" ] || [ ! -f "$src/shell/Cargo.toml" ]; then
-    src=$HOME/.local/src/oriel
-    repo=${ORIEL_REPO:-https://github.com/fhornsby/Oriel.git}
+    src=$HOME/.local/src/candle
+    repo=${CANDLE_REPO:-https://github.com/fhornsby/Lindos.git}
     if [ -d "$src/.git" ]; then
         say "Updating $src"
         git -C "$src" pull --ff-only
     else
         say "Cloning $repo to $src"
-        git clone ${ORIEL_REF:+--branch "$ORIEL_REF"} "$repo" "$src"
+        git clone ${CANDLE_REF:+--branch "$CANDLE_REF"} "$repo" "$src"
     fi
 fi
 cd "$src"
@@ -217,7 +217,7 @@ rustup show active-toolchain >/dev/null 2>&1 || rustup toolchain install 2>/dev/
 # --------------------------------------------------------------------------
 
 say "Building the compositor and portal (a few minutes the first time)"
-cargo build --release --locked -p oriel-compositor -p oriel-portal
+cargo build --release --locked -p candle-compositor -p candle-portal
 say "Building the shell"
 cargo build --release --locked --manifest-path shell/Cargo.toml
 
@@ -226,7 +226,7 @@ cargo build --release --locked --manifest-path shell/Cargo.toml
 # --------------------------------------------------------------------------
 
 say "Installing to $PREFIX ($SUDO)"
-installed=$(mktemp -t oriel-install)
+installed=$(mktemp -t candle-install)
 put() { # mode source destination [install options]
     $SUDO mkdir -p "$(dirname "$3")"
     # shellcheck disable=SC2086
@@ -234,29 +234,29 @@ put() { # mode source destination [install options]
     echo "$3" >> "$installed"
 }
 # Stripped: the release profile keeps line tables for development.
-put 755 target/release/oriel-compositor "$PREFIX/bin/oriel-compositor" -s
-put 755 shell/target/release/oriel-shell "$PREFIX/bin/oriel-shell" -s
-put 755 resources/oriel-session "$PREFIX/bin/oriel-session"
-put 644 resources/wallpapers/oriel-default.jpg "$PREFIX/share/backgrounds/oriel/oriel-default.jpg"
-put 755 target/release/oriel-portal "$PREFIX/libexec/oriel-portal" -s
-put 644 resources/oriel-portals.conf "$PREFIX/share/xdg-desktop-portal/oriel-portals.conf"
-put 644 resources/oriel.portal "$PREFIX/share/xdg-desktop-portal/portals/oriel.portal"
-portal_service=$(mktemp -t oriel-portal)
-sed "s|@PREFIX@|$PREFIX|" resources/org.freedesktop.impl.portal.desktop.oriel.service > "$portal_service"
-put 644 "$portal_service" "$PREFIX/share/dbus-1/services/org.freedesktop.impl.portal.desktop.oriel.service"
+put 755 target/release/candle-compositor "$PREFIX/bin/candle-compositor" -s
+put 755 shell/target/release/candle-shell "$PREFIX/bin/candle-shell" -s
+put 755 resources/candle-session "$PREFIX/bin/candle-session"
+put 644 resources/wallpapers/candle-default.jpg "$PREFIX/share/backgrounds/candle/candle-default.jpg"
+put 755 target/release/candle-portal "$PREFIX/libexec/candle-portal" -s
+put 644 resources/candle-portals.conf "$PREFIX/share/xdg-desktop-portal/candle-portals.conf"
+put 644 resources/candle.portal "$PREFIX/share/xdg-desktop-portal/portals/candle.portal"
+portal_service=$(mktemp -t candle-portal)
+sed "s|@PREFIX@|$PREFIX|" resources/org.freedesktop.impl.portal.desktop.candle.service > "$portal_service"
+put 644 "$portal_service" "$PREFIX/share/dbus-1/services/org.freedesktop.impl.portal.desktop.candle.service"
 rm -f "$portal_service"
-put 644 resources/pam.d/oriel-lock.freebsd "$PREFIX/etc/pam.d/oriel-lock"
+put 644 resources/pam.d/candle-lock.freebsd "$PREFIX/etc/pam.d/candle-lock"
 # For SDDM and ly; point it at the binary we installed.
-session=$(mktemp -t oriel-session)
-sed "s|^Exec=.*|Exec=$PREFIX/bin/oriel-session|" resources/oriel.desktop > "$session"
-put 644 "$session" "$PREFIX/share/wayland-sessions/oriel.desktop"
+session=$(mktemp -t candle-session)
+sed "s|^Exec=.*|Exec=$PREFIX/bin/candle-session|" resources/candle.desktop > "$session"
+put 644 "$session" "$PREFIX/share/wayland-sessions/candle.desktop"
 rm -f "$session"
 
 # Inter, the shell's typeface, is not in FreeBSD's ports: the upstream
 # release, checked against the hash it had when this script was written.
 if ! fc-list 2>/dev/null | grep -q 'Inter'; then
     say "Installing the Inter typeface"
-    work=$(mktemp -d -t oriel-inter)
+    work=$(mktemp -d -t candle-inter)
     if fetch -q -o "$work/inter.zip" "$INTER_URL" \
         && [ "$(sha256 -q "$work/inter.zip")" = "$INTER_SHA256" ] \
         && unzip -q -d "$work" "$work/inter.zip" 'extras/ttf/Inter-*.ttf' LICENSE.txt; then
@@ -284,38 +284,38 @@ rm -f "$installed"
 
 if [ $tty_autostart -eq 1 ]; then
     for file in $profile_files; do
-        grep -q '# oriel-tty-autostart' "$file" 2>/dev/null && continue
+        grep -q '# candle-tty-autostart' "$file" 2>/dev/null && continue
         case $file in
             *.login)
                 # tcsh, the shell of older FreeBSD accounts.
                 [ -f "$file" ] || continue
                 cat >> "$file" <<'EOF'
-# oriel-tty-autostart (added by Oriel install-freebsd.sh; remove with --uninstall)
-if ( ! $?WAYLAND_DISPLAY && ! $?DISPLAY && `tty` == /dev/ttyv0 ) exec /usr/local/bin/oriel-session
-# end oriel-tty-autostart
+# candle-tty-autostart (added by Candle install-freebsd.sh; remove with --uninstall)
+if ( ! $?WAYLAND_DISPLAY && ! $?DISPLAY && `tty` == /dev/ttyv0 ) exec /usr/local/bin/candle-session
+# end candle-tty-autostart
 EOF
                 ;;
             *)
                 cat >> "$file" <<'EOF'
-# oriel-tty-autostart (added by Oriel install-freebsd.sh; remove with --uninstall)
+# candle-tty-autostart (added by Candle install-freebsd.sh; remove with --uninstall)
 if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ] && [ "$(tty)" = /dev/ttyv0 ]; then
-    exec /usr/local/bin/oriel-session
+    exec /usr/local/bin/candle-session
 fi
-# end oriel-tty-autostart
+# end candle-tty-autostart
 EOF
                 ;;
         esac
     done
-    say "Oriel now starts when you log in on the first console (ttyv0)"
+    say "Candle now starts when you log in on the first console (ttyv0)"
 fi
 
-say "Oriel is installed."
+say "Candle is installed."
 cat <<EOF
 
   Start it:
     * from a text console: log in and run
-        oriel-session$( [ $tty_autostart -eq 1 ] && printf '\n      (on the first console it starts by itself)')
-    * from SDDM or ly: pick "Oriel" in the session list.
+        candle-session$( [ $tty_autostart -eq 1 ] && printf '\n      (on the first console it starts by itself)')
+    * from SDDM or ly: pick "Candle" in the session list.
 EOF
 if [ $drm_loaded -eq 0 ]; then
     if [ -n "$gpu_driver" ]; then
@@ -330,9 +330,9 @@ EOF
         cat <<EOF
 
   No DRM driver is loaded (/dev/dri is empty), as in most virtual machines,
-  so the console and SDDM ways above cannot show Oriel. Run it in a
+  so the console and SDDM ways above cannot show Candle. Run it in a
   full-screen window of Xorg instead (installed above), from a console:
-      ORIEL_WINIT_FULLSCREEN=1 startx $PREFIX/bin/oriel-session
+      CANDLE_WINIT_FULLSCREEN=1 startx $PREFIX/bin/candle-session
 EOF
     fi
 fi
@@ -341,8 +341,8 @@ cat <<EOF
   Keys: Super opens the start menu, Super+Return a terminal (Alacritty),
   Super+Q closes a window, Super+L locks, Super+Shift+E logs out.
 
-  Settings: ~/.config/oriel/compositor.toml and shell.toml
-  (examples in $src/resources). Log: ~/.local/state/oriel/session.log
+  Settings: ~/.config/candle/compositor.toml and shell.toml
+  (examples in $src/resources). Log: ~/.local/state/candle/session.log
   More: $src/docs/freebsd.md
 EOF
 if [ -n "$groups_added" ]; then

@@ -1,4 +1,4 @@
-//! The Oriel shell: taskbar, start menu and wallpaper.
+//! The Candle shell: taskbar, start menu and wallpaper.
 //!
 //! One iced daemon drives every surface: a taskbar layer surface per output
 //! (created by iced_layershell as outputs appear) and, when open, the start
@@ -69,8 +69,8 @@ use crate::{
 fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_env("ORIEL_LOG")
-                .unwrap_or_else(|_| "oriel_shell=info,warn".into()),
+            tracing_subscriber::EnvFilter::try_from_env("CANDLE_LOG")
+                .unwrap_or_else(|_| "candle_shell=info,warn".into()),
         )
         .with_writer(std::io::stderr)
         .init();
@@ -80,13 +80,16 @@ fn main() -> anyhow::Result<()> {
         None => {}
         Some("-h" | "--help") => {
             let commands: Vec<&str> = ipc::Command::ALL.iter().map(|(name, _)| *name).collect();
-            println!("Usage: oriel-shell [lock | greeter [--session COMMAND...] | {}]", commands.join(" | "));
+            println!(
+                "Usage: candle-shell [lock | greeter [--session COMMAND...] | {}]",
+                commands.join(" | ")
+            );
             return Ok(());
         }
         Some("lock") => return lock::run(),
         Some("greeter") => return lock::run_greeter(args),
         Some("-V" | "--version") => {
-            println!("oriel-shell {}", env!("CARGO_PKG_VERSION"));
+            println!("candle-shell {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
         Some(command) => {
@@ -98,7 +101,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     if ipc::already_running() {
-        anyhow::bail!("oriel-shell is already running on this display");
+        anyhow::bail!("candle-shell is already running on this display");
     }
 
     iced_layershell::daemon(Shell::new, Shell::namespace, Shell::update, Shell::view)
@@ -278,7 +281,7 @@ pub enum Message {
     Tick,
     Resized(Id, iced::Size),
     CheckApps,
-    /// ~/.config/oriel/settings.toml changed.
+    /// ~/.config/candle/settings.toml changed.
     DesktopSettings(desktop::DesktopSettings),
     /// An output appeared: give it a wallpaper.
     OutputAdded(String),
@@ -460,7 +463,7 @@ impl Shell {
     }
 
     fn namespace() -> String {
-        "oriel-shell".into()
+        "candle-shell".into()
     }
 
     fn subscription(&self) -> Subscription<Message> {
@@ -1093,7 +1096,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("oriel-start-menu".into()),
+                    namespace: Some("candle-start-menu".into()),
                 },
                 id,
             }))

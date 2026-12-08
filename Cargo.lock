@@ -297,6 +297,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "candle-compositor"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "bitflags 2.13.2",
+ "clap",
+ "cosmic-text",
+ "futures-util",
+ "image",
+ "libc",
+ "pipewire",
+ "png 0.17.16",
+ "serde",
+ "serde_json",
+ "smithay",
+ "smithay-drm-extras",
+ "thiserror 2.0.21",
+ "tiny-skia",
+ "tokio",
+ "toml 0.8.23",
+ "tracing",
+ "tracing-subscriber",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-plasma",
+ "x11rb",
+ "xcursor",
+ "zbus",
+]
+
+[[package]]
+name = "candle-portal"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "zbus",
+]
+
+[[package]]
+name = "candle-protocol-check"
+version = "0.0.1"
+dependencies = [
+ "libc",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
 name = "cc"
 version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1639,59 +1692,6 @@ checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
 dependencies = [
  "futures-core",
  "pin-project-lite",
-]
-
-[[package]]
-name = "oriel-compositor"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "bitflags 2.13.2",
- "clap",
- "cosmic-text",
- "futures-util",
- "image",
- "libc",
- "pipewire",
- "png 0.17.16",
- "serde",
- "serde_json",
- "smithay",
- "smithay-drm-extras",
- "thiserror 2.0.21",
- "tiny-skia",
- "tokio",
- "toml 0.8.23",
- "tracing",
- "tracing-subscriber",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-plasma",
- "x11rb",
- "xcursor",
- "zbus",
-]
-
-[[package]]
-name = "oriel-portal"
-version = "0.0.1"
-dependencies = [
- "anyhow",
- "futures-util",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "zbus",
-]
-
-[[package]]
-name = "oriel-protocol-check"
-version = "0.0.1"
-dependencies = [
- "libc",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
 ]
 
 [[package]]

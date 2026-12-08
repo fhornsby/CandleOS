@@ -34,7 +34,7 @@ use super::{
     switcher::{self, CacheKey, GAP, PAD, THUMB, ThumbnailElement},
     window_state,
 };
-use crate::state::{Oriel, State};
+use crate::state::{Candle, State};
 
 /// Space between the card and the edges of the free half.
 const MARGIN: i32 = 8;
@@ -61,9 +61,9 @@ struct Layout {
 }
 
 impl SnapAssist {
-    fn layout(&self, oriel: &Oriel) -> Option<Layout> {
-        let output_loc = oriel.space.output_geometry(&self.output)?.loc;
-        let free = snap::zone_area(oriel, &self.output, self.zone);
+    fn layout(&self, candle: &Candle) -> Option<Layout> {
+        let output_loc = candle.space.output_geometry(&self.output)?.loc;
+        let free = snap::zone_area(candle, &self.output, self.zone);
         let card = Rectangle::new(
             free.loc - output_loc + Point::from((MARGIN, MARGIN)),
             (free.size - Size::from((2 * MARGIN, 2 * MARGIN))).clamp((1, 1), free.size),
@@ -88,38 +88,38 @@ impl SnapAssist {
     }
 
     /// The thumbnail at `pos` (global).
-    fn cell_at(&self, oriel: &Oriel, pos: Point<f64, Logical>) -> Option<usize> {
-        let output_loc = oriel.space.output_geometry(&self.output)?.loc;
+    fn cell_at(&self, candle: &Candle, pos: Point<f64, Logical>) -> Option<usize> {
+        let output_loc = candle.space.output_geometry(&self.output)?.loc;
         let local = pos - output_loc.to_f64();
-        self.layout(oriel)?.cells.iter().position(|c| c.to_f64().contains(local))
+        self.layout(candle)?.cells.iter().position(|c| c.to_f64().contains(local))
     }
 
     /// Whether `pos` (global) is on the card.
-    fn contains(&self, oriel: &Oriel, pos: Point<f64, Logical>) -> bool {
-        let Some(output_loc) = oriel.space.output_geometry(&self.output).map(|g| g.loc) else {
+    fn contains(&self, candle: &Candle, pos: Point<f64, Logical>) -> bool {
+        let Some(output_loc) = candle.space.output_geometry(&self.output).map(|g| g.loc) else {
             return false;
         };
-        self.layout(oriel).is_some_and(|l| l.card.to_f64().contains(pos - output_loc.to_f64()))
+        self.layout(candle).is_some_and(|l| l.card.to_f64().contains(pos - output_loc.to_f64()))
     }
 }
 
 /// `window` was just snapped into `zone` by the user: offer the other
 /// windows for the other half, if it is free and there are any.
 pub fn offer(state: &mut State, window: &Window, zone: Zone, keyboard: bool) {
-    let oriel = &mut state.oriel;
-    if !matches!(zone, Zone::Left | Zone::Right) || oriel.lock_state.is_locked() {
+    let candle = &mut state.candle;
+    if !matches!(zone, Zone::Left | Zone::Right) || candle.lock_state.is_locked() {
         return;
     }
-    let Some(output) = output_for_window(oriel, window) else {
+    let Some(output) = output_for_window(candle, window) else {
         return;
     };
     let free = zone.opposite_half();
     let taken =
-        snap::snapped_on(oriel, &output).iter().any(|(w, z)| w != window && z.is_left() == free.is_left());
+        snap::snapped_on(candle, &output).iter().any(|(w, z)| w != window && z.is_left() == free.is_left());
     if taken {
         return;
     }
-    let windows: Vec<Window> = switcher::candidates(oriel)
+    let windows: Vec<Window> = switcher::candidates(candle)
         .into_iter()
         .filter(|w| w != window && window_state(w).fullscreen_output.is_none())
         .collect();
@@ -127,8 +127,8 @@ pub fn offer(state: &mut State, window: &Window, zone: Zone, keyboard: bool) {
         return;
     }
     close(state);
-    let oriel = &mut state.oriel;
-    oriel.snap_assist = Some(SnapAssist {
+    let candle = &mut state.candle;
+    candle.snap_assist = Some(SnapAssist {
         output,
         zone: free,
         snapped: window.clone(),
@@ -136,10 +136,10 @@ pub fn offer(state: &mut State, window: &Window, zone: Zone, keyboard: bool) {
         selected: keyboard.then_some(0),
         cache: None,
     });
-    oriel.cursor.set_status(CursorImageStatus::Named(CursorIcon::Default));
-    oriel.queue_redraw_all();
+    candle.cursor.set_status(CursorImageStatus::Named(CursorIcon::Default));
+    candle.queue_redraw_all();
 
-    let pointer = oriel.pointer.clone();
+    let pointer = candle.pointer.clone();
     let start_data =
         PointerGrabStartData { focus: None, button: GRAB_MARK, location: pointer.current_location() };
     pointer.set_grab(state, AssistGrab { start_data }, SERIAL_COUNTER.next_serial(), Focus::Clear);
@@ -147,11 +147,11 @@ pub fn offer(state: &mut State, window: &Window, zone: Zone, keyboard: bool) {
 
 /// Close it (and let go of the pointer).
 pub fn close(state: &mut State) {
-    if state.oriel.snap_assist.take().is_none() {
+    if state.candle.snap_assist.take().is_none() {
         return;
     }
-    state.oriel.queue_redraw_all();
-    let pointer = state.oriel.pointer.clone();
+    state.candle.queue_redraw_all();
+    let pointer = state.candle.pointer.clone();
     if pointer.grab_start_data().is_some_and(|d| d.button == GRAB_MARK) {
         pointer.unset_grab(state, SERIAL_COUNTER.next_serial(), smithay::backend::input::InputTime::now());
     }
@@ -159,7 +159,7 @@ pub fn close(state: &mut State) {
 
 /// Snap the `index`th window into the free half.
 fn pick(state: &mut State, index: usize) {
-    let Some(assist) = state.oriel.snap_assist.as_ref() else {
+    let Some(assist) = state.candle.snap_assist.as_ref() else {
         return;
     };
     let (window, zone, output) = (assist.windows.get(index).cloned(), assist.zone, assist.output.clone());
@@ -167,14 +167,14 @@ fn pick(state: &mut State, index: usize) {
     let Some(window) = window.filter(|w| w.alive()) else {
         return;
     };
-    let oriel = &mut state.oriel;
-    super::activate_window(oriel, &window);
-    snap::snap_on(oriel, &window, Some(zone), &output);
+    let candle = &mut state.candle;
+    super::activate_window(candle, &window);
+    snap::snap_on(candle, &window, Some(zone), &output);
 }
 
 /// Drop it when the window that was snapped leaves its half, or goes.
 pub fn refresh(state: &mut State) {
-    let Some(assist) = state.oriel.snap_assist.as_mut() else {
+    let Some(assist) = state.candle.snap_assist.as_mut() else {
         return;
     };
     assist.windows.retain(|w| w.alive());
@@ -189,7 +189,7 @@ pub fn refresh(state: &mut State) {
 
 /// Keys while it is open; false for keys it doesn't use (which close it).
 pub fn handle_key(state: &mut State, keysym: Keysym) -> bool {
-    let Some(assist) = state.oriel.snap_assist.as_mut() else {
+    let Some(assist) = state.candle.snap_assist.as_mut() else {
         return false;
     };
     let n = assist.windows.len();
@@ -214,7 +214,7 @@ pub fn handle_key(state: &mut State, keysym: Keysym) -> bool {
             return false;
         }
     }
-    state.oriel.queue_redraw_all();
+    state.candle.queue_redraw_all();
     true
 }
 
@@ -237,10 +237,10 @@ pub fn takes_key(keysym: Keysym) -> bool {
 
 /// A touch while it is open: pick the touched window, or close.
 pub fn handle_touch(state: &mut State, pos: Point<f64, Logical>) -> bool {
-    let Some(assist) = state.oriel.snap_assist.as_ref() else {
+    let Some(assist) = state.candle.snap_assist.as_ref() else {
         return false;
     };
-    match assist.cell_at(&state.oriel, pos) {
+    match assist.cell_at(&state.candle, pos) {
         Some(index) => pick(state, index),
         None => close(state),
     }
@@ -248,14 +248,14 @@ pub fn handle_touch(state: &mut State, pos: Point<f64, Logical>) -> bool {
 }
 
 /// The card's area on `output`, for blurring behind it.
-pub fn card_area(oriel: &Oriel, output: &Output) -> Option<Rectangle<i32, Logical>> {
-    let assist = oriel.snap_assist.as_ref().filter(|a| a.output == *output)?;
-    Some(assist.layout(oriel)?.card)
+pub fn card_area(candle: &Candle, output: &Output) -> Option<Rectangle<i32, Logical>> {
+    let assist = candle.snap_assist.as_ref().filter(|a| a.output == *output)?;
+    Some(assist.layout(candle)?.card)
 }
 
 /// Thumbnails (on top) and the card (below them), for `output`.
 pub fn elements<R>(
-    oriel: &mut Oriel,
+    candle: &mut Candle,
     renderer: &mut R,
     output: &Output,
     scale: Scale<f64>,
@@ -264,9 +264,9 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let dark = oriel.dark;
-    let layout = oriel.snap_assist.as_ref().filter(|a| a.output == *output)?.layout(oriel)?;
-    let assist = oriel.snap_assist.as_mut()?;
+    let dark = candle.dark;
+    let layout = candle.snap_assist.as_ref().filter(|a| a.output == *output)?.layout(candle)?;
+    let assist = candle.snap_assist.as_mut()?;
     let mut thumbnails = Vec::new();
     for (window, cell) in assist.windows.iter().zip(&layout.cells) {
         thumbnails.extend(switcher::thumbnail(window, renderer, cell.loc, layout.thumb, scale));
@@ -299,12 +299,12 @@ impl PointerGrab<State> for AssistGrab {
         event: &MotionEvent,
     ) {
         handle.motion(data, None, event);
-        let oriel = &mut data.oriel;
-        if let Some(assist) = oriel.snap_assist.as_ref() {
-            let hover = assist.cell_at(oriel, event.location);
+        let candle = &mut data.candle;
+        if let Some(assist) = candle.snap_assist.as_ref() {
+            let hover = assist.cell_at(candle, event.location);
             if hover.is_some() && hover != assist.selected {
-                oriel.snap_assist.as_mut().expect("open").selected = hover;
-                oriel.queue_redraw_all();
+                candle.snap_assist.as_mut().expect("open").selected = hover;
+                candle.queue_redraw_all();
             }
         }
     }
@@ -321,19 +321,19 @@ impl PointerGrab<State> for AssistGrab {
 
     fn button(&mut self, data: &mut State, handle: &mut PointerInnerHandle<'_, State>, event: &ButtonEvent) {
         let location = handle.current_location();
-        let Some(assist) = data.oriel.snap_assist.as_ref() else {
+        let Some(assist) = data.candle.snap_assist.as_ref() else {
             handle.unset_grab(self, data, event.serial, event.time, true);
             return;
         };
-        let cell = assist.cell_at(&data.oriel, location);
-        let inside = assist.contains(&data.oriel, location);
+        let cell = assist.cell_at(&data.candle, location);
+        let inside = assist.contains(&data.candle, location);
         let pressed = event.state == smithay::backend::input::ButtonState::Pressed;
         if pressed && !inside {
             // A click elsewhere closes it, and goes nowhere else.
             handle.unset_grab(self, data, event.serial, event.time, true);
         } else if !pressed && let Some(index) = cell {
             // Picking lets go of the pointer, so not from inside the grab.
-            let loop_handle = data.oriel.loop_handle.clone();
+            let loop_handle = data.candle.loop_handle.clone();
             loop_handle.insert_idle(move |state| pick(state, index));
         }
     }
@@ -406,8 +406,8 @@ impl PointerGrab<State> for AssistGrab {
     }
 
     fn unset(&mut self, data: &mut State) {
-        if data.oriel.snap_assist.take().is_some() {
-            data.oriel.queue_redraw_all();
+        if data.candle.snap_assist.take().is_some() {
+            data.candle.queue_redraw_all();
         }
     }
 }

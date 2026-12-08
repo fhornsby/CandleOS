@@ -1,7 +1,7 @@
 //! Display settings from the settings app, and the state of the displays
 //! for it to show.
 //!
-//! Oriel Settings writes the layout to `~/.config/oriel/displays.toml`,
+//! Candle Settings writes the layout to `~/.config/candle/displays.toml`,
 //! in the format of `compositor.toml`'s `[[output]]` tables:
 //!
 //! ```toml
@@ -19,7 +19,7 @@
 //! rotation and position change in place.
 //!
 //! The other way, the compositor describes the connected displays, their
-//! modes and current settings in `$XDG_RUNTIME_DIR/oriel-outputs-<display>.json`
+//! modes and current settings in `$XDG_RUNTIME_DIR/candle-outputs-<display>.json`
 //! (`<display>` being `WAYLAND_DISPLAY`), rewritten whenever they change.
 
 use std::{
@@ -41,7 +41,7 @@ use tracing::{info, warn};
 
 use crate::{
     config::OutputConfig,
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 fn path() -> Option<PathBuf> {
@@ -101,13 +101,13 @@ pub fn watch(loop_handle: &LoopHandle<'static, State>) {
 }
 
 fn apply(state: &mut State) {
-    let outputs = merged(&state.oriel.outputs_from_file, load());
-    let old = std::mem::replace(&mut state.oriel.config.outputs, outputs);
+    let outputs = merged(&state.candle.outputs_from_file, load());
+    let old = std::mem::replace(&mut state.candle.config.outputs, outputs);
     let names: BTreeSet<String> =
-        old.iter().chain(&state.oriel.config.outputs).map(|o| o.name.clone()).collect();
+        old.iter().chain(&state.candle.config.outputs).map(|o| o.name.clone()).collect();
     for name in names {
         let before = old.iter().find(|o| o.name == name);
-        let after = state.oriel.config.output(&name);
+        let after = state.candle.config.output(&name);
         if before == after {
             continue;
         }
@@ -115,7 +115,7 @@ fn apply(state: &mut State) {
         // A mode the display already runs needs no reconnecting (the
         // settings app writes the mode with every change, so the first
         // scale change would otherwise reconnect the display).
-        let current = state.oriel.space.outputs().find(|o| o.name() == name).and_then(|o| o.current_mode());
+        let current = state.candle.space.outputs().find(|o| o.name() == name).and_then(|o| o.current_mode());
         let mode_changed = before.and_then(|c| c.mode) != after.and_then(|c| c.mode)
             && !after
                 .and_then(|c| c.mode)
@@ -126,27 +126,27 @@ fn apply(state: &mut State) {
         if reconnect {
             // Without a configured position a reconnected display would
             // go after all the others; keep it where it was.
-            let find = |oriel: &Oriel| oriel.space.outputs().find(|o| o.name() == name).cloned();
+            let find = |candle: &Candle| candle.space.outputs().find(|o| o.name() == name).cloned();
             let before =
-                find(&state.oriel).and_then(|o| state.oriel.space.output_geometry(&o)).map(|g| g.loc);
-            state.backend.reconnect_output(&mut state.oriel, &name);
-            let configured = state.oriel.config.output(&name).and_then(|c| c.position).is_some();
-            if let (Some(position), Some(output), false) = (before, find(&state.oriel), configured) {
+                find(&state.candle).and_then(|o| state.candle.space.output_geometry(&o)).map(|g| g.loc);
+            state.backend.reconnect_output(&mut state.candle, &name);
+            let configured = state.candle.config.output(&name).and_then(|c| c.position).is_some();
+            if let (Some(position), Some(output), false) = (before, find(&state.candle), configured) {
                 output.change_current_state(None, None, None, Some(position));
-                state.oriel.space.map_output(&output, position);
-                state.oriel.on_outputs_changed();
+                state.candle.space.map_output(&output, position);
+                state.candle.on_outputs_changed();
             }
         } else {
-            let output = state.oriel.space.outputs().find(|o| o.name() == name).cloned();
+            let output = state.candle.space.outputs().find(|o| o.name() == name).cloned();
             if let Some(output) = output {
-                state.oriel.reconfigure_output(&output);
+                state.candle.reconfigure_output(&output);
             }
         }
     }
-    state.oriel.outputs_status_dirty = true;
+    state.candle.outputs_status_dirty = true;
 }
 
-impl Oriel {
+impl Candle {
     /// Apply the configured scale, rotation and position to a running output.
     pub fn reconfigure_output(&mut self, output: &Output) {
         let config = self.config.output(&output.name()).cloned();
@@ -207,7 +207,7 @@ impl ModeInfo {
 
 impl OutputInfo {
     /// Everything known about an output that is on.
-    pub fn from_output(output: &Output, oriel: &Oriel) -> Self {
+    pub fn from_output(output: &Output, candle: &Candle) -> Self {
         let props = output.physical_properties();
         let preferred = output.preferred_mode();
         let mut modes: Vec<ModeInfo> =
@@ -217,7 +217,7 @@ impl OutputInfo {
         {
             modes.push(ModeInfo::new(mode, true));
         }
-        let location = oriel.space.output_geometry(output).map(|g| g.loc).unwrap_or_default();
+        let location = candle.space.output_geometry(output).map(|g| g.loc).unwrap_or_default();
         Self {
             name: output.name(),
             make: props.make,
@@ -254,23 +254,23 @@ struct Status<'a> {
     outputs: &'a [OutputInfo],
 }
 
-fn status_path(oriel: &Oriel) -> Option<PathBuf> {
+fn status_path(candle: &Candle) -> Option<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
-    let display = oriel.spawn_env.vars.get("WAYLAND_DISPLAY")?.to_string_lossy().into_owned();
+    let display = candle.spawn_env.vars.get("WAYLAND_DISPLAY")?.to_string_lossy().into_owned();
     let display = display.rsplit('/').next().unwrap_or_default().to_owned();
-    Some(PathBuf::from(runtime).join(format!("oriel-outputs-{display}.json")))
+    Some(PathBuf::from(runtime).join(format!("candle-outputs-{display}.json")))
 }
 
 /// Rewrite the status file if the displays changed.
 pub fn write_status_if_dirty(state: &mut State) {
-    if !state.oriel.outputs_status_dirty {
+    if !state.candle.outputs_status_dirty {
         return;
     }
-    state.oriel.outputs_status_dirty = false;
-    let Some(path) = status_path(&state.oriel) else {
+    state.candle.outputs_status_dirty = false;
+    let Some(path) = status_path(&state.candle) else {
         return;
     };
-    let mut outputs = state.backend.output_infos(&state.oriel);
+    let mut outputs = state.backend.output_infos(&state.candle);
     outputs.sort_by(|a, b| a.name.cmp(&b.name));
     let result = serde_json::to_vec_pretty(&Status { outputs: &outputs })
         .map_err(std::io::Error::other)

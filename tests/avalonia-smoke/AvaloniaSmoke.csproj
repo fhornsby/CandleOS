@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Smoke test for Avalonia's native Wayland backend on Oriel.
+    Smoke test for Avalonia's native Wayland backend on Candle.
     Run under the headless compositor:
-      oriel-compositor (headless backend) running: dotnet run -c Release
+      candle-compositor (headless backend) running: dotnet run -c Release
     The app opens a window, a popup menu and a dialog, prints what it
     observed (screens, scaling, decorations) and exits non-zero on failure.
   -->

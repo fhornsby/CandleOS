@@ -99,7 +99,7 @@ impl Shell {
     pub fn taskbar(&self) -> Element<'_, Message> {
         let menu_open = self.menu.is_some();
 
-        let start = button(svg(glyphs::oriel_logo()).width(28).height(28))
+        let start = button(svg(glyphs::candle_logo()).width(28).height(28))
             .padding(8)
             .width(START_WIDTH)
             .style(theme::ghost(10.0, menu_open))
@@ -398,7 +398,7 @@ impl Shell {
                         output_option: OutputOption::LastOutput,
                         // Never in the way of the pointer.
                         events_transparent: true,
-                        namespace: Some("oriel-popup".into()),
+                        namespace: Some("candle-popup".into()),
                     },
                     id,
                 })
@@ -453,7 +453,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("oriel-popup".into()),
+                    namespace: Some("candle-popup".into()),
                 },
                 id,
             }))
@@ -545,7 +545,7 @@ fn window_name(item: &TaskItem) -> &str {
 }
 
 /// Floating card: translucent like the other panels (the compositor blurs
-/// behind `oriel-popup` surfaces).
+/// behind `candle-popup` surfaces).
 pub fn bubble(radius: f32) -> impl Fn(&iced::Theme) -> container::Style {
     move |_| container::Style {
         text_color: Some(theme::text()),

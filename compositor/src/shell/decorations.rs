@@ -1,5 +1,5 @@
 //! Server-side decorations: a macOS-style title bar with the traffic-light
-//! buttons at the top right (the Oriel layout, matching Oriel apps), an
+//! buttons at the top right (the Candle layout, matching Candle apps), an
 //! invisible resize border and a soft shadow.
 //!
 //! Which windows get them:
@@ -60,7 +60,7 @@ use smithay::{
 use super::{WindowExt, grabs::ResizeEdge, window_state};
 use crate::{
     config::TitlebarButton,
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 /// Title bar height, logical pixels.
@@ -111,7 +111,7 @@ impl std::fmt::Debug for DecorationState {
 // ---------------------------------------------------------------------------
 
 /// Whether the window is server-side decorated (regardless of fullscreen).
-pub fn is_server_side(oriel: &Oriel, window: &Window) -> bool {
+pub fn is_server_side(candle: &Candle, window: &Window) -> bool {
     match window.underlying_surface() {
         WindowSurface::Wayland(toplevel) => {
             // What the client acked, so the title bar appears together with
@@ -121,7 +121,7 @@ pub fn is_server_side(oriel: &Oriel, window: &Window) -> bool {
                     == Some(DecorationMode::ServerSide)
         }
         WindowSurface::X11(x11) => {
-            oriel.config.decorations.x11
+            candle.config.decorations.x11
                 && !x11.is_override_redirect()
                 // Smithay's `is_decorated` means "draws its own decorations".
                 && !x11.is_decorated()
@@ -134,19 +134,19 @@ pub fn is_server_side(oriel: &Oriel, window: &Window) -> bool {
 }
 
 /// Whether the title bar is shown right now (not in fullscreen).
-pub fn has_titlebar(oriel: &Oriel, window: &Window) -> bool {
-    is_server_side(oriel, window) && window_state(window).fullscreen_output.is_none()
+pub fn has_titlebar(candle: &Candle, window: &Window) -> bool {
+    is_server_side(candle, window) && window_state(window).fullscreen_output.is_none()
 }
 
 /// Height the decorations add above the content.
-pub fn top_inset(oriel: &Oriel, window: &Window) -> i32 {
-    if has_titlebar(oriel, window) { TITLEBAR_HEIGHT } else { 0 }
+pub fn top_inset(candle: &Candle, window: &Window) -> i32 {
+    if has_titlebar(candle, window) { TITLEBAR_HEIGHT } else { 0 }
 }
 
 /// Content geometry plus the title bar, in global coordinates.
-pub fn frame_geometry(oriel: &Oriel, window: &Window) -> Option<Rectangle<i32, Logical>> {
-    let mut geo = oriel.space.element_geometry(window)?;
-    let inset = top_inset(oriel, window);
+pub fn frame_geometry(candle: &Candle, window: &Window) -> Option<Rectangle<i32, Logical>> {
+    let mut geo = candle.space.element_geometry(window)?;
+    let inset = top_inset(candle, window);
     geo.loc.y -= inset;
     geo.size.h += inset;
     Some(geo)
@@ -154,8 +154,8 @@ pub fn frame_geometry(oriel: &Oriel, window: &Window) -> Option<Rectangle<i32, L
 
 /// Centres of the title bar buttons relative to the frame's top-left, in
 /// configured order (left to right), right-aligned.
-fn button_centers(oriel: &Oriel, width: f32) -> Vec<(TitlebarButton, Point<f64, Logical>)> {
-    let buttons = &oriel.config.decorations.buttons;
+fn button_centers(candle: &Candle, width: f32) -> Vec<(TitlebarButton, Point<f64, Logical>)> {
+    let buttons = &candle.config.decorations.buttons;
     let step = BUTTON_DIAMETER + BUTTON_GAP;
     let y = TITLEBAR_HEIGHT as f32 / 2.0;
     let last_x = width - BUTTON_MARGIN - BUTTON_DIAMETER / 2.0;
@@ -170,11 +170,11 @@ fn button_centers(oriel: &Oriel, width: f32) -> Vec<(TitlebarButton, Point<f64, 
 }
 
 /// The decoration part under `pos` (global), if any.
-pub fn hit_test(oriel: &Oriel, window: &Window, pos: Point<f64, Logical>) -> Option<Part> {
-    if !has_titlebar(oriel, window) {
+pub fn hit_test(candle: &Candle, window: &Window, pos: Point<f64, Logical>) -> Option<Part> {
+    if !has_titlebar(candle, window) {
         return None;
     }
-    let frame = frame_geometry(oriel, window)?;
+    let frame = frame_geometry(candle, window)?;
     let maximized = window_state(window).maximized;
     let local = pos - frame.loc.to_f64();
     let (w, h) = (frame.size.w as f64, frame.size.h as f64);
@@ -222,7 +222,7 @@ pub fn hit_test(oriel: &Oriel, window: &Window, pos: Point<f64, Logical>) -> Opt
         return None;
     }
     let reach = BUTTON_DIAMETER as f64 / 2.0 + 3.0;
-    for (button, center) in button_centers(oriel, w as f32) {
+    for (button, center) in button_centers(candle, w as f32) {
         let d = local - center;
         if d.x.abs() <= reach && d.y.abs() <= reach {
             return Some(Part::Button(button));
@@ -273,7 +273,7 @@ pub struct DecorationElements<R: Renderer> {
 /// Build the decoration elements of `window` for an output with `scale`.
 /// `content_origin` is the window geometry's top-left, output-local.
 pub fn elements<R>(
-    oriel: &Oriel,
+    candle: &Candle,
     renderer: &mut R,
     window: &Window,
     content_origin: Point<i32, Logical>,
@@ -285,7 +285,7 @@ where
     R: Renderer + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    if !has_titlebar(oriel, window) {
+    if !has_titlebar(candle, window) {
         return None;
     }
     let size = window.geometry().size;
@@ -310,15 +310,15 @@ where
             hover: matches!(state.decoration.hover, Some(Part::Button(_))),
             pressed: state.decoration.pressed,
             rounded: !maximized,
-            buttons: oriel.config.decorations.buttons.clone(),
-            dark: oriel.dark,
+            buttons: candle.config.decorations.buttons.clone(),
+            dark: candle.dark,
         }
     };
 
     let mut state = window_state(window);
     let deco = &mut state.decoration;
     if deco.titlebar.as_ref().is_none_or(|(k, _)| *k != key) {
-        let pixels = draw_titlebar(oriel, &key, scale.x as f32);
+        let pixels = draw_titlebar(candle, &key, scale.x as f32);
         let buffer = match deco.titlebar.take() {
             Some((_, mut buffer)) => {
                 update_buffer(&mut buffer, &pixels, key.size);
@@ -442,7 +442,7 @@ fn button_colors(button: TitlebarButton) -> (Color, Color, Color) {
     }
 }
 
-fn draw_titlebar(oriel: &Oriel, key: &TitlebarKey, scale: f32) -> Pixmap {
+fn draw_titlebar(candle: &Candle, key: &TitlebarKey, scale: f32) -> Pixmap {
     let (w, h) = (key.size.0.max(1) as u32, key.size.1.max(1) as u32);
     let mut pixmap = Pixmap::new(w, h).expect("non-empty title bar");
     let s = SkTransform::from_scale(scale, scale);
@@ -469,7 +469,7 @@ fn draw_titlebar(oriel: &Oriel, key: &TitlebarKey, scale: f32) -> Pixmap {
     }
 
     // Traffic lights.
-    let centers = button_centers(oriel, lw);
+    let centers = button_centers(candle, lw);
     for (button, center) in &centers {
         let (fill, rim, glyph) = button_colors(*button);
         let (mut fill, rim) = if key.active || key.hover { (fill, rim) } else { colors.idle_button };
@@ -842,19 +842,19 @@ impl DecorationTarget {
     /// `local` is relative to the frame's top-left (Smithay passes focus
     /// coordinates relative to the origin `surface_under` reported).
     fn update_hover(&self, state: &mut State, local: Point<f64, Logical>) {
-        let Some(frame) = frame_geometry(&state.oriel, &self.0) else {
+        let Some(frame) = frame_geometry(&state.candle, &self.0) else {
             return;
         };
-        let part = hit_test(&state.oriel, &self.0, frame.loc.to_f64() + local);
+        let part = hit_test(&state.candle, &self.0, frame.loc.to_f64() + local);
         let changed = {
             let mut window_state = window_state(&self.0);
             let changed = window_state.decoration.hover != part;
             window_state.decoration.hover = part;
             changed
         };
-        state.oriel.cursor.set_status(CursorImageStatus::Named(cursor_for(part)));
+        state.candle.cursor.set_status(CursorImageStatus::Named(cursor_for(part)));
         if changed {
-            state.oriel.queue_redraw_all();
+            state.candle.queue_redraw_all();
         }
     }
 }
@@ -877,8 +877,8 @@ impl PointerTarget<State> for DecorationTarget {
                 let window = self.0.clone();
                 // The pointer is locked while it dispatches this event; read
                 // its position afterwards.
-                data.oriel.loop_handle.insert_idle(move |state| {
-                    let at = state.oriel.pointer.current_location();
+                data.candle.loop_handle.insert_idle(move |state| {
+                    let at = state.candle.pointer.current_location();
                     super::window_menu::open(state, &window, at);
                 });
             }
@@ -893,15 +893,15 @@ impl PointerTarget<State> for DecorationTarget {
         let serial = event.serial;
         // Grabs and window state changes must not happen while the pointer
         // is dispatching this event; run them right after.
-        let handle = data.oriel.loop_handle.clone();
+        let handle = data.candle.loop_handle.clone();
         match (event.state, hover) {
             (ButtonState::Pressed, Some(Part::Button(button))) => {
                 window_state(&window).decoration.pressed = Some(button);
-                data.oriel.queue_redraw_all();
+                data.candle.queue_redraw_all();
             }
             (ButtonState::Pressed, Some(Part::Titlebar)) => {
                 if register_click(&window) {
-                    handle.insert_idle(move |state| super::toggle_maximized(&mut state.oriel, &window));
+                    handle.insert_idle(move |state| super::toggle_maximized(&mut state.candle, &window));
                 } else {
                     handle.insert_idle(move |state| super::grabs::start_move(state, &seat, &window, serial));
                 }
@@ -914,9 +914,9 @@ impl PointerTarget<State> for DecorationTarget {
             (ButtonState::Released, _) => {
                 let pressed = window_state(&window).decoration.pressed.take();
                 if let Some(button) = pressed {
-                    data.oriel.queue_redraw_all();
+                    data.candle.queue_redraw_all();
                     if hover == Some(Part::Button(button)) {
-                        handle.insert_idle(move |state| run_button(&mut state.oriel, &window, button));
+                        handle.insert_idle(move |state| run_button(&mut state.candle, &window, button));
                     }
                 }
             }
@@ -940,7 +940,7 @@ impl PointerTarget<State> for DecorationTarget {
             state.decoration.hover = None;
             state.decoration.pressed = None;
         }
-        data.oriel.queue_redraw_all();
+        data.candle.queue_redraw_all();
     }
 
     fn gesture_swipe_begin(&self, _: &Seat<State>, _: &mut State, _: &GestureSwipeBeginEvent) {}
@@ -980,25 +980,25 @@ fn next_press_id() -> u64 {
     NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
-fn run_button(oriel: &mut Oriel, window: &Window, button: TitlebarButton) {
+fn run_button(candle: &mut Candle, window: &Window, button: TitlebarButton) {
     match button {
         TitlebarButton::Close => window.close(),
-        TitlebarButton::Minimize => super::minimize(oriel, window),
-        TitlebarButton::Maximize => super::toggle_maximized(oriel, window),
+        TitlebarButton::Minimize => super::minimize(candle, window),
+        TitlebarButton::Maximize => super::toggle_maximized(candle, window),
     }
 }
 
 impl smithay::input::touch::TouchTarget<State> for DecorationTarget {
     fn down(&self, seat: &Seat<State>, data: &mut State, event: &smithay::input::touch::DownEvent) {
-        let Some(frame) = frame_geometry(&data.oriel, &self.0) else {
+        let Some(frame) = frame_geometry(&data.candle, &self.0) else {
             return;
         };
         let global = frame.loc.to_f64() + event.location;
-        let Some(part) = hit_test(&data.oriel, &self.0, global) else {
+        let Some(part) = hit_test(&data.candle, &self.0, global) else {
             return;
         };
         let window = self.0.clone();
-        let handle = data.oriel.loop_handle.clone();
+        let handle = data.candle.loop_handle.clone();
         let press = TouchPress {
             slot: event.slot,
             part,
@@ -1012,11 +1012,11 @@ impl smithay::input::touch::TouchTarget<State> for DecorationTarget {
             Part::Button(button) => {
                 window_state(&window).decoration.pressed = Some(button);
                 window_state(&window).decoration.touch = Some(press);
-                data.oriel.queue_redraw_all();
+                data.candle.queue_redraw_all();
             }
             Part::Titlebar => {
                 if register_click(&window) {
-                    handle.insert_idle(move |state| super::toggle_maximized(&mut state.oriel, &window));
+                    handle.insert_idle(move |state| super::toggle_maximized(&mut state.candle, &window));
                     return;
                 }
                 let id = press.id;
@@ -1064,17 +1064,17 @@ impl smithay::input::touch::TouchTarget<State> for DecorationTarget {
         let Some(press) = press else {
             return;
         };
-        data.oriel.queue_redraw_all();
+        data.candle.queue_redraw_all();
         if let Part::Button(button) = press.part
-            && hit_test(&data.oriel, &self.0, press.last) == Some(Part::Button(button))
+            && hit_test(&data.candle, &self.0, press.last) == Some(Part::Button(button))
         {
             let window = self.0.clone();
-            data.oriel.loop_handle.insert_idle(move |state| run_button(&mut state.oriel, &window, button));
+            data.candle.loop_handle.insert_idle(move |state| run_button(&mut state.candle, &window, button));
         }
     }
 
     fn motion(&self, seat: &Seat<State>, data: &mut State, event: &smithay::input::touch::MotionEvent) {
-        let Some(frame) = frame_geometry(&data.oriel, &self.0) else {
+        let Some(frame) = frame_geometry(&data.candle, &self.0) else {
             return;
         };
         let global = frame.loc.to_f64() + event.location;
@@ -1096,7 +1096,7 @@ impl smithay::input::touch::TouchTarget<State> for DecorationTarget {
         if let Some(serial) = start_move {
             let window = self.0.clone();
             let seat = seat.clone();
-            data.oriel
+            data.candle
                 .loop_handle
                 .insert_idle(move |state| super::grabs::start_move(state, &seat, &window, serial));
         }
@@ -1109,7 +1109,7 @@ impl smithay::input::touch::TouchTarget<State> for DecorationTarget {
         state.decoration.touch = None;
         state.decoration.pressed = None;
         drop(state);
-        data.oriel.queue_redraw_all();
+        data.candle.queue_redraw_all();
     }
 
     fn shape(&self, _: &Seat<State>, _: &mut State, _: &smithay::input::touch::ShapeEvent) {}

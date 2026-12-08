@@ -1,5 +1,5 @@
 //! Control socket, so key bindings can drive the shell:
-//! `oriel-shell toggle-start-menu`, `oriel-shell volume-up` and so on.
+//! `candle-shell toggle-start-menu`, `candle-shell volume-up` and so on.
 
 use std::{
     io::{BufRead, BufReader, Write},
@@ -58,14 +58,14 @@ pub fn socket_path() -> Option<PathBuf> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
     let display = std::env::var("WAYLAND_DISPLAY").unwrap_or_else(|_| "wayland-0".into());
     let display = display.rsplit('/').next().unwrap_or_default().to_owned();
-    Some(PathBuf::from(runtime).join(format!("oriel-shell-{display}.sock")))
+    Some(PathBuf::from(runtime).join(format!("candle-shell-{display}.sock")))
 }
 
 /// Send a command to the running shell.
 pub fn send(command: &str) -> anyhow::Result<()> {
     let path = socket_path().ok_or_else(|| anyhow::anyhow!("XDG_RUNTIME_DIR is not set"))?;
     let mut stream = UnixStream::connect(&path)
-        .map_err(|err| anyhow::anyhow!("oriel-shell is not running ({}: {err})", path.display()))?;
+        .map_err(|err| anyhow::anyhow!("candle-shell is not running ({}: {err})", path.display()))?;
     writeln!(stream, "{command}")?;
     Ok(())
 }

@@ -1,30 +1,30 @@
-# Example Oriel shell configuration.
-# Copy to ~/.config/oriel/shell.toml. Every setting is optional.
+# Example Candle shell configuration.
+# Copy to ~/.config/candle/shell.toml. Every setting is optional.
 
-# Pin apps by right-clicking them (Oriel saves those pins to
-# ~/.config/oriel/taskbar.toml, which then wins over this setting).
+# Pin apps by right-clicking them (Candle saves those pins to
+# ~/.config/candle/taskbar.toml, which then wins over this setting).
 # Desktop file IDs (without ".desktop") pinned to the taskbar and the start
 # menu, in order. When unset, an installed file manager, browser, office
 # apps, settings and terminal are pinned.
-# pinned = ["org.gnome.Nautilus", "firefox", "libreoffice-writer", "io.github.fhornsby.Oriel.Settings"]
+# pinned = ["org.gnome.Nautilus", "firefox", "libreoffice-writer", "io.github.fhornsby.Candle.Settings"]
 
 clock-24h = true
 
-# Wallpaper image (PNG, JPEG, ...). Defaults to the Oriel wallpaper.
-# wallpaper = "/usr/share/backgrounds/oriel/oriel-default.jpg"
+# Wallpaper image (PNG, JPEG, ...). Defaults to the Candle wallpaper.
+# wallpaper = "/usr/share/backgrounds/candle/candle-default.jpg"
 wallpaper-mode = "fill"   # fill, fit, stretch or center
 
 # icon-theme = "Adwaita"
 
 # Used for apps with Terminal=true in their desktop file. Default: the
 # default terminal (xdg-terminal-exec or x-terminal-emulator), else the
-# first installed of oriel-terminal, alacritty, foot and xterm.
+# first installed of candle-terminal, alacritty, foot and xterm.
 # terminal = ["alacritty", "-e"]
 
-# Default: the first installed of oriel-settings, oriel-settings,
+# Default: the first installed of candle-settings, candle-settings,
 # gnome-control-center and systemsettings.
-# settings-command = ["oriel-settings"]
-# Empty: the built-in lock screen (oriel-shell lock).
+# settings-command = ["candle-settings"]
+# Empty: the built-in lock screen (candle-shell lock).
 lock-command = []
 # On FreeBSD the defaults are ["zzz"], ["shutdown", "-r", "now"] and
 # ["shutdown", "-p", "now"] (for members of the operator group), and log
@@ -35,7 +35,7 @@ shutdown-command = ["systemctl", "poweroff"]
 logout-command = ["loginctl", "terminate-session", "self"]
 
 # Run the XDG autostart entries (~/.config/autostart, /etc/xdg/autostart)
-# that apply to Oriel, once per session.
+# that apply to Candle, once per session.
 autostart = true
 
 # Idle handling (minutes; 0 = never). Apps that inhibit idle (video players)

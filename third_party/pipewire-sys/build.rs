@@ -42,7 +42,7 @@ fn main() {
             builder.clang_arg(arg)
         });
 
-    // Oriel: FreeBSD's PipeWire package renames pw_init and pw_deinit (see
+    // Candle: FreeBSD's PipeWire package renames pw_init and pw_deinit (see
     // src/lib.rs); declare them under their new names where it does.
     println!("cargo::rustc-check-cfg=cfg(pw_init_renamed)");
     let renamed = libpipewire.include_paths.iter().any(|dir| {

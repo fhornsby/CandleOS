@@ -1,6 +1,6 @@
 [package]
-name = "oriel-protocol-check"
-description = "Checks that a Wayland compositor provides what Oriel clients (Avalonia apps, the iced shell) need"
+name = "candle-protocol-check"
+description = "Checks that a Wayland compositor provides what Candle clients (Avalonia apps, the iced shell) need"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -335,7 +335,7 @@ impl Shell {
                     keyboard_interactivity: KeyboardInteractivity::None,
                     output_option: OutputOption::LastOutput,
                     events_transparent: false,
-                    namespace: Some("oriel-popup".into()),
+                    namespace: Some("candle-popup".into()),
                 },
                 id,
             }))
@@ -392,9 +392,9 @@ impl Shell {
                 apps::open_path(dir);
             }
             (DesktopAction::ChangeWallpaper, _) => {
-                // Oriel Settings opens on a page given by name.
+                // Candle Settings opens on a page given by name.
                 let mut command = self.config.settings_command.clone();
-                if command.len() == 1 && command[0].ends_with("oriel-settings") {
+                if command.len() == 1 && command[0].ends_with("candle-settings") {
                     command.push("wallpaper".to_owned());
                 }
                 apps::spawn(&command);
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn trash_and_scan() {
-        let home = std::env::temp_dir().join(format!("oriel-desktop-{}", std::process::id()));
+        let home = std::env::temp_dir().join(format!("candle-desktop-{}", std::process::id()));
         let desktop = home.join("Desktop");
         std::fs::create_dir_all(desktop.join("Photos")).unwrap();
         std::fs::write(desktop.join("notes.txt"), "hi").unwrap();

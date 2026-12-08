@@ -28,7 +28,7 @@ use super::{
     WindowExt,
     decorations::{Label, draw_label},
 };
-use crate::state::Oriel;
+use crate::state::Candle;
 
 /// A thumbnail cell: the picture, and the title under it.
 const THUMB_W: i32 = 220;
@@ -63,53 +63,53 @@ pub(super) struct CacheKey {
 }
 
 /// Windows that can be switched to, most recently used first.
-pub(super) fn candidates(oriel: &Oriel) -> Vec<Window> {
-    let mut windows: Vec<Window> = oriel
+pub(super) fn candidates(candle: &Candle) -> Vec<Window> {
+    let mut windows: Vec<Window> = candle
         .space
         .elements()
         .rev()
         .filter(|w| !w.is_x11() || w.x11_surface().is_some_and(|x| !x.is_override_redirect()))
         .cloned()
         .collect();
-    windows.extend(oriel.minimized_windows.iter().cloned());
+    windows.extend(candle.minimized_windows.iter().cloned());
     windows
 }
 
 /// Alt+Tab (or Alt+Shift+Tab): open on the next (previous) window, or
 /// move along when already open.
-pub fn advance(oriel: &mut Oriel, forward: bool) {
-    if let Some(switcher) = &mut oriel.switcher {
+pub fn advance(candle: &mut Candle, forward: bool) {
+    if let Some(switcher) = &mut candle.switcher {
         let n = switcher.windows.len();
         switcher.selected =
             if forward { (switcher.selected + 1) % n } else { (switcher.selected + n - 1) % n };
     } else {
-        let windows = candidates(oriel);
+        let windows = candidates(candle);
         if windows.len() < 2 {
             return;
         }
-        let Some(output) = oriel.active_output() else {
+        let Some(output) = candle.active_output() else {
             return;
         };
         let selected = if forward { 1 } else { windows.len() - 1 };
-        oriel.switcher = Some(Switcher { windows, selected, output, cache: None });
+        candle.switcher = Some(Switcher { windows, selected, output, cache: None });
     }
-    oriel.queue_redraw_all();
+    candle.queue_redraw_all();
 }
 
 /// Switch to the selected window and close.
-pub fn commit(oriel: &mut Oriel) {
-    let Some(switcher) = oriel.switcher.take() else {
+pub fn commit(candle: &mut Candle) {
+    let Some(switcher) = candle.switcher.take() else {
         return;
     };
     if let Some(window) = switcher.windows.get(switcher.selected).filter(|w| w.alive()).cloned() {
-        super::activate_window(oriel, &window);
+        super::activate_window(candle, &window);
     }
-    oriel.queue_redraw_all();
+    candle.queue_redraw_all();
 }
 
-pub fn cancel(oriel: &mut Oriel) {
-    if oriel.switcher.take().is_some() {
-        oriel.queue_redraw_all();
+pub fn cancel(candle: &mut Candle) {
+    if candle.switcher.take().is_some() {
+        candle.queue_redraw_all();
     }
 }
 
@@ -156,15 +156,15 @@ pub(super) fn grid(
 }
 
 /// The card's area on its output, for blurring behind it.
-pub fn card_area(oriel: &Oriel, output: &Output) -> Option<Rectangle<i32, Logical>> {
-    let switcher = oriel.switcher.as_ref().filter(|s| s.output == *output)?;
-    let size = oriel.space.output_geometry(output)?.size;
+pub fn card_area(candle: &Candle, output: &Output) -> Option<Rectangle<i32, Logical>> {
+    let switcher = candle.switcher.as_ref().filter(|s| s.output == *output)?;
+    let size = candle.space.output_geometry(output)?.size;
     Some(switcher.layout(size).0)
 }
 
 /// Thumbnails (on top) and the card (below them), for `output`.
 pub fn elements<R>(
-    oriel: &mut Oriel,
+    candle: &mut Candle,
     renderer: &mut R,
     output: &Output,
     scale: Scale<f64>,
@@ -173,9 +173,9 @@ where
     R: Renderer + ImportAll + ImportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
-    let output_size = oriel.space.output_geometry(output)?.size;
-    let dark = oriel.dark;
-    let switcher = oriel.switcher.as_mut().filter(|s| s.output == *output)?;
+    let output_size = candle.space.output_geometry(output)?.size;
+    let dark = candle.dark;
+    let switcher = candle.switcher.as_mut().filter(|s| s.output == *output)?;
     switcher.windows.retain(|w| w.alive());
     if switcher.windows.is_empty() {
         return None;

@@ -105,7 +105,7 @@ pub fn actions() -> Subscription<ActionRequest> {
 pub fn tree(nodes: Vec<(NodeId, Node)>, focus: NodeId) -> TreeUpdate {
     let root = nodes.first().map(|(id, _)| *id).unwrap_or(focus);
     let mut info = TreeInfo::new(root);
-    info.toolkit_name = Some("Oriel".into());
+    info.toolkit_name = Some("Candle".into());
     info.toolkit_version = Some(env!("CARGO_PKG_VERSION").into());
     TreeUpdate { nodes, tree: Some(info), tree_id: TreeId::ROOT, focus }
 }

@@ -1,15 +1,15 @@
 [package]
-name = "oriel-shell"
-description = "The Oriel desktop shell: taskbar and start menu"
+name = "candle-shell"
+description = "The Candle desktop shell: taskbar and start menu"
 version = "0.0.1"
 edition = "2024"
 rust-version = "1.88"
-repository = "https://github.com/fhornsby/Oriel"
+repository = "https://github.com/fhornsby/Lindos"
 license = "GPL-3.0-or-later"
 publish = false
 
 [[bin]]
-name = "oriel-shell"
+name = "candle-shell"
 path = "src/main.rs"
 
 [dependencies]

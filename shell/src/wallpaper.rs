@@ -11,8 +11,8 @@ use iced_layershell::reexport::{Anchor, KeyboardInteractivity, Layer, NewLayerSh
 use tracing::{info, warn};
 use wayland_client::Connection;
 
-static DEFAULT: &[u8] = include_bytes!("../../resources/wallpapers/oriel-default.jpg");
-const DEFAULT_NAME: &str = "oriel-default.jpg";
+static DEFAULT: &[u8] = include_bytes!("../../resources/wallpapers/candle-default.jpg");
+const DEFAULT_NAME: &str = "candle-default.jpg";
 const BACKDROP: Color = Color::from_rgb8(0x1c, 0x1f, 0x24);
 /// Wallpapers are kept at most this many pixels across.
 const MAX_SIDE: u32 = 4096;
@@ -113,7 +113,7 @@ pub fn surface(output: &str) -> NewLayerShellSettings {
         keyboard_interactivity: KeyboardInteractivity::None,
         output_option: OutputOption::OutputName(output.to_owned()),
         events_transparent: false,
-        namespace: Some("oriel-wallpaper".into()),
+        namespace: Some("candle-wallpaper".into()),
     }
 }
 
@@ -128,7 +128,7 @@ pub fn outputs(connection: &Connection) -> Subscription<String> {
     })
 }
 
-/// The configured image, else the installed Oriel wallpaper; `None` means
+/// The configured image, else the installed Candle wallpaper; `None` means
 /// the copy built into the binary.
 fn resolve(configured: Option<&PathBuf>) -> Option<PathBuf> {
     if let Some(path) = configured {
@@ -140,7 +140,7 @@ fn resolve(configured: Option<&PathBuf>) -> Option<PathBuf> {
     let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
     data_dirs
         .split(':')
-        .map(|dir| PathBuf::from(dir).join("backgrounds/oriel").join(DEFAULT_NAME))
+        .map(|dir| PathBuf::from(dir).join("backgrounds/candle").join(DEFAULT_NAME))
         .find(|p| p.exists())
 }
 

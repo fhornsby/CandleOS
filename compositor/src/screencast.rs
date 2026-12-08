@@ -1,7 +1,7 @@
 //! Screen sharing: the screen or a window as a PipeWire video stream.
 //!
 //! Apps ask for screen sharing through xdg-desktop-portal's ScreenCast
-//! portal (browsers for video calls, OBS, …); the Oriel portal backend asks
+//! portal (browsers for video calls, OBS, …); the Candle portal backend asks
 //! us, over our D-Bus service, which only it may call. We ask the user what
 //! to share ([`crate::shell::share_picker`]) and publish it as a PipeWire
 //! video source node; the portal hands the app that node, and PipeWire
@@ -15,7 +15,7 @@
 //!   software, as in virtual machines without 3D acceleration).
 //! * Shared memory (`MemFd`): each frame is rendered offscreen and read
 //!   back. Every PipeWire app takes these, so they are always offered too,
-//!   and used whenever the GPU route fails. `ORIEL_SCREENCAST_SHM=1` forces
+//!   and used whenever the GPU route fails. `CANDLE_SCREENCAST_SHM=1` forces
 //!   them.
 //!
 //! A frame goes out when something on screen changed, at most at the frame
@@ -77,7 +77,7 @@ use tracing::{debug, info, warn};
 
 use crate::{
     screenshot::Target,
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 /// How often to look for a new frame to send.
@@ -216,7 +216,7 @@ struct Cast {
     size: Size<i32, Physical>,
     reply: Option<Reply>,
     last_frame: Option<Instant>,
-    /// `Oriel::damage_serial` when the last frame went out.
+    /// `Candle::damage_serial` when the last frame went out.
     last_serial: u64,
 }
 
@@ -249,7 +249,7 @@ impl ScreenCasts {
 
 /// Connect to PipeWire and put its loop into ours.
 fn connect(state: &mut State) -> Result<(), String> {
-    if state.oriel.screencasts.pipewire.is_some() {
+    if state.candle.screencasts.pipewire.is_some() {
         return Ok(());
     }
     pw::init();
@@ -264,17 +264,17 @@ fn connect(state: &mut State) -> Result<(), String> {
     let fd: OwnedFd =
         main_loop.loop_().fd().try_clone_to_owned().map_err(|e| format!("PipeWire loop: {e}"))?;
     state
-        .oriel
+        .candle
         .loop_handle
         .insert_source(Generic::new(fd, Interest::READ, Mode::Level), |_, _, state| {
-            if let Some(pipewire) = &state.oriel.screencasts.pipewire {
+            if let Some(pipewire) = &state.candle.screencasts.pipewire {
                 pipewire.main_loop.loop_().iterate(pw::loop_::Timeout::Finite(Duration::ZERO));
             }
             after_pipewire(state);
             Ok(PostAction::Continue)
         })
         .map_err(|e| format!("PipeWire loop: {e}"))?;
-    state.oriel.screencasts.pipewire =
+    state.candle.screencasts.pipewire =
         Some(PipeWire { main_loop, _context: context, core, _listener: listener });
     info!("Connected to PipeWire");
     Ok(())
@@ -453,7 +453,7 @@ fn shared_memory(len: usize) -> Option<(OwnedFd, *mut u8)> {
     // SAFETY: plain system calls; the descriptor is owned from here on.
     unsafe {
         let fd =
-            libc::memfd_create(c"oriel-screencast".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING);
+            libc::memfd_create(c"candle-screencast".as_ptr(), libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING);
         if fd < 0 {
             return None;
         }
@@ -484,7 +484,7 @@ fn shared_memory(len: usize) -> Option<(OwnedFd, *mut u8)> {
 
 /// Where GPU buffers come from, unless shared memory is forced.
 fn gpu_buffers(state: &mut State) -> Option<GpuBuffers> {
-    if std::env::var_os("ORIEL_SCREENCAST_SHM").is_some_and(|v| v != "0") {
+    if std::env::var_os("CANDLE_SCREENCAST_SHM").is_some_and(|v| v != "0") {
         return None;
     }
     state.backend.screencast_gpu()
@@ -498,19 +498,19 @@ pub fn start(state: &mut State, source: Source, cursor: bool, reply: Reply) {
         return;
     }
     let gpu = gpu_buffers(state);
-    let oriel = &mut state.oriel;
-    let Some(size) = target(oriel, &source, cursor).and_then(|t| t.size()) else {
+    let candle = &mut state.candle;
+    let Some(size) = target(candle, &source, cursor).and_then(|t| t.size()) else {
         let _ = reply.send(Err("nothing to share".into()));
         return;
     };
-    let pipewire = oriel.screencasts.pipewire.as_ref().expect("connected");
+    let pipewire = candle.screencasts.pipewire.as_ref().expect("connected");
     let stream = match StreamRc::new(
         pipewire.core.clone(),
-        "oriel-screencast",
+        "candle-screencast",
         properties! {
             *pw::keys::MEDIA_CLASS => "Video/Source",
-            *pw::keys::NODE_NAME => "oriel-screencast",
-            *pw::keys::NODE_DESCRIPTION => "Oriel screen sharing",
+            *pw::keys::NODE_NAME => "candle-screencast",
+            *pw::keys::NODE_DESCRIPTION => "Candle screen sharing",
         },
     ) {
         Ok(stream) => stream,
@@ -572,7 +572,7 @@ pub fn start(state: &mut State, source: Source, cursor: bool, reply: Reply) {
         let _ = reply.send(Err(format!("PipeWire connect: {err}")));
         return;
     }
-    let screencasts = &mut oriel.screencasts;
+    let screencasts = &mut candle.screencasts;
     screencasts.next_id += 1;
     let id = screencasts.next_id;
     info!(id, window = source.is_window(), gpu = shared.borrow().gpu.is_some(), "Screen sharing starts");
@@ -590,34 +590,34 @@ pub fn start(state: &mut State, source: Source, cursor: bool, reply: Reply) {
     });
     if !screencasts.ticking {
         screencasts.ticking = true;
-        let _ = oriel.loop_handle.insert_source(Timer::from_duration(TICK), |_, _, state| {
-            if state.oriel.screencasts.is_empty() {
-                state.oriel.screencasts.ticking = false;
+        let _ = candle.loop_handle.insert_source(Timer::from_duration(TICK), |_, _, state| {
+            if state.candle.screencasts.is_empty() {
+                state.candle.screencasts.ticking = false;
                 return TimeoutAction::Drop;
             }
             frames(state);
             TimeoutAction::ToDuration(TICK)
         });
     }
-    oriel.screencasts_changed();
+    candle.screencasts_changed();
 }
 
 /// Stop the stream `id` (the app or the user ended it).
 pub fn stop(state: &mut State, id: u64) {
-    let casts = &mut state.oriel.screencasts.casts;
+    let casts = &mut state.candle.screencasts.casts;
     if let Some(index) = casts.iter().position(|c| c.id == id) {
         let cast = casts.remove(index);
         end(cast);
-        state.oriel.screencasts_changed();
+        state.candle.screencasts_changed();
     }
 }
 
 /// Stop every stream (the "Stop sharing" button, or the portal went away).
 pub fn stop_all(state: &mut State) {
-    let casts = std::mem::take(&mut state.oriel.screencasts.casts);
+    let casts = std::mem::take(&mut state.candle.screencasts.casts);
     if !casts.is_empty() {
         casts.into_iter().for_each(end);
-        state.oriel.screencasts_changed();
+        state.candle.screencasts_changed();
     }
 }
 
@@ -633,7 +633,7 @@ fn end(cast: Cast) {
 /// streams that failed.
 fn after_pipewire(state: &mut State) {
     let mut changed = false;
-    state.oriel.screencasts.casts.retain_mut(|cast| {
+    state.candle.screencasts.casts.retain_mut(|cast| {
         let shared = cast.shared.borrow();
         if let Some(error) = &shared.error {
             warn!(id = cast.id, "Screen sharing stream failed: {error}");
@@ -655,16 +655,16 @@ fn after_pipewire(state: &mut State) {
         true
     });
     if changed {
-        state.oriel.screencasts_changed();
+        state.candle.screencasts_changed();
     }
 }
 
 /// What to render for a stream.
-fn target<'a>(oriel: &Oriel, source: &'a Source, cursor: bool) -> Option<Target<'a>> {
+fn target<'a>(candle: &Candle, source: &'a Source, cursor: bool) -> Option<Target<'a>> {
     match source {
         Source::Output(output) => Some(Target::Output { output, cursor }),
         Source::Window(window) => {
-            let scale = crate::shell::output_for_window(oriel, window)
+            let scale = crate::shell::output_for_window(candle, window)
                 .map_or(1.0, |o| o.current_scale().fractional_scale());
             Some(Target::Window { window, scale })
         }
@@ -675,13 +675,13 @@ fn target<'a>(oriel: &Oriel, source: &'a Source, cursor: bool) -> Option<Target<
 /// consumer wants them.
 fn frames(state: &mut State) {
     let now = Instant::now();
-    let serial = state.oriel.damage_serial;
+    let serial = state.candle.damage_serial;
     let mut gone = Vec::new();
-    for index in 0..state.oriel.screencasts.casts.len() {
-        let cast = &state.oriel.screencasts.casts[index];
+    for index in 0..state.candle.screencasts.casts.len() {
+        let cast = &state.candle.screencasts.casts[index];
         let alive = match &cast.source {
             Source::Window(window) => window.alive(),
-            Source::Output(output) => state.oriel.space.outputs().any(|o| o == output),
+            Source::Output(output) => state.candle.space.outputs().any(|o| o == output),
         };
         if !alive {
             gone.push(cast.id);
@@ -692,13 +692,13 @@ fn frames(state: &mut State) {
         let source = cast.source.clone();
         let cursor = cast.cursor;
         let (last_frame, last_serial, offered) = (cast.last_frame, cast.last_serial, cast.size);
-        let Some(size) = target(&state.oriel, &source, cursor).and_then(|t| t.size()) else {
+        let Some(size) = target(&state.candle, &source, cursor).and_then(|t| t.size()) else {
             continue;
         };
         // GPU buffers failed, or the source changed size: offer anew.
         let renegotiate = std::mem::take(&mut shared.borrow_mut().renegotiate);
         if renegotiate || size != offered {
-            state.oriel.screencasts.casts[index].size = size;
+            state.candle.screencasts.casts[index].size = size;
             let gpu = shared.borrow().gpu.clone();
             update_params(&stream, &format_pods(size, gpu.as_ref(), None));
             continue;
@@ -719,7 +719,7 @@ fn frames(state: &mut State) {
         if !due || !changed {
             continue;
         }
-        let Some(target) = target(&state.oriel, &source, cursor) else {
+        let Some(target) = target(&state.candle, &source, cursor) else {
             continue;
         };
         // SAFETY: a buffer of this stream, given back below.
@@ -738,7 +738,7 @@ fn frames(state: &mut State) {
         };
         let filled = match memory {
             Some(Ok(mut dmabuf)) => {
-                match state.backend.render_to_dmabuf(&mut state.oriel, &target, &mut dmabuf) {
+                match state.backend.render_to_dmabuf(&mut state.candle, &target, &mut dmabuf) {
                     Ok(()) => true,
                     Err(err) => {
                         warn!(
@@ -751,7 +751,7 @@ fn frames(state: &mut State) {
                     }
                 }
             }
-            Some(Err((ptr, len))) => match state.backend.capture(&mut state.oriel, &target) {
+            Some(Err((ptr, len))) => match state.backend.capture(&mut state.candle, &target) {
                 Ok(capture) => {
                     // SAFETY: our mapping of `len` bytes, alive while the
                     // buffer is (it's dequeued, so PipeWire won't drop it).
@@ -786,7 +786,7 @@ fn frames(state: &mut State) {
             stream.queue_raw_buffer(buffer);
         }
         if filled {
-            let cast = &mut state.oriel.screencasts.casts[index];
+            let cast = &mut state.candle.screencasts.casts[index];
             cast.last_frame = Some(now);
             cast.last_serial = serial;
             // Tell the graph a frame is ready (we drive it).

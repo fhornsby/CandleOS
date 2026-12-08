@@ -1,6 +1,6 @@
 [package]
-name = "oriel-portal"
-description = "The Oriel xdg-desktop-portal backend: settings, file and app choosers, screenshots, screen sharing"
+name = "candle-portal"
+description = "The Candle xdg-desktop-portal backend: settings, file and app choosers, screenshots, screen sharing"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

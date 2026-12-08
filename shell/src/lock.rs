@@ -1,5 +1,5 @@
-//! The lock screen (`oriel-shell lock`) and, in the same look, the login
-//! screen (`oriel-shell greeter`).
+//! The lock screen (`candle-shell lock`) and, in the same look, the login
+//! screen (`candle-shell greeter`).
 //!
 //! Runs as its own process on `ext-session-lock-v1`, so if it crashes the
 //! session stays locked (the compositor keeps an opaque cover until a new
@@ -7,9 +7,9 @@
 //! blurred wallpaper, the user's picture and a password field below.
 //!
 //! Locked, the password is checked through PAM on a worker thread. As the
-//! greeter, it runs under `oriel-compositor --greeter` started by greetd:
+//! greeter, it runs under `candle-compositor --greeter` started by greetd:
 //! it lists the people who can log in, greetd checks the password, and the
-//! session (`oriel-session`) starts once the greeter has exited.
+//! session (`candle-session`) starts once the greeter has exited.
 
 use std::{path::Path, time::Duration};
 
@@ -43,7 +43,7 @@ const USERNAME_ID: &str = "lock-username";
 /// Who logged in last, so the greeter offers them first. Writable by the
 /// greeter's user (install.sh creates it); without it the first person in
 /// /etc/passwd comes first.
-const LAST_USER: &str = "/var/lib/oriel-greeter/last-user";
+const LAST_USER: &str = "/var/lib/candle-greeter/last-user";
 
 #[to_session_message]
 #[derive(Debug, Clone)]
@@ -103,12 +103,12 @@ struct Lock {
     screen_reader: Option<screen_reader::ScreenReader>,
 }
 
-/// `oriel-shell lock`
+/// `candle-shell lock`
 pub fn run() -> anyhow::Result<()> {
     launch(Mode::Lock { name: crate::user_name() })
 }
 
-/// `oriel-shell greeter [--session COMMAND...]`
+/// `candle-shell greeter [--session COMMAND...]`
 pub fn run_greeter(args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let mut args = args.peekable();
     let session = if args.peek().map(String::as_str) == Some("--session") {
@@ -116,7 +116,7 @@ pub fn run_greeter(args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     } else {
         Vec::new()
     };
-    let session = if session.is_empty() { vec!["oriel-session".to_owned()] } else { session };
+    let session = if session.is_empty() { vec!["candle-session".to_owned()] } else { session };
     let users = login_users();
     let last = std::fs::read_to_string(LAST_USER).unwrap_or_default();
     let selected = users.iter().position(|u| u.login == last.trim()).unwrap_or(0);
@@ -213,8 +213,8 @@ impl Lock {
                         std::thread::spawn(move || {
                             let env = [
                                 "XDG_SESSION_TYPE=wayland",
-                                "XDG_SESSION_DESKTOP=Oriel",
-                                "XDG_CURRENT_DESKTOP=Oriel",
+                                "XDG_SESSION_DESKTOP=Candle",
+                                "XDG_CURRENT_DESKTOP=Candle",
                             ]
                             .map(String::from);
                             let result = greetd::login(&login, &password, &session, &env);

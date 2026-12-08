@@ -1,5 +1,5 @@
-# Example Oriel compositor configuration.
-# Copy to ~/.config/oriel/compositor.toml. Every setting is optional.
+# Example Candle compositor configuration.
+# Copy to ~/.config/candle/compositor.toml. Every setting is optional.
 
 # Extra environment for programs started by the compositor.
 [environment]
@@ -40,10 +40,10 @@ natural-scroll = false
 [xwayland]
 enable = true
 
-# Programs started with the session. When this is not set, the Oriel shell
+# Programs started with the session. When this is not set, the Candle shell
 # (taskbar, start menu, wallpaper) is started.
 [[spawn-at-startup]]
-command = ["oriel-shell"]
+command = ["candle-shell"]
 
 # Blur behind translucent surfaces (OpenGL ES renderers only).
 [blur]
@@ -53,12 +53,12 @@ offset = 3.0
 saturation = 1.7    # vibrancy: colour boost of what shows through
 brightness = 1.02
 noise = 0.025
-# The Oriel shell; these get blur wherever they are translucent.
-layer-namespaces = ["oriel-shell", "oriel-start-menu", "oriel-notifications", "oriel-popup"]
+# The Candle shell; these get blur wherever they are translucent.
+layer-namespaces = ["candle-shell", "candle-start-menu", "candle-notifications", "candle-popup"]
 # Apps blurred by rule (Wayland app_id or X11 class; for apps without an
 # app_id, the program or .NET assembly name). Avalonia's Wayland backend has
 # no blur protocol; Avalonia apps can instead ask over D-Bus
-# (io.github.fhornsby.Oriel.Compositor1.RequestBlur), as apps made from the Oriel app
+# (io.github.fhornsby.Candle.Compositor1.RequestBlur), as apps made from the Candle app
 # template do, or be listed here.
 app-ids = []
 layer-alpha-threshold = 0.5
@@ -75,10 +75,10 @@ buttons = ["minimize", "maximize", "close"]
 
 # Key bindings. These go over the defaults (listed here); set a key to
 # "none" to unbind it. The volume, brightness and playback keys work even on
-# the lock screen, e.g. "XF86AudioRaiseVolume" = { spawn = ["oriel-shell", "volume-up"] }.
+# the lock screen, e.g. "XF86AudioRaiseVolume" = { spawn = ["candle-shell", "volume-up"] }.
 [keybindings]
 # Tapping Super on its own.
-"Super" = { spawn = ["oriel-shell", "toggle-start-menu"] }
+"Super" = { spawn = ["candle-shell", "toggle-start-menu"] }
 "Super+Shift+E" = "quit"
 "Super+Q" = "close-window"
 # Snap like Windows: halves, quarters, maximize; down goes back or minimizes.
@@ -87,13 +87,13 @@ buttons = ["minimize", "maximize", "close"]
 "Super+Up" = "snap-up"
 "Super+F" = "toggle-fullscreen"
 "Super+Down" = "snap-down"
-"Super+L" = { spawn = ["oriel-shell", "lock"] }
+"Super+L" = { spawn = ["candle-shell", "lock"] }
 # Saved to ~/Pictures/Screenshots and copied to the clipboard.
 "Print" = "screenshot"
 "Alt+Print" = "screenshot-window"
 "Alt+Tab" = "focus-next-window"
 "Alt+Shift+Tab" = "focus-previous-window"
 # The default terminal (xdg-terminal-exec or x-terminal-emulator), else the
-# first installed of oriel-terminal, alacritty, foot and xterm; or
+# first installed of candle-terminal, alacritty, foot and xterm; or
 # { spawn = ["foot"] }.
 "Super+Return" = "terminal"

@@ -38,9 +38,9 @@ use tracing::{info, warn};
 
 use crate::{
     handlers::seat::SelectionData,
-    render::{CLEAR_COLOR, OrielRenderer, OutputRenderElement, output_elements},
+    render::{CLEAR_COLOR, CandleRenderer, OutputRenderElement, output_elements},
     shell::decorations,
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 pub const MIME: &str = "image/png";
@@ -93,16 +93,16 @@ impl Target<'_> {
 /// What to draw for `target`, and at what scale.
 fn target_elements<R>(
     renderer: &mut R,
-    oriel: &mut Oriel,
+    candle: &mut Candle,
     target: &Target,
 ) -> (Vec<OutputRenderElement<R>>, f64)
 where
-    R: OrielRenderer,
+    R: CandleRenderer,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     match target {
         Target::Output { output, cursor } => {
-            (output_elements(oriel, renderer, output, *cursor), output.current_scale().fractional_scale())
+            (output_elements(candle, renderer, output, *cursor), output.current_scale().fractional_scale())
         }
         Target::Window { window, scale } => {
             let scale = Scale::from(*scale);
@@ -118,16 +118,16 @@ where
 /// and wait until the GPU is done with it.
 pub fn render_to_dmabuf<R>(
     renderer: &mut R,
-    oriel: &mut Oriel,
+    candle: &mut Candle,
     target: &Target,
     dmabuf: &mut Dmabuf,
 ) -> anyhow::Result<()>
 where
-    R: OrielRenderer + Bind<Dmabuf>,
+    R: CandleRenderer + Bind<Dmabuf>,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let size = target.size().context("nothing to capture")?;
-    let (elements, scale) = target_elements(renderer, oriel, target);
+    let (elements, scale) = target_elements(renderer, candle, target);
     let mut framebuffer = renderer.bind(dmabuf).map_err(|e| anyhow!("binding: {e}"))?;
     let mut tracker = OutputDamageTracker::new(size, scale, Transform::Normal);
     let result = tracker
@@ -138,14 +138,14 @@ where
 }
 
 /// Render `target` and read it back.
-pub fn capture<R, T>(renderer: &mut R, oriel: &mut Oriel, target: &Target) -> anyhow::Result<Capture>
+pub fn capture<R, T>(renderer: &mut R, candle: &mut Candle, target: &Target) -> anyhow::Result<Capture>
 where
-    R: OrielRenderer + Offscreen<T> + Bind<T> + ExportMem,
+    R: CandleRenderer + Offscreen<T> + Bind<T> + ExportMem,
     R::TextureId: Clone + Texture + Send + 'static,
 {
     let size = target.size().context("nothing to capture")?;
     let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
-    let (elements, scale) = target_elements(renderer, oriel, target);
+    let (elements, scale) = target_elements(renderer, candle, target);
     let mut buffer =
         renderer.create_buffer(Fourcc::Abgr8888, buffer_size).map_err(|e| anyhow!("allocating: {e}"))?;
     let mut framebuffer = renderer.bind(&mut buffer).map_err(|e| anyhow!("binding: {e}"))?;
@@ -172,16 +172,16 @@ pub fn clipboard_channel(loop_handle: &LoopHandle<'static, State>) -> anyhow::Re
     loop_handle
         .insert_source(rx, |event, _, state| {
             if let channel::Event::Msg(png) = event {
-                let oriel = &mut state.oriel;
+                let candle = &mut state.candle;
                 set_data_device_selection(
-                    &oriel.display_handle,
-                    &oriel.seat,
+                    &candle.display_handle,
+                    &candle.seat,
                     vec![MIME.to_owned()],
                     SelectionData::Png(png),
                 );
                 // Smithay does not report compositor selections; tell
                 // Xwayland ourselves so X11 apps can paste too.
-                oriel.xwayland.new_selection(
+                candle.xwayland.new_selection(
                     smithay::wayland::selection::SelectionTarget::Clipboard,
                     Some(vec![MIME.to_owned()]),
                 );
@@ -212,12 +212,12 @@ pub fn send(png: Arc<Vec<u8>>, fd: OwnedFd) {
 /// Take a screenshot of the output under the pointer, or of the focused
 /// window when `window` is set.
 pub fn take(state: &mut State, window: bool) {
-    let oriel = &mut state.oriel;
+    let candle = &mut state.candle;
     let target = if window {
-        let Some(window) = oriel.focused_window.clone() else {
+        let Some(window) = candle.focused_window.clone() else {
             return;
         };
-        let Some(output) = oriel.space.outputs_for_element(&window).into_iter().next() else {
+        let Some(output) = candle.space.outputs_for_element(&window).into_iter().next() else {
             return;
         };
         Some((window, output))
@@ -227,25 +227,25 @@ pub fn take(state: &mut State, window: bool) {
     let output = match &target {
         Some((_, output)) => output.clone(),
         None => {
-            let pointer = oriel.pointer.current_location();
-            match oriel.space.output_under(pointer).next().or_else(|| oriel.space.outputs().next()) {
+            let pointer = candle.pointer.current_location();
+            match candle.space.output_under(pointer).next().or_else(|| candle.space.outputs().next()) {
                 Some(output) => output.clone(),
                 None => return,
             }
         }
     };
     let capture =
-        match state.backend.capture(&mut state.oriel, &Target::Output { output: &output, cursor: false }) {
+        match state.backend.capture(&mut state.candle, &Target::Output { output: &output, cursor: false }) {
             Ok(capture) => capture,
             Err(err) => {
                 warn!("Screenshot failed: {err:#}");
                 return;
             }
         };
-    let oriel = &mut state.oriel;
+    let candle = &mut state.candle;
     let capture = match &target {
         Some((window, _)) => {
-            let Some(rect) = window_rect(oriel, window, &output) else {
+            let Some(rect) = window_rect(candle, window, &output) else {
                 return;
             };
             match capture.crop(rect) {
@@ -255,7 +255,7 @@ pub fn take(state: &mut State, window: bool) {
         }
         None => capture,
     };
-    let clipboard = oriel.screenshot_clipboard.clone();
+    let clipboard = candle.screenshot_clipboard.clone();
     std::thread::spawn(move || {
         if let Err(err) = save(capture, clipboard) {
             warn!("Failed to save the screenshot: {err:#}");
@@ -264,9 +264,9 @@ pub fn take(state: &mut State, window: bool) {
 }
 
 /// The window with its title bar, in the output's physical pixels.
-fn window_rect(oriel: &Oriel, window: &Window, output: &Output) -> Option<Rectangle<i32, Physical>> {
-    let output_geo = oriel.space.output_geometry(output)?;
-    let mut frame = decorations::frame_geometry(oriel, window)?;
+fn window_rect(candle: &Candle, window: &Window, output: &Output) -> Option<Rectangle<i32, Physical>> {
+    let output_geo = candle.space.output_geometry(output)?;
+    let mut frame = decorations::frame_geometry(candle, window)?;
     frame.loc -= output_geo.loc;
     Some(frame.to_physical_precise_round(output.current_scale().fractional_scale()))
 }
@@ -283,16 +283,16 @@ fn save(capture: Capture, clipboard: Sender<Arc<Vec<u8>>>) -> anyhow::Result<()>
 /// portal: saved like the Print key's, but not copied or announced (the app
 /// shows it). The path goes to `reply`.
 pub fn take_for_portal(state: &mut State, reply: std::sync::mpsc::Sender<Result<PathBuf, String>>) {
-    let oriel = &mut state.oriel;
-    let pointer = oriel.pointer.current_location();
+    let candle = &mut state.candle;
+    let pointer = candle.pointer.current_location();
     let Some(output) =
-        oriel.space.output_under(pointer).next().or_else(|| oriel.space.outputs().next()).cloned()
+        candle.space.output_under(pointer).next().or_else(|| candle.space.outputs().next()).cloned()
     else {
         let _ = reply.send(Err("no screen".into()));
         return;
     };
     let capture =
-        match state.backend.capture(&mut state.oriel, &Target::Output { output: &output, cursor: false }) {
+        match state.backend.capture(&mut state.candle, &Target::Output { output: &output, cursor: false }) {
             Ok(capture) => capture,
             Err(err) => {
                 let _ = reply.send(Err(format!("{err:#}")));

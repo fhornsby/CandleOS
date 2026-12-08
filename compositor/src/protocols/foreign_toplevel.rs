@@ -1,4 +1,4 @@
-//! Toplevel management for the Oriel shell.
+//! Toplevel management for the Candle shell.
 //!
 //! Two protocols expose the window list:
 //!
@@ -6,7 +6,7 @@
 //!   identify toplevels for screen capture;
 //! * `wlr-foreign-toplevel-management-v1` (implemented here): the list plus
 //!   state and control (activate, minimize, maximize, fullscreen, close).
-//!   This is what docks and taskbars, including the iced-based Oriel dock,
+//!   This is what docks and taskbars, including the iced-based Candle dock,
 //!   bind.
 //!
 //! Both are privileged: sandboxed clients cannot see other windows.
@@ -34,7 +34,7 @@ use tracing::{debug, trace};
 
 use crate::{
     shell::{self, WindowExt, window_state},
-    state::{Oriel, State},
+    state::{Candle, State},
 };
 
 const VERSION: u32 = 3;
@@ -112,13 +112,13 @@ fn encode_states(states: &[u32]) -> Vec<u8> {
 }
 
 /// The outputs a window is shown on, as seen by `client`.
-fn client_outputs(oriel: &Oriel, window: &Window, client: &Client) -> HashSet<Weak<WlOutput>> {
-    let outputs: Vec<Output> = oriel.space.outputs_for_element(window);
+fn client_outputs(candle: &Candle, window: &Window, client: &Client) -> HashSet<Weak<WlOutput>> {
+    let outputs: Vec<Output> = candle.space.outputs_for_element(window);
     outputs.iter().flat_map(|o| o.client_outputs(client)).map(|o| o.downgrade()).collect()
 }
 
 fn send_full_state(
-    oriel: &Oriel,
+    candle: &Candle,
     handle: &ZwlrForeignToplevelHandleV1,
     entry: &ToplevelEntry,
     outputs: &mut HashSet<Weak<WlOutput>>,
@@ -127,7 +127,7 @@ fn send_full_state(
     handle.app_id(entry.app_id.clone());
     handle.state(encode_states(&entry.states));
     if let Some(client) = handle.client() {
-        let current = client_outputs(oriel, &entry.window, &client);
+        let current = client_outputs(candle, &entry.window, &client);
         for output in current.iter().filter_map(|o| o.upgrade().ok()) {
             handle.output_enter(&output);
         }
@@ -135,7 +135,7 @@ fn send_full_state(
     }
     if handle.version() >= 3 {
         let parent = entry.parent.and_then(|id| {
-            oriel
+            candle
                 .foreign_toplevel_manager_state
                 .toplevels
                 .get(&id)
@@ -165,13 +165,18 @@ fn create_handle(
 }
 
 /// Bring both toplevel protocols in sync with the window list.
-pub fn refresh(oriel: &mut Oriel) {
-    let windows: Vec<Window> =
-        oriel.space.elements().chain(oriel.minimized_windows.iter()).filter(|w| w.alive()).cloned().collect();
+pub fn refresh(candle: &mut Candle) {
+    let windows: Vec<Window> = candle
+        .space
+        .elements()
+        .chain(candle.minimized_windows.iter())
+        .filter(|w| w.alive())
+        .cloned()
+        .collect();
     let live_ids: HashSet<usize> = windows.iter().map(Window::id).collect();
 
     // Windows that went away.
-    let removed: Vec<usize> = oriel
+    let removed: Vec<usize> = candle
         .foreign_toplevel_manager_state
         .toplevels
         .keys()
@@ -179,27 +184,27 @@ pub fn refresh(oriel: &mut Oriel) {
         .copied()
         .collect();
     for id in removed {
-        if let Some(entry) = oriel.foreign_toplevel_manager_state.toplevels.remove(&id) {
+        if let Some(entry) = candle.foreign_toplevel_manager_state.toplevels.remove(&id) {
             trace!(title = entry.title, "Foreign toplevel closed");
             for (handle, _) in &entry.handles {
                 handle.closed();
             }
             entry.ext_handle.send_closed();
-            oriel.foreign_toplevel_list_state.remove_toplevel(&entry.ext_handle);
+            candle.foreign_toplevel_list_state.remove_toplevel(&entry.ext_handle);
         }
     }
 
-    let dh = oriel.display_handle.clone();
+    let dh = candle.display_handle.clone();
     for window in &windows {
         let id = window.id();
         let title = window.title();
         let app_id = window.app_id();
         let states = wlr_states(window);
-        let parent = shell::parent_window(oriel, window).map(|p| p.id());
+        let parent = shell::parent_window(candle, window).map(|p| p.id());
 
-        if !oriel.foreign_toplevel_manager_state.toplevels.contains_key(&id) {
+        if !candle.foreign_toplevel_manager_state.toplevels.contains_key(&id) {
             let ext_handle =
-                oriel.foreign_toplevel_list_state.new_toplevel::<State>(title.clone(), app_id.clone());
+                candle.foreign_toplevel_list_state.new_toplevel::<State>(title.clone(), app_id.clone());
             let entry = ToplevelEntry {
                 window: window.clone(),
                 title,
@@ -209,9 +214,9 @@ pub fn refresh(oriel: &mut Oriel) {
                 ext_handle,
                 handles: Vec::new(),
             };
-            oriel.foreign_toplevel_manager_state.toplevels.insert(id, entry);
+            candle.foreign_toplevel_manager_state.toplevels.insert(id, entry);
 
-            let managers = oriel.foreign_toplevel_manager_state.managers.clone();
+            let managers = candle.foreign_toplevel_manager_state.managers.clone();
             let mut handles = Vec::new();
             for manager in &managers {
                 let Some(handle) = create_handle(&dh, manager, id) else {
@@ -219,19 +224,19 @@ pub fn refresh(oriel: &mut Oriel) {
                 };
                 let mut outputs = HashSet::new();
                 send_full_state(
-                    oriel,
+                    candle,
                     &handle,
-                    &oriel.foreign_toplevel_manager_state.toplevels[&id],
+                    &candle.foreign_toplevel_manager_state.toplevels[&id],
                     &mut outputs,
                 );
                 handles.push((handle, outputs));
             }
-            oriel.foreign_toplevel_manager_state.toplevels.get_mut(&id).unwrap().handles = handles;
+            candle.foreign_toplevel_manager_state.toplevels.get_mut(&id).unwrap().handles = handles;
             continue;
         }
 
         // Existing window: send only what changed.
-        let mut entry = oriel.foreign_toplevel_manager_state.toplevels.remove(&id).unwrap();
+        let mut entry = candle.foreign_toplevel_manager_state.toplevels.remove(&id).unwrap();
         let title_changed = entry.title != title;
         let app_id_changed = entry.app_id != app_id;
         let states_changed = entry.states != states;
@@ -265,7 +270,7 @@ pub fn refresh(oriel: &mut Oriel) {
                 changed = true;
             }
             if let Some(client) = handle.client() {
-                let current = client_outputs(oriel, &entry.window, &client);
+                let current = client_outputs(candle, &entry.window, &client);
                 for gone in sent_outputs.difference(&current) {
                     if let Ok(output) = gone.upgrade() {
                         handle.output_leave(&output);
@@ -282,7 +287,7 @@ pub fn refresh(oriel: &mut Oriel) {
             }
             if parent_changed && handle.version() >= 3 {
                 let parent_handle = entry.parent.and_then(|pid| {
-                    oriel
+                    candle
                         .foreign_toplevel_manager_state
                         .toplevels
                         .get(&pid)
@@ -296,10 +301,10 @@ pub fn refresh(oriel: &mut Oriel) {
                 handle.done();
             }
         }
-        oriel.foreign_toplevel_manager_state.toplevels.insert(id, entry);
+        candle.foreign_toplevel_manager_state.toplevels.insert(id, entry);
     }
 
-    oriel.foreign_toplevel_list_state.cleanup_closed_handles();
+    candle.foreign_toplevel_list_state.cleanup_closed_handles();
 }
 
 impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerGlobalData {
@@ -312,19 +317,19 @@ impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerGlobalData 
         data_init: &mut DataInit<'_, State>,
     ) {
         let manager = data_init.init(resource, ManagerData);
-        let oriel = &mut state.oriel;
-        let dh = oriel.display_handle.clone();
+        let candle = &mut state.candle;
+        let dh = candle.display_handle.clone();
 
         // Announce every existing window to the new manager.
-        let ids: Vec<usize> = oriel.foreign_toplevel_manager_state.toplevels.keys().copied().collect();
+        let ids: Vec<usize> = candle.foreign_toplevel_manager_state.toplevels.keys().copied().collect();
         for id in ids {
             let Some(handle) = create_handle(&dh, &manager, id) else {
                 continue;
             };
             let mut outputs = HashSet::new();
-            let entry = &oriel.foreign_toplevel_manager_state.toplevels[&id];
-            send_full_state(oriel, &handle, entry, &mut outputs);
-            oriel
+            let entry = &candle.foreign_toplevel_manager_state.toplevels[&id];
+            send_full_state(candle, &handle, entry, &mut outputs);
+            candle
                 .foreign_toplevel_manager_state
                 .toplevels
                 .get_mut(&id)
@@ -332,7 +337,7 @@ impl GlobalDispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerGlobalData 
                 .handles
                 .push((handle, outputs));
         }
-        oriel.foreign_toplevel_manager_state.managers.push(manager);
+        candle.foreign_toplevel_manager_state.managers.push(manager);
     }
 
     fn can_view(&self, client: &Client) -> bool {
@@ -352,7 +357,7 @@ impl Dispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerData {
     ) {
         match request {
             zwlr_foreign_toplevel_manager_v1::Request::Stop => {
-                state.oriel.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
+                state.candle.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
                 resource.finished();
             }
             _ => unreachable!(),
@@ -360,7 +365,7 @@ impl Dispatch2<ZwlrForeignToplevelManagerV1, State> for ManagerData {
     }
 
     fn destroyed(&self, state: &mut State, _client: ClientId, resource: &ZwlrForeignToplevelManagerV1) {
-        state.oriel.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
+        state.candle.foreign_toplevel_manager_state.managers.retain(|m| m != resource);
     }
 }
 
@@ -376,8 +381,8 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for HandleData {
     ) {
         use zwlr_foreign_toplevel_handle_v1::Request;
 
-        let oriel = &mut state.oriel;
-        let Some(window) = oriel
+        let candle = &mut state.candle;
+        let Some(window) = candle
             .foreign_toplevel_manager_state
             .toplevels
             .get(&self.window_id)
@@ -390,32 +395,32 @@ impl Dispatch2<ZwlrForeignToplevelHandleV1, State> for HandleData {
         match request {
             Request::Activate { .. } => {
                 debug!(title = window.title(), "Dock activated window");
-                shell::activate_window(oriel, &window);
+                shell::activate_window(candle, &window);
             }
             Request::Close => window.close(),
             Request::SetMaximized => {
-                shell::activate_window(oriel, &window);
-                shell::set_maximized(oriel, &window, true);
+                shell::activate_window(candle, &window);
+                shell::set_maximized(candle, &window, true);
             }
-            Request::UnsetMaximized => shell::set_maximized(oriel, &window, false),
-            Request::SetMinimized => shell::minimize(oriel, &window),
-            Request::UnsetMinimized => shell::activate_window(oriel, &window),
+            Request::UnsetMaximized => shell::set_maximized(candle, &window, false),
+            Request::SetMinimized => shell::minimize(candle, &window),
+            Request::UnsetMinimized => shell::activate_window(candle, &window),
             Request::SetFullscreen { output } => {
                 let output = output.as_ref().and_then(Output::from_resource);
-                shell::activate_window(oriel, &window);
-                shell::set_fullscreen(oriel, &window, true, output);
+                shell::activate_window(candle, &window);
+                shell::set_fullscreen(candle, &window, true, output);
             }
-            Request::UnsetFullscreen => shell::set_fullscreen(oriel, &window, false, None),
-            // Used for minimize animations; Oriel has none yet.
+            Request::UnsetFullscreen => shell::set_fullscreen(candle, &window, false, None),
+            // Used for minimize animations; Candle has none yet.
             Request::SetRectangle { .. } => {}
             Request::Destroy => {}
             _ => {}
         }
-        oriel.foreign_toplevel_refresh();
+        candle.foreign_toplevel_refresh();
     }
 
     fn destroyed(&self, state: &mut State, _client: ClientId, resource: &ZwlrForeignToplevelHandleV1) {
-        if let Some(entry) = state.oriel.foreign_toplevel_manager_state.toplevels.get_mut(&self.window_id) {
+        if let Some(entry) = state.candle.foreign_toplevel_manager_state.toplevels.get_mut(&self.window_id) {
             entry.handles.retain(|(h, _)| h != resource);
         }
     }

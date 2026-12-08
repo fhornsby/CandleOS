@@ -12,7 +12,7 @@ mod bindings {
 }
 pub use bindings::*;
 
-// Oriel: FreeBSD's libutil has pw_init of its own (the password database),
+// Candle: FreeBSD's libutil has pw_init of its own (the password database),
 // so FreeBSD's PipeWire package renames these two in pipewire.h
 // (`#define pw_init pipewire_init`), which bindgen does not turn into
 // functions. Declare them under the names the library exports; build.rs
