@@ -1,7 +1,7 @@
 //! Visual language of the shell.
 //!
-//! Layout follows Windows (bottom taskbar, start menu), the look follows
-//! macOS: translucent surfaces, light or dark with the desktop's colour
+//! Layout follows Windows (bottom taskbar, start menu), the look is
+//! Candle's own: translucent surfaces, light or dark with the desktop's colour
 //! scheme, hairline separators, generous corner radii, Inter type and the
 //! system blue accent. Colours match the Candle
 //! Avalonia theme so shell and apps feel like one product.
@@ -48,7 +48,7 @@ struct Palette {
 }
 
 // Panels are translucent; the compositor blurs and saturates what is behind
-// them (see the compositor's `[blur]` config), like macOS vibrancy. Without
+// them (see the compositor's `[blur]` config), like frosted glass. Without
 // blur (software rendering) they still read well over the wallpaper.
 const LIGHT: Palette = Palette {
     text: rgba(0x1d, 0x1d, 0x1f, 1.0),
@@ -69,7 +69,7 @@ const LIGHT: Palette = Palette {
     running_dot: rgba(0x6e, 0x6e, 0x73, 0.9),
 };
 
-// macOS dark: charcoal panels, light hairlines instead of dark ones.
+// Dark: charcoal panels, light hairlines instead of dark ones.
 const DARK: Palette = Palette {
     text: rgba(0xf5, 0xf5, 0xf7, 1.0),
     text_secondary: rgba(0x98, 0x98, 0x9f, 1.0),
@@ -270,7 +270,7 @@ pub fn tile_badge(on: bool) -> impl Fn(&iced::Theme) -> container::Style {
     }
 }
 
-/// macOS-style slider: thin track, accent fill, white knob.
+/// Candle's slider: thin track, accent fill, white knob.
 pub fn slider(_: &iced::Theme, status: iced::widget::slider::Status) -> iced::widget::slider::Style {
     use iced::widget::slider::{Handle, HandleShape, Rail, Style};
     let knob_border = match status {

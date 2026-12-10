@@ -1,6 +1,6 @@
 //! On-screen indicator for the media keys: a small card above the taskbar
 //! showing the new volume or brightness, gone after a moment (like the
-//! Windows 11 flyout and the macOS HUD).
+//! Windows 11 flyout).
 
 use std::time::Duration;
 

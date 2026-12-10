@@ -20,8 +20,8 @@ list and the known gaps, and [docs/architecture.md](docs/architecture.md)
 for how it is put together.
 
 The shell follows the Windows layout (taskbar along the bottom, a
-Windows 10 style start menu with the A–Z app list and pinned tiles) with a
-macOS finish that matches the Candle Avalonia theme: translucent panels over
+Windows 10 style start menu with the A–Z app list and pinned tiles) with
+Candle's own finish, matching the Candle apps: translucent panels over
 a blurred, saturated backdrop, and server-side title bars with the traffic
 lights at the top right for apps that ask for them (including X11 apps).
 

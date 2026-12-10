@@ -1,4 +1,4 @@
-//! Server-side decorations: a macOS-style title bar with the traffic-light
+//! Server-side decorations: a Candle title bar with the traffic-light
 //! buttons at the top right (the Candle layout, matching Candle apps), an
 //! invisible resize border and a soft shadow.
 //!
@@ -434,7 +434,7 @@ fn titlebar_colors(dark: bool) -> TitlebarColors {
 }
 
 fn button_colors(button: TitlebarButton) -> (Color, Color, Color) {
-    // (fill, rim, glyph) as on macOS.
+    // (fill, rim, glyph), as the Candle apps draw them.
     match button {
         TitlebarButton::Close => (rgb(0xff, 0x5f, 0x57), rgb(0xe2, 0x46, 0x3f), rgb(0x4d, 0x00, 0x00)),
         TitlebarButton::Minimize => (rgb(0xfe, 0xbc, 0x2e), rgb(0xe1, 0xa1, 0x16), rgb(0x99, 0x57, 0x00)),

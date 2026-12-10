@@ -3,7 +3,7 @@
 //!
 //! Runs as its own process on `ext-session-lock-v1`, so if it crashes the
 //! session stays locked (the compositor keeps an opaque cover until a new
-//! locker connects). Laid out like the macOS lock screen: the time over a
+//! locker connects). Laid out simply: the time over a
 //! blurred wallpaper, the user's picture and a password field below.
 //!
 //! Locked, the password is checked through PAM on a worker thread. As the

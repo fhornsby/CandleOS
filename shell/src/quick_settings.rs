@@ -1,6 +1,6 @@
 //! Quick settings: the status icons in the taskbar and the flyout they
 //! open (Wi-Fi, Bluetooth, Do Not Disturb, brightness, volume, battery),
-//! laid out like the Windows 11 flyout with a macOS Control Center finish.
+//! laid out like the Windows 11 flyout with Candle's finish.
 
 use iced::{
     Alignment, Element, Length, Padding, Task,

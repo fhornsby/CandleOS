@@ -1,5 +1,5 @@
 //! The start menu: Windows 10 layout (rail, A–Z app list, pinned tiles)
-//! with a macOS finish (light sidebar, white content, soft shadow).
+//! with Candle's finish (light sidebar, white content, soft shadow).
 
 use iced::{
     Alignment, Element, Length, Padding,
@@ -293,7 +293,7 @@ impl Shell {
             .into()
     }
 
-    /// Spotlight-style detail of the top search result.
+    /// A larger card with the detail of the top search result.
     fn best_match<'a>(&'a self, menu: &'a Menu) -> Element<'a, Message> {
         let results = self.search(&menu.query);
         let Some(&index) = results.get(menu.selected).or(results.first()) else {

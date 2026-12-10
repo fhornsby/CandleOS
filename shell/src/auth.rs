@@ -1,5 +1,5 @@
 //! The password dialog of the polkit agent (see `polkit.rs`): a card in the
-//! middle of a dimmed screen, like macOS's "wants to make changes" sheet.
+//! middle of a dimmed screen.
 
 use iced::{
     Alignment, Background, Color, Element, Length, Task,

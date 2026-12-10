@@ -6,6 +6,6 @@ body:
     id: idea
     attributes:
       label: What would you like?
-      description: What you want to do, and how you do it on other desktops (Windows, macOS, ChromeOS, GNOME…) if that helps.
+      description: What you want to do, and how you do it on other desktops (Windows, ChromeOS, GNOME…) if that helps.
     validations:
       required: true

@@ -144,8 +144,8 @@ idle screen would stall after its first frame.
 
 ## Background blur
 
-`blur.rs` blurs what lies behind translucent surfaces, the way macOS
-vibrancy does: dual Kawase blur (down- then up-sampling), a saturation
+`blur.rs` blurs what lies behind translucent surfaces, like frosted
+glass: dual Kawase blur (down- then up-sampling), a saturation
 boost, a little noise against banding. It runs *before* a frame is drawn:
 the elements below a blurred surface are rendered offscreen (through a
 damage tracker, so an unchanged background costs nothing), blurred with GL
@@ -167,7 +167,7 @@ apps listed in `[blur]` get it by rule.
 
 `shell/decorations.rs` draws title bars for windows that negotiate
 server-side decorations (and for X11 windows unless `_MOTIF_WM_HINTS` opts
-out): the macOS traffic lights at the top right, in the order of
+out): the traffic lights at the top right, in the order of
 `decorations.buttons`, the title centred, rounded top corners, and a soft
 shadow made of eight stretched pieces. Everything is rasterised on the CPU
 with tiny-skia and cosmic-text and cached until the title, size, scale,
