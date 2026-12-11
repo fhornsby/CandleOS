@@ -30,8 +30,6 @@ override_dh_auto_install:
 	for lib in $(SRC)/*.so; do \
 		if [ -e "$$lib" ]; then install -m644 "$$lib" $(DEST)/; fi; \
 	done
-	install -Dm644 app/resources/icons/chat.svg \
-		debian/athena/usr/share/icons/hicolor/scalable/apps/dev.candle.athena.svg
 
 override_dh_shlibdeps:
 	dh_shlibdeps -l$(CURDIR)/$(DEST)

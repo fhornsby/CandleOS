@@ -10,7 +10,7 @@ lb config noauto \
     --updates true \
     --firmware-chroot true \
     --apt-recommends true \
-    --bootappend-live "boot=live components quiet splash" \
+    --bootappend-live "boot=live components quiet splash locales=en_GB.UTF-8 keyboard-layouts=gb timezone=Europe/London user-fullname=Candle" \
     --iso-application "Candle" \
     --iso-publisher "Candle" \
     --iso-volume "Candle ${CANDLE_VERSION:-dev}" \

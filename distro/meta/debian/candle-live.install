@@ -1,1 +1,2 @@
 files/2000-candle usr/lib/live/config/
+files/live/greetd-live.conf usr/lib/systemd/system/greetd.service.d/

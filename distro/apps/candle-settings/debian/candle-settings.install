@@ -1,1 +1,2 @@
 debian/dev.candle.settings.desktop usr/share/applications/
+debian/dev.candle.settings.svg usr/share/icons/hicolor/scalable/apps/

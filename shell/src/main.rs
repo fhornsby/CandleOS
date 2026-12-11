@@ -14,6 +14,7 @@ mod config;
 mod desktop;
 mod desktop_icons;
 mod desktops;
+mod dynamic_icon;
 mod glyphs;
 mod greetd;
 mod ipc;
@@ -46,7 +47,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Local, NaiveDate};
 use iced::{
     Color, Element, Event, Length, Subscription, Task, event, keyboard,
     widget::{container, image, svg, text},
@@ -139,11 +140,20 @@ pub enum Icon {
 impl Icon {
     fn load(app: &App) -> Self {
         match &app.icon {
-            Some(path) if path.extension().is_some_and(|e| e == "svg") => {
-                Self::Vector(svg::Handle::from_path(path))
-            }
+            Some(path) if path.extension().is_some_and(|e| e == "svg") => Self::vector(path),
             Some(path) => Self::Raster(image::Handle::from_path(path)),
             None => Self::letter(&app.name),
+        }
+    }
+
+    /// An SVG icon; one that shows the date (see `dynamic_icon`) gets today's.
+    fn vector(path: &std::path::Path) -> Self {
+        match std::fs::read_to_string(path) {
+            Ok(source) if dynamic_icon::is_dynamic(&source) => {
+                let rendered = dynamic_icon::render(&source, &dynamic_icon::today());
+                Self::Vector(svg::Handle::from_memory(rendered.into_bytes()))
+            }
+            _ => Self::Vector(svg::Handle::from_path(path)),
         }
     }
 
@@ -194,6 +204,9 @@ pub struct Shell {
     pub config: Config,
     pub apps: Vec<App>,
     pub icons: HashMap<String, Icon>,
+    /// The date `icons` were loaded on: icons that show the date are
+    /// loaded again when it changes.
+    pub icons_date: NaiveDate,
     pub pinned: Vec<String>,
     pub toplevels: Arc<Vec<Toplevel>>,
     pub controller: Option<Controller>,
@@ -403,6 +416,7 @@ impl Shell {
             config,
             apps,
             icons,
+            icons_date: Local::now().date_naive(),
             pinned,
             toplevels: Arc::default(),
             controller: None,
@@ -542,6 +556,10 @@ impl Shell {
         match message {
             Message::Tick => {
                 self.now = Local::now();
+                if self.now.date_naive() != self.icons_date {
+                    self.icons_date = self.now.date_naive();
+                    self.icons = self.apps.iter().map(|app| (app.id.clone(), Icon::load(app))).collect();
+                }
                 Task::none()
             }
             Message::Resized(id, size) => {

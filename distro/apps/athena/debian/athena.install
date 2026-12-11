@@ -1,1 +1,2 @@
 debian/dev.candle.athena.desktop usr/share/applications/
+debian/dev.candle.athena.svg usr/share/icons/hicolor/scalable/apps/

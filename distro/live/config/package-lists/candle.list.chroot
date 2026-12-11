@@ -1,3 +1,9 @@
+# British English: the live session's locale and keyboard (set on the
+# kernel command line in auto/config) need these to take effect.
+locales
+keyboard-configuration
+console-setup
+
 # The Candle desktop. candle-desktop and candle-live are local packages:
 # the workflow copies them into config/packages.chroot before the build.
 candle-desktop

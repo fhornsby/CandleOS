@@ -26,6 +26,17 @@ if [ -f /etc/calamares/settings.conf ]; then
         /etc/calamares/settings.conf
 fi
 
+# Default the installer to the UK: London time. The language and keyboard
+# follow the live session's (British English, UK layout, from auto/config).
+if [ -d /etc/calamares/modules ]; then
+    cat > /etc/calamares/modules/locale.conf <<'END'
+---
+region: "Europe"
+zone: "London"
+localeGenPath: "/etc/locale.gen"
+END
+fi
+
 # Hide Debian's own installer launchers; candle-live adds "Install Candle"
 # at live boot instead.
 for desktop in /usr/share/applications/*calamares*.desktop /usr/share/applications/install-debian.desktop; do

@@ -30,6 +30,11 @@ override_dh_auto_install:
 	for lib in $(SRC)/*.so; do \
 		if [ -e "$$lib" ]; then install -m644 "$$lib" $(DEST)/; fi; \
 	done
+	# The app's own launcher, pointed at the Candle calendar icon, whose
+	# date the shell keeps up to date.
+	install -d debian/$(PKG)/usr/share/applications
+	sed 's/^Icon=.*/Icon=dev.candle.calendar/' resources/dev.candle.calendar.desktop \
+		> debian/$(PKG)/usr/share/applications/dev.candle.calendar.desktop
 
 override_dh_shlibdeps:
 	dh_shlibdeps -l$(CURDIR)/$(DEST)
