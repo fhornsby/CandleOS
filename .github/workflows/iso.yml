@@ -1,0 +1,165 @@
+name: ISO
+
+# Builds the Candle .deb packages and the Candle live ISO on GitHub's
+# machines. Pull requests that touch the packaging build it as a check,
+# and it can be run by hand from the Actions tab; either way the ISO is
+# kept as a workflow artifact for a week. Pushing a tag such as v0.0.1
+# publishes the ISO and its checksum as a GitHub Release.
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "debian/**"
+      - "distro/**"
+      - ".github/workflows/iso.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: iso-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debs:
+    name: Debian packages
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # Upstream CI runs the tests; skip them here to save time.
+      DEB_BUILD_OPTIONS: nocheck
+      CARGO_HOME: /cargo-home
+    steps:
+      - name: Install build tools
+        run: |
+          echo 'deb http://deb.debian.org/debian trixie-backports main' \
+            > /etc/apt/sources.list.d/backports.list
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates build-essential devscripts debhelper equivs
+          # Candle needs Rust 1.88; Debian 13 has 1.85, trixie-backports newer.
+          apt-get install -y --no-install-recommends -t trixie-backports rustc cargo
+          rustc --version
+
+      - uses: actions/checkout@v4
+
+      - name: Cache crates
+        uses: actions/cache@v4
+        with:
+          path: /cargo-home/registry
+          key: cargo-${{ hashFiles('Cargo.lock', 'shell/Cargo.lock') }}
+          restore-keys: cargo-
+
+      - name: Install build dependencies
+        run: |
+          mk-build-deps --install --remove \
+            --tool 'apt-get -y --no-install-recommends' debian/control
+          mk-build-deps --install --remove \
+            --tool 'apt-get -y --no-install-recommends' distro/meta/debian/control
+
+      - name: Build the Candle desktop packages
+        run: dpkg-buildpackage -b -us -uc
+
+      - name: Build the distro packages
+        working-directory: distro/meta
+        run: dpkg-buildpackage -b -us -uc
+
+      - name: Collect the packages
+        run: |
+          mkdir -p out
+          mv ../*.deb out/
+          mv distro/*.deb out/
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debs
+          path: out/*.deb
+          retention-days: 7
+
+  iso:
+    name: Live ISO
+    needs: debs
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h / /mnt
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: debs
+          path: debs
+
+      - name: Prepare the build directory
+        run: |
+          # /mnt has more room than / on GitHub's runners.
+          sudo mkdir -p /mnt/build
+          sudo cp -a distro/live/. /mnt/build/
+          sudo mkdir -p /mnt/build/config/packages.chroot
+          # Debug symbols stay out of the image.
+          find debs -name '*.deb' ! -name '*-dbgsym_*' \
+            -exec sudo cp {} /mnt/build/config/packages.chroot/ \;
+          ls -l /mnt/build/config/packages.chroot
+
+      - name: Build the ISO
+        env:
+          CANDLE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
+        run: |
+          sudo docker run --rm --privileged \
+            -e CANDLE_VERSION \
+            -v /mnt/build:/build -w /build \
+            debian:trixie \
+            sh -c 'apt-get update &&
+                   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                     live-build ca-certificates &&
+                   lb config && lb build' 2>&1 | tee build.log
+          test -f /mnt/build/candle-amd64.hybrid.iso
+
+      - name: Name the ISO and checksum it
+        id: iso
+        env:
+          CANDLE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.run_number) }}
+        run: |
+          mkdir -p release
+          name="candle-${CANDLE_VERSION#v}-amd64.iso"
+          sudo cp /mnt/build/candle-amd64.hybrid.iso "release/$name"
+          sudo chown "$(id -u):$(id -g)" "release/$name"
+          (cd release && sha256sum "$name" > SHA256SUMS)
+          cat release/SHA256SUMS
+          ls -lh release
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iso
+          path: release/
+          retention-days: 7
+          compression-level: 0
+
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Candle $GITHUB_REF_NAME" \
+            --notes "Candle live ISO, built from $GITHUB_SHA. Boot it, try Candle, and install with \"Install Candle\" in the start menu. The live user is \`user\`, password \`live\`."

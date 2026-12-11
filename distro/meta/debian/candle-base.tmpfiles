@@ -1,0 +1,2 @@
+# The login screen's own state: the screen reader's settings and its log.
+d /var/lib/candle-greeter 0755 _greetd _greetd -

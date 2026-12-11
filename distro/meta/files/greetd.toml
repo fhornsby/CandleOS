@@ -1,0 +1,9 @@
+# Candle's login screen. greetd reads this instead of its own
+# /etc/greetd/config.toml (see greetd.service.d/candle.conf), so that file
+# stays as Debian ships it.
+[terminal]
+vt = 7
+
+[default_session]
+command = "candle-greeter"
+user = "_greetd"

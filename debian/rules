@@ -1,0 +1,44 @@
+#!/usr/bin/make -f
+# Candle's Debian packaging.
+#
+# Calls cargo directly: dh-cargo expects every crate to come from Debian,
+# and most of Smithay's and iced's do not. With network access (CI) cargo
+# fetches the crates; for an offline build (sbuild), vendor them first
+# with `cargo vendor --locked --sync shell/Cargo.toml vendor >
+# .cargo/config.toml` and the same commands use the vendored copies.
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+CARGO_HOME ?= $(CURDIR)/debian/cargo-home
+export CARGO_HOME
+CARGO_FLAGS = --release --locked
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build $(CARGO_FLAGS) -p candle-compositor -p candle-portal
+	# The shell is a workspace of its own (see the root Cargo.toml).
+	cargo build $(CARGO_FLAGS) --manifest-path shell/Cargo.toml
+	mkdir -p debian/generated
+	sed 's|@PREFIX@|/usr|' resources/org.freedesktop.impl.portal.desktop.candle.service \
+		> debian/generated/org.freedesktop.impl.portal.desktop.candle.service
+	sed 's|^Exec=.*|Exec=/usr/bin/candle-session|' resources/candle.desktop \
+		> debian/generated/candle.desktop
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	# Unit tests only: the protocol and Avalonia checks need a headless
+	# session and run in the repository's CI instead.
+	cargo test $(CARGO_FLAGS) -p candle-compositor -p candle-portal
+endif
+
+override_dh_auto_install:
+	install -Dm755 target/release/candle-compositor debian/candle-compositor/usr/bin/candle-compositor
+	install -Dm755 shell/target/release/candle-shell debian/candle-shell/usr/bin/candle-shell
+	install -Dm755 target/release/candle-portal debian/candle-portal/usr/libexec/candle-portal
+
+# dwz does not understand all of Rust's debug info.
+override_dh_dwz:
+
+override_dh_auto_clean:
+	rm -rf target shell/target debian/generated

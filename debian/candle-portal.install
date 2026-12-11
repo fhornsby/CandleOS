@@ -1,0 +1,3 @@
+resources/candle.portal usr/share/xdg-desktop-portal/portals/
+resources/candle-portals.conf usr/share/xdg-desktop-portal/
+debian/generated/org.freedesktop.impl.portal.desktop.candle.service usr/share/dbus-1/services/

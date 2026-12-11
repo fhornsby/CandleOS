@@ -1,0 +1,2 @@
+files/greetd.toml etc/candle/
+files/greetd.service.d/candle.conf usr/lib/systemd/system/greetd.service.d/

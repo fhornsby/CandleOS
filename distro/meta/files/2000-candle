@@ -1,0 +1,30 @@
+#!/bin/sh
+# live-config component, run at live boot only. It writes to the live
+# overlay, never to the squashfs, so a system installed from the ISO gets
+# neither the auto-login nor the installer launcher.
+set -e
+
+LIVE_USERNAME="${LIVE_USERNAME:-user}"
+
+# Log the live user straight into Candle the first time greetd starts.
+if ! grep -q '^\[initial_session\]' /etc/candle/greetd.toml; then
+    cat >> /etc/candle/greetd.toml <<EOF
+
+[initial_session]
+command = "candle-session"
+user = "$LIVE_USERNAME"
+EOF
+fi
+
+# The installer, in the start menu. Root apps on Wayland need the user's
+# display variables, hence sudo -E (the live user has passwordless sudo).
+cat > /usr/share/applications/install-candle.desktop <<'EOF'
+[Desktop Entry]
+Name=Install Candle
+Comment=Install Candle on this computer
+Exec=sudo -E calamares
+Icon=calamares
+Terminal=false
+Type=Application
+Categories=System;
+EOF

@@ -1,0 +1,34 @@
+#!/bin/sh
+# Runs inside the image while live-build makes it.
+set -e
+
+# Candle's login screen starts at boot.
+systemctl enable greetd.service
+
+# Calamares: Debian's tested settings, renamed to Candle, and without the
+# display-manager step (candle-base configures greetd itself).
+if [ -d /etc/calamares/branding/debian ] && [ ! -d /etc/calamares/branding/candle ]; then
+    cp -a /etc/calamares/branding/debian /etc/calamares/branding/candle
+    sed -i \
+        -e 's/^\([[:space:]]*componentName:\).*/\1 candle/' \
+        -e 's/^\([[:space:]]*productName:\).*/\1 Candle/' \
+        -e 's/^\([[:space:]]*shortProductName:\).*/\1 Candle/' \
+        -e 's/^\([[:space:]]*versionedName:\).*/\1 Candle/' \
+        -e 's/^\([[:space:]]*shortVersionedName:\).*/\1 Candle/' \
+        -e 's|^\([[:space:]]*productUrl:\).*|\1 https://github.com/fhornsby/Lindos|' \
+        -e 's|^\([[:space:]]*supportUrl:\).*|\1 https://github.com/fhornsby/Lindos/issues|' \
+        /etc/calamares/branding/candle/branding.desc
+fi
+if [ -f /etc/calamares/settings.conf ]; then
+    sed -i \
+        -e 's/^branding:.*/branding: candle/' \
+        -e '/^[[:space:]]*-[[:space:]]*displaymanager[[:space:]]*$/d' \
+        /etc/calamares/settings.conf
+fi
+
+# Hide Debian's own installer launchers; candle-live adds "Install Candle"
+# at live boot instead.
+for desktop in /usr/share/applications/*calamares*.desktop /usr/share/applications/install-debian.desktop; do
+    [ -f "$desktop" ] || continue
+    grep -q '^NoDisplay=' "$desktop" || echo 'NoDisplay=true' >> "$desktop"
+done

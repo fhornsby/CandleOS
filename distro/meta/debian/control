@@ -1,0 +1,61 @@
+Source: candle-meta
+Section: metapackages
+Priority: optional
+Maintainer: Candle developers <packages@candle.dev>
+Build-Depends: debhelper-compat (= 13)
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/Lindos
+Rules-Requires-Root: no
+
+Package: candle-base
+Architecture: all
+Depends: ${misc:Depends},
+ candle-session,
+ greetd,
+ flatpak,
+ network-manager,
+ wpasupplicant,
+ bluez,
+ pipewire-audio,
+ pipewire-pulse,
+ wireplumber,
+ rtkit,
+ upower,
+ polkitd,
+ accountsservice,
+ libglib2.0-bin,
+ gsettings-desktop-schemas,
+ dconf-gsettings-backend,
+ at-spi2-core
+Recommends: power-profiles-daemon,
+ orca,
+ speech-dispatcher,
+ speech-dispatcher-espeak-ng,
+ xdg-terminal-exec,
+ wireless-regdb
+Description: Candle base system
+ The Candle desktop with the services it drives (networking, Bluetooth,
+ sound, power, accounts and the screen reader) and its login screen:
+ greetd running the Candle greeter on VT 7.
+
+Package: candle-desktop
+Architecture: all
+Depends: ${misc:Depends},
+ candle-base (= ${source:Version}),
+ alacritty,
+ fonts-inter,
+ fonts-noto-core,
+ mesa-vulkan-drivers
+Recommends: firefox-esr
+Description: Candle desktop (metapackage)
+ Everything a Candle installation has: the base system plus a terminal,
+ fonts and graphics drivers. Dossier, Candle Settings and Athena join
+ this list once they are packaged.
+
+Package: candle-live
+Architecture: all
+Depends: ${misc:Depends}, live-config, candle-base (= ${source:Version})
+Description: Candle live session
+ Only on the live ISO: logs the live user straight into Candle and adds
+ an "Install Candle" launcher. Both are made at live boot, so nothing of
+ this reaches a system installed from the ISO.

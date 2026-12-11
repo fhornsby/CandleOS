@@ -1,0 +1,4 @@
+resources/candle-session usr/bin/
+resources/candle-greeter usr/bin/
+debian/generated/candle.desktop usr/share/wayland-sessions/
+resources/wallpapers/candle-default.jpg usr/share/backgrounds/candle/

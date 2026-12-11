@@ -1,0 +1,69 @@
+Source: candle
+Section: x11
+Priority: optional
+Maintainer: Candle developers <packages@candle.dev>
+Build-Depends: debhelper-compat (= 13),
+ cargo,
+ rustc (>= 1.88),
+ pkgconf,
+ libwayland-dev,
+ libinput-dev,
+ libseat-dev,
+ libudev-dev,
+ libgbm-dev,
+ libdrm-dev,
+ libxkbcommon-dev,
+ libegl-dev,
+ libgles-dev,
+ libpixman-1-dev,
+ libdisplay-info-dev,
+ libpipewire-0.3-dev,
+ libclang-dev,
+ libpam0g-dev
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/Lindos
+Rules-Requires-Root: no
+
+Package: candle-compositor
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends},
+ xwayland,
+ libegl-mesa0,
+ libgl1-mesa-dri
+Description: Candle Wayland compositor
+ The compositor of the Candle desktop, built on Smithay: window
+ management, snapping, virtual desktops, blur and the login screen's
+ session.
+
+Package: candle-shell
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: mesa-vulkan-drivers
+Description: Candle desktop shell
+ The taskbar, start menu, notifications, quick settings, wallpaper,
+ greeter and lock screen of the Candle desktop, in one binary, written
+ with iced as layer-shell clients.
+
+Package: candle-portal
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, xdg-desktop-portal
+Description: Candle xdg-desktop-portal backend
+ Settings, Open and Save dialogs, "Open with", screenshots and screen
+ sharing for apps running on the Candle desktop.
+
+Package: candle-session
+Architecture: all
+Depends: ${misc:Depends},
+ candle-compositor (>= ${source:Version}),
+ candle-shell (>= ${source:Version}),
+ candle-portal (>= ${source:Version}),
+ dbus-user-session,
+ fonts-inter,
+ adwaita-icon-theme,
+ pulseaudio-utils,
+ xdg-utils,
+ xdg-user-dirs
+Recommends: alacritty
+Description: Candle desktop session
+ The session script, the login screen launcher and the session entry
+ that display managers list, plus the default wallpaper.

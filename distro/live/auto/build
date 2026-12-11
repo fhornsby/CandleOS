@@ -1,0 +1,5 @@
+#!/bin/sh
+# `lb build` runs this.
+set -e
+
+lb build noauto "${@}"

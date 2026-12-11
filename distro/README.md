@@ -1,0 +1,61 @@
+# The Candle distro
+
+Candle is Debian 13 ("trixie") with the Candle desktop on top. This folder
+and `debian/` at the top of the repository hold everything that turns this
+repository into an installable ISO; GitHub builds it, so nothing needs
+building on your own computer.
+
+## Getting an ISO
+
+- **Test build:** once this is on the default branch (make it `main`), open the **ISO** workflow in the Actions tab and choose
+  **Run workflow** (or open a pull request that changes the packaging).
+  When it finishes, the ISO is under **Artifacts** as `iso`, kept for a
+  week.
+- **Release:** push a tag, for example `git tag v0.0.1 && git push origin
+  v0.0.1`. The workflow attaches `candle-0.0.1-amd64.iso` and `SHA256SUMS`
+  to a GitHub Release of that name.
+
+The ISO is never committed to git: it is over a gigabyte, GitHub refuses
+files over 100 MB, and every rebuild would stay in the history forever.
+
+## Trying it
+
+Boot the ISO (in a virtual machine, or written to a USB stick). It logs
+straight into Candle as `user` (password `live`). **Install Candle** in the
+start menu runs the installer. In QEMU, with UEFI:
+
+```sh
+qemu-img create -f qcow2 disk.qcow2 40G
+qemu-system-x86_64 -enable-kvm -m 4G -bios /usr/share/ovmf/OVMF.fd \
+  -cdrom candle-0.0.1-amd64.iso -drive file=disk.qcow2,if=virtio
+```
+
+UEFI installs work offline. BIOS installs need a network connection,
+because Debian's installer settings download `grub-pc` for them.
+
+## What is where
+
+| Path | What it is |
+| --- | --- |
+| `debian/` | The Candle desktop as four packages: `candle-compositor`, `candle-shell`, `candle-portal`, `candle-session` |
+| `distro/meta/` | The distro's own packages: `candle-base` (services and the greetd login screen), `candle-desktop` (everything installed), `candle-live` (live session only) |
+| `distro/live/` | live-build configuration for the ISO |
+| `.github/workflows/iso.yml` | Builds the packages in Debian 13, then the ISO |
+
+The login screen is greetd running `candle-greeter`. `candle-base` points
+greetd at `/etc/candle/greetd.toml` with a systemd drop-in, so Debian's own
+`/etc/greetd/config.toml` is left alone.
+
+The installer is Calamares with Debian's settings, renamed to Candle by a
+build hook (`distro/live/config/hooks/live/0100-candle.hook.chroot`), with
+its display-manager step removed because `candle-base` already configures
+greetd.
+
+## Not in the ISO yet
+
+- Dossier, Candle Settings and Athena: they need LDC 1.41 or later (Debian
+  13 has 1.40), Dossier needs to answer `candle-files --pick`, and Athena's
+  two binaries share a name.
+- Candle Calendar as a Flatpak, and a Candle Flatpak repository.
+- A signed Candle APT repository, so installed systems get updates. For now
+  the packages ride along inside the ISO.

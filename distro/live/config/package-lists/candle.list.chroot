@@ -1,0 +1,25 @@
+# The Candle desktop. candle-desktop and candle-live are local packages:
+# the workflow copies them into config/packages.chroot before the build.
+candle-desktop
+candle-live
+
+# Kernel and firmware
+linux-image-amd64
+firmware-linux-free
+
+# The installer, with Debian's settings (renamed to Candle by the hook)
+calamares
+calamares-settings-debian
+qt6-wayland
+
+# What Calamares needs to make the installed system bootable. Debian's
+# bootloader-config installs grub-efi (UEFI) or grub-pc (BIOS) in the new
+# system; the UEFI packages are already in the image, so UEFI installs work
+# offline, while BIOS installs download grub-pc.
+grub-efi
+grub-efi-amd64
+grub-efi-amd64-signed
+shim-signed
+efibootmgr
+cryptsetup
+dosfstools
