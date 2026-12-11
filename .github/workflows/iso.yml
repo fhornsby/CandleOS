@@ -162,7 +162,14 @@ jobs:
         working-directory: app
         run: |
           ldc2 --version | head -1
-          dpkg-buildpackage -b -us -uc
+          if ! dpkg-buildpackage -b -us -uc > ../build.log 2>&1; then
+            cat ../build.log
+            # The end of the log, as one annotation on the run's summary page.
+            tail -n 40 ../build.log | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g' \
+              | sed 's/^/::error title=${{ matrix.pkg }} build failed::/'
+            exit 1
+          fi
+          cat ../build.log
 
       - name: Collect the package
         run: |
