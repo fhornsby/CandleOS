@@ -120,6 +120,22 @@ jobs:
         with:
           path: candle
 
+      - name: Check the token can read ${{ matrix.repo }}
+        env:
+          TOKEN: ${{ secrets.CANDLE_APPS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The CANDLE_APPS_TOKEN secret is missing or empty (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          status=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer $TOKEN" \
+            "https://api.github.com/repos/fhornsby/${{ matrix.repo }}")
+          if [ "$status" != 200 ]; then
+            echo "::error::CANDLE_APPS_TOKEN cannot see fhornsby/${{ matrix.repo }} (HTTP $status): add it to the token's repositories, with Contents set to Read-only."
+            exit 1
+          fi
+
       - name: Check out ${{ matrix.repo }}
         uses: actions/checkout@v4
         with:
