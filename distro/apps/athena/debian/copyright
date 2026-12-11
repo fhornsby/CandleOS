@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Athena
+Source: https://github.com/fhornsby/Athena
+
+Files: *
+Copyright: 2026 Freddie Hornsby
+License: AGPL-3.0-or-later
+
+License: AGPL-3.0-or-later
+ GNU Affero General Public License, version 3 or later.
+ .
+ The complete text is in the LICENSE file of the source.

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Athena
+GenericName=AI Assistant
+Comment=Chat with an AI assistant
+Exec=athena
+Icon=dev.candle.athena
+Categories=Utility;Development;
+Keywords=ai;assistant;chat;
+Terminal=false
+StartupWMClass=dev.candle.athena

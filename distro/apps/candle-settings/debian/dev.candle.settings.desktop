@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+GenericName=Settings
+Comment=Change how Candle looks and works
+Exec=candle-settings
+Icon=preferences-system
+Categories=Settings;System;
+Keywords=settings;preferences;wifi;bluetooth;display;sound;
+Terminal=false
+StartupWMClass=dev.candle.settings

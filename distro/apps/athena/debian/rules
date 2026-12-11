@@ -1,0 +1,36 @@
+#!/usr/bin/make -f
+# Athena as a Debian package. The workflow copies this debian/ folder
+# into a checkout of Athena and builds it online: dub fetches Mayfair at
+# the commit the app pins, and LDC comes from its official release
+# (Debian 13's is too old for Mayfair).
+
+PKG = athena
+BIN = athena
+SRC = app
+DEST = debian/$(PKG)/usr/lib/$(PKG)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+override_dh_auto_test:
+override_dh_auto_clean:
+
+override_dh_auto_build:
+	cd $(SRC) && dub build --build=release --compiler=ldc2
+
+# The binary goes in a folder of its own with the libraries Mayfair puts
+# beside it (PDFium), and /usr/bin links to it.
+override_dh_auto_install:
+	install -Dm755 $(SRC)/$(BIN) $(DEST)/$(BIN)
+	for lib in $(SRC)/*.so; do \
+		if [ -e "$$lib" ]; then install -m644 "$$lib" $(DEST)/; fi; \
+	done
+	install -Dm644 app/resources/icons/chat.svg \
+		debian/athena/usr/share/icons/hicolor/scalable/apps/dev.candle.athena.svg
+
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(CURDIR)/$(DEST)
+
+# dwz does not understand all of LDC's debug info.
+override_dh_dwz:

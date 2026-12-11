@@ -1,0 +1,47 @@
+Source: dossier
+Section: x11
+Priority: optional
+Maintainer: Candle developers <packages@candle.dev>
+Build-Depends: debhelper-compat (= 13),
+ libsdl3-dev,
+ cmake,
+ meson,
+ ninja-build,
+ pkgconf,
+ git,
+ curl,
+ ca-certificates,
+ unzip,
+ xz-utils,
+ patch
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/Dossier
+Rules-Requires-Root: no
+
+Package: dossier
+Architecture: amd64
+Depends: ${shlibs:Depends},
+ ${misc:Depends},
+ libsdl3-0,
+ libwayland-client0,
+ libwayland-cursor0,
+ libwayland-egl1,
+ libxkbcommon0,
+ libdecor-0-0,
+ libvulkan1,
+ mesa-vulkan-drivers,
+ libegl1,
+ libgles2,
+ libgl1-mesa-dri,
+ fonts-noto-core,
+ fonts-noto-color-emoji,
+ adwaita-icon-theme,
+ libgstreamer1.0-0,
+ gstreamer1.0-plugins-base,
+ gstreamer1.0-plugins-good
+Recommends: udisks2
+Description: Candle file manager
+ Dossier, the file manager of the Candle desktop: tabs, a sidebar of
+ places and drives, previews of pictures, PDFs, video and text.
+ .
+ Built with Mayfair; LDC comes from the official release, not Debian.

@@ -77,13 +77,95 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: debs
+          name: debs-candle
+          path: out/*.deb
+          retention-days: 7
+
+  apps:
+    name: App ${{ matrix.pkg }}
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    strategy:
+      # One app failing to build leaves it out of the ISO; the rest go in.
+      fail-fast: false
+      matrix:
+        include:
+          - { pkg: dossier, repo: Dossier }
+          - { pkg: candle-settings, repo: CandleSettings }
+          - { pkg: candle-calendar, repo: CandleCalendar }
+          - { pkg: athena, repo: Athena }
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      DEBEMAIL: packages@candle.dev
+      DEBFULLNAME: Candle developers
+      # Mayfair needs LDC 1.41 or later; Debian 13 has 1.40.
+      LDC_VERSION: 1.43.0
+    steps:
+      - name: Install build tools
+        run: |
+          echo 'deb http://deb.debian.org/debian trixie-backports main' \
+            > /etc/apt/sources.list.d/backports.list
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git ca-certificates curl xz-utils build-essential devscripts debhelper equivs
+          apt-get install -y --no-install-recommends -t trixie-backports rustc cargo
+          curl -fsSL -o /tmp/ldc.tar.xz \
+            "https://github.com/ldc-developers/ldc/releases/download/v$LDC_VERSION/ldc2-$LDC_VERSION-linux-x86_64.tar.xz"
+          mkdir -p /opt/ldc
+          tar -xJf /tmp/ldc.tar.xz -C /opt/ldc --strip-components=1
+          echo /opt/ldc/bin >> "$GITHUB_PATH"
+          git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+        with:
+          path: candle
+
+      - name: Check out ${{ matrix.repo }}
+        uses: actions/checkout@v4
+        with:
+          repository: fhornsby/${{ matrix.repo }}
+          token: ${{ secrets.CANDLE_APPS_TOKEN }}
+          path: app
+
+      - name: Add the packaging
+        working-directory: app
+        run: |
+          cp -a "../candle/distro/apps/${{ matrix.pkg }}/debian" debian
+          version="0.1.0+git$(date -u +%Y%m%d).$(git rev-parse --short HEAD)"
+          dch --newversion "$version" --distribution candle1 --force-distribution \
+            "Built from ${{ matrix.repo }} at $(git rev-parse HEAD)."
+          head -3 debian/changelog
+
+      - name: Install build dependencies
+        working-directory: app
+        run: |
+          mk-build-deps --install --remove \
+            --tool 'apt-get -y --no-install-recommends' debian/control
+
+      - name: Build
+        working-directory: app
+        run: |
+          ldc2 --version | head -1
+          dpkg-buildpackage -b -us -uc
+
+      - name: Collect the package
+        run: |
+          mkdir -p out
+          mv ./*.deb out/
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debs-${{ matrix.pkg }}
           path: out/*.deb
           retention-days: 7
 
   iso:
     name: Live ISO
-    needs: debs
+    needs: [debs, apps]
+    # Build the ISO as long as the desktop itself built, with whichever
+    # apps built too.
+    if: ${{ !cancelled() && needs.debs.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Free disk space
@@ -97,7 +179,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: debs
+          pattern: debs-*
+          merge-multiple: true
           path: debs
 
       - name: Prepare the build directory

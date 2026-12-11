@@ -1,0 +1,50 @@
+Source: candle-settings
+Section: x11
+Priority: optional
+Maintainer: Candle developers <packages@candle.dev>
+Build-Depends: debhelper-compat (= 13),
+ libsdl3-dev,
+ cmake,
+ meson,
+ ninja-build,
+ pkgconf,
+ git,
+ curl,
+ ca-certificates,
+ unzip,
+ xz-utils,
+ patch
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/CandleSettings
+Rules-Requires-Root: no
+
+Package: candle-settings
+Architecture: amd64
+Depends: ${shlibs:Depends},
+ ${misc:Depends},
+ libsdl3-0,
+ libwayland-client0,
+ libwayland-cursor0,
+ libwayland-egl1,
+ libxkbcommon0,
+ libdecor-0-0,
+ libvulkan1,
+ mesa-vulkan-drivers,
+ libegl1,
+ libgles2,
+ libgl1-mesa-dri,
+ fonts-noto-core,
+ fonts-noto-color-emoji,
+ adwaita-icon-theme,
+ network-manager,
+ bluez,
+ accountsservice,
+ wireplumber,
+ libglib2.0-bin,
+ gsettings-desktop-schemas,
+ dconf-gsettings-backend
+Description: Candle settings
+ Settings for the Candle desktop: Wi-Fi, Bluetooth, sound, appearance,
+ wallpaper, displays, keyboard, mouse, accessibility, battery and users.
+ .
+ Built with Mayfair; LDC comes from the official release, not Debian.

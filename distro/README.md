@@ -51,11 +51,26 @@ build hook (`distro/live/config/hooks/live/0100-candle.hook.chroot`), with
 its display-manager step removed because `candle-base` already configures
 greetd.
 
+## The apps
+
+Dossier, Candle Settings, Candle Calendar and Athena are built from their
+own (private) repositories, at whatever commit each one's default branch
+is on, with the packaging in `distro/apps/`. The workflow reads those
+repositories with the `CANDLE_APPS_TOKEN` secret: a fine-grained token with
+read-only **Contents** access to the four of them. When the token expires,
+make a new one and replace the secret.
+
+An app that fails to build is left out of that ISO; the rest still go in.
+They are built with the official LDC release, because Debian 13's LDC
+(1.40) is older than Mayfair needs (1.41).
+
+Known gaps: Dossier does not yet answer `candle-files --pick`, so other
+apps' Open and Save dialogs through candle-portal do not work; only
+Athena's desktop app is packaged, because its terminal app has the same
+binary name.
+
 ## Not in the ISO yet
 
-- Dossier, Candle Settings and Athena: they need LDC 1.41 or later (Debian
-  13 has 1.40), Dossier needs to answer `candle-files --pick`, and Athena's
-  two binaries share a name.
-- Candle Calendar as a Flatpak, and a Candle Flatpak repository.
+- Flatpaks, and a Candle Flatpak repository.
 - A signed Candle APT repository, so installed systems get updates. For now
   the packages ride along inside the ISO.

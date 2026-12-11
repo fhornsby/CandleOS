@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Files
+GenericName=File Manager
+Comment=Browse and organise your files
+Exec=dossier %U
+Icon=system-file-manager
+Categories=System;FileManager;Utility;
+MimeType=inode/directory;
+Keywords=files;folders;file manager;
+Terminal=false
+StartupWMClass=dev.candle.Dossier

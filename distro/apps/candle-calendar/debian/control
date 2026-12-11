@@ -1,0 +1,43 @@
+Source: candle-calendar
+Section: x11
+Priority: optional
+Maintainer: Candle developers <packages@candle.dev>
+Build-Depends: debhelper-compat (= 13),
+ libsdl3-dev,
+ cmake,
+ meson,
+ ninja-build,
+ pkgconf,
+ git,
+ curl,
+ ca-certificates,
+ unzip,
+ xz-utils,
+ patch
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/CandleCalendar
+Rules-Requires-Root: no
+
+Package: candle-calendar
+Architecture: amd64
+Depends: ${shlibs:Depends},
+ ${misc:Depends},
+ libsdl3-0,
+ libwayland-client0,
+ libwayland-cursor0,
+ libwayland-egl1,
+ libxkbcommon0,
+ libdecor-0-0,
+ libvulkan1,
+ mesa-vulkan-drivers,
+ libegl1,
+ libgles2,
+ libgl1-mesa-dri,
+ fonts-noto-core,
+ fonts-noto-color-emoji,
+ adwaita-icon-theme
+Description: Candle calendar
+ A calendar for the Candle desktop, keeping iCalendar files of its own,
+ with day, week, month and year views.
+ .
+ Built with Mayfair; LDC comes from the official release, not Debian.
