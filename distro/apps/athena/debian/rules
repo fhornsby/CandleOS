@@ -4,6 +4,10 @@
 # the commit the app pins, and LDC comes from its official release
 # (Debian 13's is too old for Mayfair).
 
+# dpkg-buildflags sets DFLAGS for GDC (-frelease), and dub would hand it
+# to LDC, which rejects it.
+unexport DFLAGS
+
 PKG = athena
 BIN = athena
 SRC = app
