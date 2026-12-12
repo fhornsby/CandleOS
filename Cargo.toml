@@ -13,7 +13,7 @@ members = [
 version = "0.0.1"
 edition = "2024"
 rust-version = "1.88"
-repository = "https://github.com/fhornsby/Candle"
+repository = "https://github.com/fhornsby/CandleOS"
 license = "GPL-3.0-or-later"
 
 [workspace.dependencies]

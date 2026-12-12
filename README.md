@@ -120,7 +120,7 @@ it in a virtual machine.
 from a checkout:
 
 ```sh
-git clone https://github.com/fhornsby/Candle.git && cd Candle
+git clone https://github.com/fhornsby/CandleOS.git && cd CandleOS
 ./install.sh
 ```
 
@@ -203,8 +203,7 @@ Wayland backend has no blur protocol, so to blur behind its windows an app
 calls `RequestBlur` on `io.github.fhornsby.Candle.Compositor` (session bus,
 `/io/github/fhornsby/Candle/Compositor`, interface `io.github.fhornsby.Candle.Compositor1`); it returns
 whether blur is on and `BlurChanged` follows the Translucency setting.
-Apps made from the Laurel app template do this already; others can be
-listed in `blur.app-ids` instead. Plain Avalonia windows get the Candle title bar; apps that draw their
+An app that doesn't can be listed in `blur.app-ids` instead. Plain Avalonia windows get the Candle title bar; apps that draw their
 own chrome should set `WindowDecorations="BorderOnly"` and
 `ExtendClientAreaToDecorationsHint="True"`. See
 [docs/protocols.md](docs/protocols.md).

@@ -244,7 +244,7 @@ fi
 src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
 if [ -z "$src" ] || [ ! -f "$src/shell/Cargo.toml" ]; then
     src=$HOME/.local/src/candle
-    repo=${CANDLE_REPO:-https://github.com/fhornsby/Candle.git}
+    repo=${CANDLE_REPO:-https://github.com/fhornsby/CandleOS.git}
     if [ -d "$src/.git" ]; then
         say "Updating $src"
         git -C "$src" pull --ff-only

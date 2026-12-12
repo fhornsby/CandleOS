@@ -21,7 +21,7 @@ Build-Depends: debhelper-compat (= 13),
  libclang-dev,
  libpam0g-dev
 Standards-Version: 4.7.2
-Homepage: https://github.com/fhornsby/Candle
+Homepage: https://github.com/fhornsby/CandleOS
 Rules-Requires-Root: no
 
 Package: candle-compositor
