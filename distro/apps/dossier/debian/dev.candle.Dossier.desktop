@@ -10,3 +10,4 @@ MimeType=inode/directory;
 Keywords=files;folders;file manager;
 Terminal=false
 StartupWMClass=dev.candle.Dossier
+X-Candle-Portal=FileChooser;AppChooser;

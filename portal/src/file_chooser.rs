@@ -1,5 +1,14 @@
-//! Open and Save dialogs: Candle Files in its picker mode
-//! (`candle-files --pick …`), which prints the chosen paths.
+//! Open and Save dialogs, shown by the app that answers `FileChooser`
+//! (Dossier, by default; see `handlers`):
+//!
+//! ```text
+//! dossier --pick open|save|folder [--title T] [--accept-label L] [--multiple]
+//!         [--folder DIR] [--name NAME] [--filter 'Label|*.png|*.jpg']…
+//!         [--current-filter N]
+//! ```
+//!
+//! It prints each path chosen on a line of its own, and `#filter N` for
+//! the filter it ended on, and exits 0; any other exit is a cancel.
 
 use std::{collections::HashMap, sync::OnceLock};
 
@@ -9,8 +18,11 @@ use zbus::{
     zvariant::{ObjectPath, OwnedValue},
 };
 
-use crate::request::{
-    CANCELLED, FAILED, Options, Results, SUCCESS, file_uri, option, path_option, picker, run_dialog, value,
+use crate::{
+    handlers::handler,
+    request::{
+        CANCELLED, FAILED, Options, Results, SUCCESS, file_uri, option, path_option, run_dialog, value,
+    },
 };
 
 /// A filter as apps send it: a name and (0 = glob, 1 = MIME type) patterns.
@@ -128,7 +140,7 @@ async fn choose(
         None => 0,
     };
 
-    let mut command = picker();
+    let mut command = handler("FileChooser");
     command.arg("--pick").arg(match mode {
         Mode::Open => "open",
         Mode::Save => "save",

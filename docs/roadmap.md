@@ -35,7 +35,7 @@ Status: **done**, **partial**, **todo**.
 | xfce4-settings: displays | Candle Settings → Displays: modes, scale, arrangement, Night Shift | done |
 | xfce4-settings: keyboard, mouse, appearance | Candle Settings, applied live through `settings.toml` | done |
 | polkit agent | shell password dialog | done |
-| xdg-desktop-portal backend (file chooser, settings, screenshot) | `candle-portal`: settings, Candle Files as Open/Save and "Open with", screenshots, screen sharing, access prompts | done |
+| xdg-desktop-portal backend (file chooser, settings, screenshot) | `candle-portal`: settings, Dossier as Open/Save and "Open with" (each dialog from the app that declares it), screenshots, screen sharing, access prompts | done |
 | clipboard manager | data-control protocols are exposed | todo (app) |
 | Bluetooth | on/off in quick settings, no device list | partial |
 | keyboard layout indicator | layouts switch with Super+Space, no indicator | partial |

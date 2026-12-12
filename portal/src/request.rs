@@ -95,9 +95,3 @@ pub fn path_option(options: &Options, key: &str) -> Option<String> {
 pub fn value(v: impl Into<zbus::zvariant::Value<'static>>) -> OwnedValue {
     OwnedValue::try_from(v.into()).expect("plain values have no file descriptors")
 }
-
-/// The program that shows our dialogs: Candle Files (or
-/// `CANDLE_PORTAL_PICKER`, for testing).
-pub fn picker() -> Command {
-    Command::new(std::env::var("CANDLE_PORTAL_PICKER").unwrap_or_else(|_| "candle-files".into()))
-}

@@ -1,10 +1,21 @@
-//! "Open with…": the app chooser from Candle Files
-//! (`candle-files --choose-app …`), which prints the chosen app's id.
+//! "Open with…", shown by the app that answers `AppChooser` (Dossier, by
+//! default; see `handlers`):
+//!
+//! ```text
+//! dossier --choose-app --choices 'org.a.App org.b.App' [--name FILE]
+//!         [--last-choice ID]
+//! ```
+//!
+//! It prints the chosen app's id (its desktop file's name without
+//! `.desktop`) and exits 0; any other exit is a cancel.
 
 use tracing::info;
 use zbus::{ObjectServer, interface, zvariant::ObjectPath};
 
-use crate::request::{CANCELLED, Options, Results, SUCCESS, option, picker, run_dialog, value};
+use crate::{
+    handlers::handler,
+    request::{CANCELLED, Options, Results, SUCCESS, option, run_dialog, value},
+};
 
 pub struct AppChooser;
 
@@ -20,7 +31,7 @@ impl AppChooser {
         #[zbus(object_server)] server: &ObjectServer,
     ) -> (u32, Results) {
         info!(app_id, ?choices, "App chooser");
-        let mut command = picker();
+        let mut command = handler("AppChooser");
         command.args(["--choose-app", "--choices", &choices.join(" ")]);
         let name = option::<String>(&options, "filename").or_else(|| option(&options, "uri"));
         if let Some(name) = name {

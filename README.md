@@ -69,8 +69,8 @@ Avalonia apps serve screen readers from its X11 backend only (12.1), so
 the Candle apps run through Xwayland while a screen reader is on.
 
 Candle has its own portal (`candle-portal`), where apps of every toolkit
-ask the desktop for things: they get Candle Files as their Open and Save
-dialog and for "Open with", follow dark mode and the accent colour, and can
+ask the desktop for things: they get Dossier as their Open and Save
+dialog and for "Open with", Candle Settings for permission questions, follow dark mode and the accent colour, and can
 take screenshots (through the compositor, which only lets the portal ask).
 
 To make an app that looks like the Candle apps, start from the

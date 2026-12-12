@@ -89,8 +89,10 @@ Avalonia's X11 backend reads) plus the `Xft/DPI` XSETTINGS are set to match.
 Avalonia also uses D-Bus portals, which are outside the compositor:
 `org.freedesktop.portal.FileChooser` for file dialogs and
 `org.freedesktop.portal.Settings` for colour scheme. `resources/candle-portals.conf`
-routes these to Candle' own backend, `candle-portal` (`portal/`), which shows
-Candle Files as the Open and Save dialog; the compositor exports
+routes these to Candle's own backend, `candle-portal` (`portal/`), which hands
+each dialog to the app that answers it: Dossier for Open and Save and "Open
+with", Candle Settings for permission questions. An app says which it answers
+with `X-Candle-Portal=` in its desktop file (see `portal/src/handlers.rs`); the compositor exports
 `WAYLAND_DISPLAY`/`DISPLAY` to the systemd and D-Bus activation
 environments so the dialogs can open. Screenshots for apps come from the
 compositor's `io.github.fhornsby.Candle.Compositor1.Screenshot` D-Bus method, which only

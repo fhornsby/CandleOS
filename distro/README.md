@@ -64,10 +64,16 @@ An app that fails to build is left out of that ISO; the rest still go in.
 They are built with the official LDC release, because Debian 13's LDC
 (1.40) is older than Mayfair needs (1.41).
 
-Known gaps: Dossier does not yet answer `candle-files --pick`, so other
-apps' Open and Save dialogs through candle-portal do not work; only
-Athena's desktop app is packaged, because its terminal app has the same
-binary name.
+Each app answers the portal requests that are its business, and says so
+in its desktop file with `X-Candle-Portal=`: Dossier's has
+`FileChooser;AppChooser;` (every app's Open and Save dialog, and "Open
+with…"), Candle Settings' has `Access;` ("Allow this app to…?"). candle-portal
+hands each request to the app that declares it (`portal/src/handlers.rs`), so
+another app can take one on by declaring it too; one in
+`~/.local/share/applications` wins over the system's.
+
+Known gap: only Athena's desktop app is packaged, because its terminal app
+has the same binary name.
 
 ## Not in the ISO yet
 

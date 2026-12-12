@@ -1,11 +1,22 @@
 //! "Allow this app to…?": the yes/no question xdg-desktop-portal asks
 //! before granting an app something (a screenshot, for a sandboxed app),
-//! shown by Candle Files (`candle-files --ask …`).
+//! shown by the app that answers `Access` (Candle Settings, by default,
+//! as permissions are its business; see `handlers`):
+//!
+//! ```text
+//! candle-settings --ask --title T --subtitle S --body B
+//!                 [--grant-label L] [--deny-label L]
+//! ```
+//!
+//! Exit 0 grants it; any other exit denies it.
 
 use tracing::info;
 use zbus::{ObjectServer, interface, zvariant::ObjectPath};
 
-use crate::request::{CANCELLED, Options, Results, SUCCESS, option, picker, run_dialog, value};
+use crate::{
+    handlers::handler,
+    request::{CANCELLED, Options, Results, SUCCESS, option, run_dialog, value},
+};
 
 /// A choice in the dialog: id, label, options (id, label), default.
 type Choice = (String, String, Vec<(String, String)>, String);
@@ -27,7 +38,7 @@ impl Access {
         #[zbus(object_server)] server: &ObjectServer,
     ) -> (u32, Results) {
         info!(app_id, title, "Access question");
-        let mut command = picker();
+        let mut command = handler("Access");
         command.args(["--ask", "--title", title, "--subtitle", subtitle, "--body", body]);
         if let Some(label) = option::<String>(&options, "grant_label") {
             command.args(["--grant-label", &label]);

@@ -7,19 +7,23 @@
 //!
 //! * Settings: dark mode, the accent colour and the GNOME desktop settings
 //!   apps read (fonts, icon and cursor themes), live.
-//! * FileChooser: Candle Files as the Open and Save dialog.
-//! * AppChooser: "Open with…", also from Candle Files.
+//! * FileChooser: the Open and Save dialog, from Dossier.
+//! * AppChooser: "Open with…", also from Dossier.
 //! * Screenshot: a picture of the screen, taken by the compositor.
 //! * ScreenCast: screen sharing, a PipeWire stream from the compositor of
 //!   whatever the user picks.
 //! * Access: "Allow this app to…?" questions the portal asks for some
-//!   requests.
+//!   requests, from Candle Settings.
+//!
+//! The dialogs are the apps' own: each app says in its desktop file which
+//! requests it answers, and the portal hands them over (see `handlers`).
 //!
 //! Started by D-Bus activation when an app first needs it.
 
 mod access;
 mod app_chooser;
 mod file_chooser;
+mod handlers;
 mod request;
 mod screencast;
 mod screenshot;

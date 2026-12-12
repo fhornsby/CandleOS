@@ -242,8 +242,7 @@ pub fn spawn(argv: &[String]) {
 }
 
 /// File managers to open folders with when none is the default, best first.
-const FILE_MANAGERS: &[&str] =
-    &["candle-files", "nautilus", "nemo", "thunar", "pcmanfm-qt", "pcmanfm", "dolphin"];
+const FILE_MANAGERS: &[&str] = &["dossier", "nautilus", "nemo", "thunar", "pcmanfm-qt", "pcmanfm", "dolphin"];
 
 /// Open a folder or file with the default application.
 ///

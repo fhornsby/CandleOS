@@ -51,7 +51,7 @@ export QT_QPA_PLATFORM="wayland;xcb"
 export GDK_BACKEND="wayland,x11"
 export SDL_VIDEODRIVER="wayland,x11"
 export MOZ_ENABLE_WAYLAND=1
-# Qt apps go through the portal for file dialogs (Candle Files) and, from
+# Qt apps go through the portal for file dialogs (Dossier) and, from
 # Qt 6.5, the colour scheme; without the plugin Qt keeps its own theme.
 export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
 export _JAVA_AWT_WM_NONREPARENTING=1
