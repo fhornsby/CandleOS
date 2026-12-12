@@ -306,6 +306,52 @@ pub fn refit(candle: &mut Candle, window: &Window) {
     }
 }
 
+/// Where a window of frame size `size` goes in `zone` (`frame`, inside `area`). One that fits is
+/// at the zone's corner. Bigger than it on a side -- a window can't be made smaller than its own
+/// minimum, and a quarter of a small screen can be smaller than that -- it lines up with the zone's
+/// outer edge on that side instead, the screen's, and is kept inside `area`: so a bottom zone's
+/// sits on the taskbar, not under it.
+fn place_in_zone(
+    area: Rectangle<i32, Logical>,
+    frame: Rectangle<i32, Logical>,
+    zone: Zone,
+    size: Size<i32, Logical>,
+) -> Point<i32, Logical> {
+    let bottom = matches!(zone, Zone::BottomLeft | Zone::BottomRight);
+    let x = if size.w > frame.size.w && !zone.is_left() { frame.loc.x + frame.size.w - size.w } else { frame.loc.x };
+    let y = if size.h > frame.size.h && bottom { frame.loc.y + frame.size.h - size.h } else { frame.loc.y };
+    super::clamp_into(area, Rectangle::new(Point::from((x, y)), size))
+}
+
+/// A snapped window too big for its zone, kept on the screen's usable area (see
+/// [`place_in_zone`]). Run as it commits, once it has taken any size it was asked for; not while
+/// it's being resized, which places it itself.
+pub fn keep_in_zone(candle: &mut Candle, window: &Window) {
+    let zone = {
+        let state = window_state(window);
+        match state.snapped {
+            Some(zone) if state.pending_location.is_none()
+                && matches!(state.resize, super::grabs::ResizeState::NotResizing) => zone,
+            _ => return,
+        }
+    };
+    let (Some(output), Some(frame)) = (output_for_window(candle, window), decorations::frame_geometry(candle, window))
+    else {
+        return;
+    };
+    let area = candle.usable_area(&output);
+    let zone_frame = zone_frame(area, zone, split(candle, &output));
+    if frame.size.w <= zone_frame.size.w && frame.size.h <= zone_frame.size.h {
+        return;
+    }
+    let loc = place_in_zone(area, zone_frame, zone, frame.size);
+    if loc != frame.loc {
+        let inset = decorations::top_inset(candle, window);
+        candle.space.relocate_element(window, loc + Point::from((0, inset)));
+        candle.queue_redraw_all();
+    }
+}
+
 /// Super+Left and Super+Right, like Windows: snap to that half; from the
 /// other half, go back to the old size.
 pub fn snap_side(candle: &mut Candle, window: &Window, left: bool) {
@@ -427,6 +473,23 @@ fn draw_preview(w: u32, h: u32, scale: f32) -> Pixmap {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_bigger_than_its_zone_stays_on_the_usable_area() {
+        // A 1290x806 screen with a 52-high taskbar: a quarter is 377 high, and Files was 400
+        let area = Rectangle::new(Point::from((0, 0)), Size::from((1290, 754)));
+        let zone = zone_frame(area, Zone::BottomLeft, 0.5);
+        let at = place_in_zone(area, zone, Zone::BottomLeft, Size::from((645, 400)));
+        assert_eq!(at, Point::from((0, 354)), "on the taskbar, not under it");
+        let zone = zone_frame(area, Zone::BottomRight, 0.5);
+        let at = place_in_zone(area, zone, Zone::BottomRight, Size::from((700, 400)));
+        assert_eq!(at, Point::from((590, 354)), "and against the right edge, as wide as it is");
+        let zone = zone_frame(area, Zone::TopLeft, 0.5);
+        assert_eq!(place_in_zone(area, zone, Zone::TopLeft, Size::from((645, 400))), Point::from((0, 0)));
+        // One that fits is where it was put
+        let zone = zone_frame(area, Zone::BottomLeft, 0.5);
+        assert_eq!(place_in_zone(area, zone, Zone::BottomLeft, zone.size), zone.loc);
+    }
 
     #[test]
     fn zones_split_the_area() {
