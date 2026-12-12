@@ -42,7 +42,7 @@ Package: candle-desktop
 Architecture: all
 Depends: ${misc:Depends},
  candle-base (= ${source:Version}),
- alacritty,
+ candle-terminal | alacritty,
  fonts-inter,
  fonts-noto-core,
  mesa-vulkan-drivers
@@ -50,7 +50,8 @@ Recommends: firefox-esr
 Description: Candle desktop (metapackage)
  Everything a Candle installation has: the base system plus a terminal,
  fonts and graphics drivers. The Candle apps (Dossier, Candle Settings,
- Candle Calendar, Athena) are installed alongside it on the ISO.
+ Candle Terminal, Candle Calendar, Athena) are installed alongside it on
+ the ISO; alacritty stands in for Candle Terminal if that one is missing.
 
 Package: candle-live
 Architecture: all

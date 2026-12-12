@@ -1,2 +1,3 @@
 files/greetd.toml etc/candle/
 files/greetd.service.d/candle.conf usr/lib/systemd/system/greetd.service.d/
+files/candle-xdg-terminals.list etc/xdg/

@@ -1,0 +1,45 @@
+Source: candle-terminal
+Section: x11
+Priority: optional
+Maintainer: Candle developers <packages@candle.dev>
+Build-Depends: debhelper-compat (= 13),
+ libsdl3-dev,
+ cmake,
+ meson,
+ ninja-build,
+ pkgconf,
+ git,
+ curl,
+ ca-certificates,
+ unzip,
+ xz-utils,
+ patch
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/CandleTerminal
+Rules-Requires-Root: no
+
+Package: candle-terminal
+Architecture: amd64
+Depends: ${shlibs:Depends},
+ ${misc:Depends},
+ libsdl3-0,
+ libwayland-client0,
+ libwayland-cursor0,
+ libwayland-egl1,
+ libxkbcommon0,
+ libdecor-0-0,
+ libvulkan1,
+ mesa-vulkan-drivers,
+ libegl1,
+ libgles2,
+ libgl1-mesa-dri,
+ fonts-noto-core,
+ fonts-noto-mono,
+ fonts-noto-color-emoji,
+ adwaita-icon-theme
+Provides: x-terminal-emulator
+Description: Candle terminal
+ Candle Terminal, the terminal of the Candle desktop: see-through where
+ the desktop blurs what's behind it, with tabs and GNOME Terminal's keys.
+ .
+ Built with Mayfair; LDC comes from the official release, not Debian.

@@ -64,8 +64,8 @@ glyph!(
     r#"<path d="M14 4.5H6.5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1H14"/><path d="M10.5 12H20M16.5 8.5 20 12l-3.5 3.5"/>"#
 );
 
-/// The Candle mark on the start button: a blue squircle with a light
-/// "window" whose lower-left corner forms an L.
+/// The Candle mark on the start button: a blue squircle with a white
+/// candle, its flame lit and its wax run down the sides.
 pub fn candle_logo() -> Handle {
     static BYTES: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <defs>
@@ -75,8 +75,8 @@ pub fn candle_logo() -> Handle {
     </linearGradient>
   </defs>
   <rect x="1" y="1" width="30" height="30" rx="8.5" fill="url(#g)"/>
-  <path d="M10.5 8.5v15h11" fill="none" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="20.5" cy="11.5" r="2.4" fill="white" fill-opacity="0.85"/>
+  <path fill="white" fill-rule="evenodd" d="M16 3.6C18 6 18.9 7.8 18.9 9.4C18.9 11.1 17.6 12.3 16 12.3C14.4 12.3 13.1 11.1 13.1 9.4C13.1 7.8 14 6 16 3.6ZM16 8C16.7 8.9 17 9.6 17 10.2C17 10.9 16.55 11.3 16 11.3C15.45 11.3 15 10.9 15 10.2C15 9.6 15.3 8.9 16 8Z"/>
+  <path fill="white" d="M12 14.6C12 13.9 12.6 13.5 13.4 13.6C14.4 13.8 15.2 13.3 16.2 13.35C17.3 13.4 18.1 13.8 19 13.55C19.7 13.35 20.1 13.9 20 14.6L19.9 18.4C19.9 19.1 19.4 19.3 19.1 18.9L19.1 24.7C19.1 25.7 20 26.3 21.6 26.8L21.6 27.6L10.4 27.6L10.4 26.8C12 26.3 12.9 25.7 12.9 24.7L12.9 17.6C12.9 18 12.6 18.2 12.3 18C12.1 17.9 12 17.6 12 17.3Z"/>
 </svg>"##;
     Handle::from_memory(BYTES)
 }

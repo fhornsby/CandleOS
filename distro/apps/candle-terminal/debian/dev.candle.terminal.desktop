@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+GenericName=Terminal
+Comment=Use the command line
+Exec=candle-terminal
+TryExec=candle-terminal
+Icon=dev.candle.terminal
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;cmd;console;
+Terminal=false
+StartupNotify=true
+StartupWMClass=dev.candle.terminal
+Actions=new-window;
+X-TerminalArgExec=--
+X-TerminalArgDir=--working-directory=
+
+[Desktop Action new-window]
+Name=New Window
+Exec=candle-terminal

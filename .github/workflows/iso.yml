@@ -92,6 +92,7 @@ jobs:
         include:
           - { pkg: dossier, repo: Dossier, id: dev.candle.Dossier }
           - { pkg: candle-settings, repo: CandleSettings, id: dev.candle.settings }
+          - { pkg: candle-terminal, repo: CandleTerminal, id: dev.candle.terminal }
           - { pkg: candle-calendar, repo: CandleCalendar, id: dev.candle.calendar }
           - { pkg: athena, repo: Athena, id: dev.candle.athena }
     env:

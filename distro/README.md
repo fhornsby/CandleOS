@@ -53,12 +53,18 @@ greetd.
 
 ## The apps
 
-Dossier, Candle Settings, Candle Calendar and Athena are built from their
+Dossier, Candle Settings, Candle Terminal, Candle Calendar and Athena are built from their
 own (private) repositories, at whatever commit each one's default branch
 is on, with the packaging in `distro/apps/`. The workflow reads those
 repositories with the `CANDLE_APPS_TOKEN` secret: a fine-grained token with
-read-only **Contents** access to the four of them. When the token expires,
+read-only **Contents** access to the five of them. When the token expires,
 make a new one and replace the secret.
+
+Candle Terminal is the desktop's terminal: `candle-desktop` depends on it
+(or alacritty, if it didn't build), it's `x-terminal-emulator`, and
+`/etc/xdg/candle-xdg-terminals.list` makes it the one xdg-terminal-exec opens
+in the Candle session. Its build needs cargo too, for the terminal widget's
+native half on alacritty_terminal.
 
 An app that fails to build is left out of that ISO; the rest still go in.
 They are built with the official LDC release, because Debian 13's LDC

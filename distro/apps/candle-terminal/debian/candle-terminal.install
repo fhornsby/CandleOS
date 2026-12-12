@@ -1,0 +1,2 @@
+debian/dev.candle.terminal.desktop usr/share/applications/
+debian/dev.candle.terminal.svg usr/share/icons/hicolor/scalable/apps/
