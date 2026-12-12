@@ -274,6 +274,7 @@ where
                 key: u64::MAX,
                 area,
                 mask: BlurMask { alpha_low: 0.5, alpha_high: 0.7, rects: Vec::new() },
+                alpha: 1.0,
             };
             blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
         }
@@ -291,6 +292,7 @@ where
                 key: u64::MAX - 1,
                 area: area.to_physical_precise_round(scale),
                 mask: BlurMask { alpha_low: 0.5, alpha_high: 0.7, rects: Vec::new() },
+                alpha: 1.0,
             };
             blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
         }
@@ -312,6 +314,7 @@ where
                 key: u64::MAX - 3,
                 area: area.to_physical_precise_round(scale),
                 mask: BlurMask { alpha_low: 0.5, alpha_high: 0.7, rects: Vec::new() },
+                alpha: 1.0,
             };
             blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
         }
@@ -330,6 +333,7 @@ where
                 key: u64::MAX - 2,
                 area: area.to_physical_precise_round(scale),
                 mask: BlurMask { alpha_low: 0.5, alpha_high: 0.7, rects: Vec::new() },
+                alpha: 1.0,
             };
             blurs.push(PendingBlur { insert_at: elements.len(), surface: start..elements.len(), request });
         }
@@ -371,7 +375,8 @@ where
                     .into_iter()
                     .map(OutputRenderElement::Surface),
                 );
-                if let Some(request) = layer_blur(candle, surface, geo, scale) {
+                if let Some(mut request) = layer_blur(candle, surface, geo, scale) {
+                    request.alpha = look.alpha;
                     blurs.push(PendingBlur { insert_at: out.len(), surface: start..out.len(), request });
                 }
             }
@@ -414,7 +419,10 @@ where
                 out.extend(decorations.titlebar.into_iter().map(OutputRenderElement::Memory));
                 shadow = decorations.shadow;
             }
-            if let Some(request) = window_blur(candle, window, render_loc, scale) {
+            // Faded with the window: as it opens, the frost behind it comes in with it, rather
+            // than showing first, at full strength, round a window that's barely there
+            if let Some(mut request) = window_blur(candle, window, render_loc, scale) {
+                request.alpha = look.alpha;
                 blurs.push(PendingBlur { insert_at: out.len(), surface, request });
             }
             out.extend(shadow.into_iter().map(OutputRenderElement::Memory));
@@ -570,7 +578,7 @@ fn surface_blur(
             )
         }
     };
-    Some(BlurRequest { key: surface_key(surface), area, mask })
+    Some(BlurRequest { key: surface_key(surface), area, mask, alpha: 1.0 })
 }
 
 fn layer_blur(

@@ -66,6 +66,8 @@ pub struct BlurRequest {
     /// Bounding box of the blur, output-local physical pixels.
     pub area: Rectangle<i32, Physical>,
     pub mask: BlurMask,
+    /// How much of it shows: the surface's own opacity, as it fades in or out.
+    pub alpha: f32,
 }
 
 const MAX_RECTS: usize = 16;
@@ -83,6 +85,8 @@ pub struct BlurCache {
     levels: Vec<GlesTexture>,
     result: GlesTexture,
     params: (BlurConfig, BlurMask),
+    /// The opacity it was last drawn at: a change is a change to draw.
+    alpha: f32,
     id: Id,
     commit: CommitCounter,
     valid: bool,
@@ -120,6 +124,7 @@ pub struct BlurElement<T> {
     commit: CommitCounter,
     texture: T,
     geometry: Rectangle<i32, Physical>,
+    alpha: f32,
 }
 
 impl<T: Texture> Element for BlurElement<T> {
@@ -170,7 +175,7 @@ where
         opaque_regions: &[Rectangle<i32, Physical>],
         _cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        frame.render_texture_from_to(&self.texture, src, dst, damage, opaque_regions, Transform::Normal, 1.0)
+        frame.render_texture_from_to(&self.texture, src, dst, damage, opaque_regions, Transform::Normal, self.alpha)
     }
 }
 
@@ -232,12 +237,18 @@ where
         warn!("Blur failed: {err:#}");
         return None;
     }
+    let alpha = request.alpha.clamp(0.0, 1.0);
+    if alpha != cache.alpha {
+        cache.alpha = alpha;
+        cache.commit.increment();
+    }
     let texture = renderer.import_gles_texture(cache.result.clone())?;
     Some(OutputRenderElement::Blur(BlurElement {
         id: cache.id.clone(),
         commit: cache.commit,
         texture,
         geometry: capture,
+        alpha,
     }))
 }
 
@@ -271,6 +282,7 @@ impl BlurCache {
             levels,
             result,
             params: (config.clone(), BlurMask { alpha_low: -1.0, alpha_high: -1.0, rects: Vec::new() }),
+            alpha: 1.0,
             id: Id::new(),
             commit: CommitCounter::default(),
             valid: false,
