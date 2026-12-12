@@ -11,7 +11,7 @@ jobs:
   compositor:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install system dependencies
         run: |
@@ -61,7 +61,7 @@ jobs:
 
       - name: Upload rendered frames
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: headless-frames
           path: ${{ runner.temp }}/frames
@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       # The VM's disk grows on the runner's; a full debug build outgrows
       # what the runner has free, so drop the toolchains this job never uses.
@@ -118,7 +118,7 @@ jobs:
       run:
         working-directory: shell
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install system dependencies
         run: |

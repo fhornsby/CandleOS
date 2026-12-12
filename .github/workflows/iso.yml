@@ -45,10 +45,10 @@ jobs:
           apt-get install -y --no-install-recommends -t trixie-backports rustc cargo
           rustc --version
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Cache crates
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: /cargo-home/registry
           key: cargo-${{ hashFiles('Cargo.lock', 'shell/Cargo.lock') }}
@@ -75,7 +75,7 @@ jobs:
           mv distro/*.deb out/
           ls -l out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: debs-candle
           path: out/*.deb
@@ -116,7 +116,7 @@ jobs:
           echo /opt/ldc/bin >> "$GITHUB_PATH"
           git config --global --add safe.directory '*'
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           path: candle
 
@@ -137,7 +137,7 @@ jobs:
           fi
 
       - name: Check out ${{ matrix.repo }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: fhornsby/${{ matrix.repo }}
           token: ${{ secrets.CANDLE_APPS_TOKEN }}
@@ -178,7 +178,7 @@ jobs:
           mv ./*.deb out/
           ls -l out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: debs-${{ matrix.pkg }}
           path: out/*.deb
@@ -199,9 +199,9 @@ jobs:
           sudo docker image prune --all --force
           df -h / /mnt
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: debs-*
           merge-multiple: true
@@ -248,13 +248,13 @@ jobs:
 
       - name: Keep the build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: build-log
           path: build.log
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: iso
           path: release/
