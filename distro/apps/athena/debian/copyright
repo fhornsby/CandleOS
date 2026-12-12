@@ -4,9 +4,10 @@ Source: https://github.com/fhornsby/Athena
 
 Files: *
 Copyright: 2026 Freddie Hornsby
-License: AGPL-3.0-or-later
+License: GPL-3.0-or-later
 
-License: AGPL-3.0-or-later
- GNU Affero General Public License, version 3 or later.
+License: GPL-3.0-or-later
+ GNU General Public License, version 3 or later.
  .
- The complete text is in the LICENSE file of the source.
+ On Debian systems, the complete text can be found in
+ "/usr/share/common-licenses/GPL-3".

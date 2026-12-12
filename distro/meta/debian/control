@@ -1,10 +1,10 @@
 Source: candle-meta
 Section: metapackages
 Priority: optional
-Maintainer: Candle developers <packages@candle.dev>
+Maintainer: Candle developers <fhornsby@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13)
 Standards-Version: 4.7.2
-Homepage: https://github.com/fhornsby/Lindos
+Homepage: https://github.com/fhornsby/Candle
 Rules-Requires-Root: no
 
 Package: candle-base

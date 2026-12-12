@@ -9,7 +9,7 @@ uses the same code and packages.
 From a checkout, as your normal user (it asks for `sudo` or `doas`):
 
 ```sh
-git clone https://github.com/fhornsby/Lindos.git && cd Lindos
+git clone https://github.com/fhornsby/Candle.git && cd Candle
 ./install.sh            # runs install-freebsd.sh on FreeBSD
 ```
 

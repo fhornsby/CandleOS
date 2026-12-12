@@ -15,8 +15,8 @@ if [ -d /etc/calamares/branding/debian ] && [ ! -d /etc/calamares/branding/candl
         -e 's/^\([[:space:]]*shortProductName:\).*/\1 Candle/' \
         -e 's/^\([[:space:]]*versionedName:\).*/\1 Candle/' \
         -e 's/^\([[:space:]]*shortVersionedName:\).*/\1 Candle/' \
-        -e 's|^\([[:space:]]*productUrl:\).*|\1 https://github.com/fhornsby/Lindos|' \
-        -e 's|^\([[:space:]]*supportUrl:\).*|\1 https://github.com/fhornsby/Lindos/issues|' \
+        -e 's|^\([[:space:]]*productUrl:\).*|\1 https://github.com/fhornsby/Candle|' \
+        -e 's|^\([[:space:]]*supportUrl:\).*|\1 https://github.com/fhornsby/Candle/issues|' \
         /etc/calamares/branding/candle/branding.desc
 fi
 if [ -f /etc/calamares/settings.conf ]; then

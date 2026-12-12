@@ -7,8 +7,8 @@ building on your own computer.
 
 ## Getting an ISO
 
-- **Test build:** once this is on the default branch (make it `main`), open the **ISO** workflow in the Actions tab and choose
-  **Run workflow** (or open a pull request that changes the packaging).
+- **Test build:** open the **ISO** workflow in the Actions tab and choose
+  **Run workflow**.
   When it finishes, the ISO is under **Artifacts** as `iso`, kept for a
   week.
 - **Release:** push a tag, for example `git tag v0.0.1 && git push origin

@@ -1,20 +1,15 @@
 name: ISO
 
 # Builds the Candle .deb packages and the Candle live ISO on GitHub's
-# machines. Pull requests that touch the packaging build it as a check,
-# and it can be run by hand from the Actions tab; either way the ISO is
-# kept as a workflow artifact for a week. Pushing a tag such as v0.0.1
-# publishes the ISO and its checksum as a GitHub Release.
+# machines. Run it by hand from the Actions tab, and the ISO is kept as a
+# workflow artifact for a week. Pushing a tag such as v0.0.1 publishes the
+# ISO and its checksum as a GitHub Release. Pull requests don't start it:
+# a build takes a long while, and CI already checks the code.
 
 on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-  pull_request:
-    paths:
-      - "debian/**"
-      - "distro/**"
-      - ".github/workflows/iso.yml"
 
 permissions:
   contents: write
@@ -97,7 +92,7 @@ jobs:
           - { pkg: athena, repo: Athena, id: dev.candle.athena }
     env:
       DEBIAN_FRONTEND: noninteractive
-      DEBEMAIL: packages@candle.dev
+      DEBEMAIL: fhornsby@users.noreply.github.com
       DEBFULLNAME: Candle developers
       # Mayfair needs LDC 1.41 or later; Debian 13 has 1.40.
       LDC_VERSION: 1.43.0

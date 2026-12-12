@@ -2,4 +2,4 @@ dossier (0.1.0) candle1; urgency=medium
 
   * First Debian packaging, for the Candle ISO.
 
- -- Candle developers <packages@candle.dev>  Fri, 11 Dec 2026 20:00:00 +0000
+ -- Candle developers <fhornsby@users.noreply.github.com>  Fri, 11 Dec 2026 20:00:00 +0000

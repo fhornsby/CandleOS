@@ -100,44 +100,6 @@ if [ $uninstall -eq 1 ]; then
     exit 0
 fi
 
-# --------------------------------------------------------------------------
-# From Oriel and Lindos
-# --------------------------------------------------------------------------
-
-# Candle used to be called Oriel, and before that Lindos: remove those installs
-# (their commands and login sessions) and carry the settings over.
-config=${XDG_CONFIG_HOME:-$HOME/.config}
-for old in oriel lindos; do
-    case $old in oriel) Old=Oriel ;; lindos) Old=Lindos ;; esac
-    old_manifest=$PREFIX/share/$old/installed-files
-    if [ -f "$old_manifest" ]; then
-        say "Removing $Old (Candle's old name)"
-        while IFS= read -r file; do
-            $SUDO rm -f "$file"
-        done < "$old_manifest"
-        $SUDO rm -f "$old_manifest"
-        $SUDO rmdir "$PREFIX/share/$old" "/usr/share/backgrounds/$old" 2>/dev/null || true
-    fi
-    if [ -d "$config/$old" ] && [ ! -e "$config/candle" ]; then
-        mv "$config/$old" "$config/candle"
-        # The apps' ids changed with their names (taskbar pins name them).
-        find "$config/candle" -type f -exec sed -i \
-            's/io\.github\.fhornsby\.\(Laurel\|Oriel\.\)\(Files\|Settings\|Terminal\)/io.github.fhornsby.Candle.\2/g' {} +
-        say "Moved your settings to $config/candle"
-    fi
-    if grep -q "# $old-tty-autostart" "$HOME/.profile" 2>/dev/null; then
-        sed -i "/# $old-tty-autostart/,/# end $old-tty-autostart/d" "$HOME/.profile"
-        tty_autostart=1 # added back below under the new name
-    fi
-    # Its login screen: what greetd had before it, and who logged in last
-    if [ -f "/etc/greetd/config.toml.before-$old" ] && [ ! -f "$GREETD_BACKUP" ]; then
-        $SUDO mv "/etc/greetd/config.toml.before-$old" "$GREETD_BACKUP"
-    fi
-    if [ -d "/var/lib/$old-greeter" ] && [ ! -e /var/lib/candle-greeter ]; then
-        $SUDO mv "/var/lib/$old-greeter" /var/lib/candle-greeter
-    fi
-done
-
 [ -r /etc/os-release ] && . /etc/os-release
 case "${ID:-} ${ID_LIKE:-}" in
     *ubuntu* | *debian*) ;;
@@ -282,7 +244,7 @@ fi
 src=$(cd "$(dirname "$0")" 2>/dev/null && pwd || true)
 if [ -z "$src" ] || [ ! -f "$src/shell/Cargo.toml" ]; then
     src=$HOME/.local/src/candle
-    repo=${CANDLE_REPO:-https://github.com/fhornsby/Lindos.git}
+    repo=${CANDLE_REPO:-https://github.com/fhornsby/Candle.git}
     if [ -d "$src/.git" ]; then
         say "Updating $src"
         git -C "$src" pull --ff-only
@@ -360,7 +322,7 @@ if [ $login_screen -eq 1 ] && ! command -v greetd >/dev/null; then
 fi
 if [ $login_screen -eq 1 ]; then
     say "Setting up the login screen (greetd)"
-    if [ -f "$GREETD_CONFIG" ] && [ ! -f "$GREETD_BACKUP" ] && ! grep -Eq '(candle|oriel|lindos)-greeter' "$GREETD_CONFIG"; then
+    if [ -f "$GREETD_CONFIG" ] && [ ! -f "$GREETD_BACKUP" ] && ! grep -q 'candle-greeter' "$GREETD_CONFIG"; then
         $SUDO cp "$GREETD_CONFIG" "$GREETD_BACKUP"
     fi
     # greetd runs the greeter as its own user, on VT 7 (the package's

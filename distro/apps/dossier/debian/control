@@ -1,7 +1,7 @@
 Source: dossier
 Section: x11
 Priority: optional
-Maintainer: Candle developers <packages@candle.dev>
+Maintainer: Candle developers <fhornsby@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13),
  libsdl3-dev,
  cmake,

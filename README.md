@@ -1,19 +1,36 @@
 # Candle
 
-A Linux desktop environment. It runs on FreeBSD too (see
+A desktop for Linux, and Candle OS, a Debian 13 distribution built around it.
+Candle OS is free to use, for anyone. The desktop runs on FreeBSD too (see
 [docs/freebsd.md](docs/freebsd.md)).
 
+This repository holds the desktop itself and the distribution:
+
 * **Compositor:** `candle-compositor`, a Wayland compositor built on
-  [Smithay](https://github.com/Smithay/smithay) (this repository).
-* **Shell:** `candle-shell`, the taskbar, start menu and wallpaper, written
-  with [iced](https://iced.rs) as layer-shell clients ([`shell/`](shell)).
-* **Applications:** written with [Avalonia](https://avaloniaui.net), on its
-  native Wayland backend or on X11 through Xwayland.
+  [Smithay](https://github.com/Smithay/smithay) ([`compositor/`](compositor)).
+* **Shell:** `candle-shell`, the taskbar, start menu, wallpaper, notifications,
+  lock screen and login screen, written with [iced](https://iced.rs) as
+  layer-shell clients ([`shell/`](shell)).
+* **Portal:** `candle-portal`, Candle's xdg-desktop-portal backend
+  ([`portal/`](portal)).
+* **Candle OS:** the Debian packaging and the live ISO, built by GitHub
+  Actions ([`distro/`](distro), [`debian/`](debian)).
+
+The apps are written in D with [Mayfair](https://github.com/fhornsby/MayfairUI),
+each in its own repository, and Candle OS installs them:
+[Dossier](https://github.com/fhornsby/Dossier) (files),
+[Candle Settings](https://github.com/fhornsby/CandleSettings),
+[Candle Terminal](https://github.com/fhornsby/CandleTerminal),
+[Candle Calendar](https://github.com/fhornsby/CandleCalendar) and
+[Athena](https://github.com/fhornsby/Athena) (an AI assistant).
+Apps from any other toolkit run too, natively on Wayland or on X11 through
+Xwayland.
 
 ## Status
 
-The compositor implements every Wayland global Avalonia's native Wayland
-backend binds, at the versions it binds them, plus what the shell needs
+The compositor implements the Wayland globals the Candle apps (Mayfair, through
+SDL3) and other toolkits bind, including every one Avalonia's native Wayland
+backend binds at the versions it binds them, plus what the shell needs
 (layer-shell, toplevel management for the dock, session lock, idle
 notification). See [docs/protocols.md](docs/protocols.md) for the full
 list and the known gaps, and [docs/architecture.md](docs/architecture.md)
@@ -65,18 +82,17 @@ Accessibility) turns Orca on and off, anywhere, the lock screen included.
 Orca reads the apps through AT-SPI and takes its own keys (its Insert or
 Caps Lock modifier) through the compositor's keyboard monitor, the
 `org.freedesktop.a11y.KeyboardMonitor` interface GNOME and KDE provide.
-Avalonia apps serve screen readers from its X11 backend only (12.1), so
-the Candle apps run through Xwayland while a screen reader is on.
+The Candle apps serve screen readers through AccessKit, which Mayfair builds
+in.
 
 Candle has its own portal (`candle-portal`), where apps of every toolkit
 ask the desktop for things: they get Dossier as their Open and Save
 dialog and for "Open with", Candle Settings for permission questions, follow dark mode and the accent colour, and can
 take screenshots (through the compositor, which only lets the portal ask).
 
-To make an app that looks like the Candle apps, start from the
-[Laurel app template](https://github.com/fhornsby/LaurelAvaloniaTemplate)
-(`dotnet new candle-app`): Avalonia with the Candle window, controls,
-menus and dark mode already set up.
+To make an app that looks like the Candle apps, start from Mayfair's
+[`examples/candle-hello`](https://github.com/fhornsby/MayfairUI/tree/main/examples/candle-hello):
+the Candle window, sidebar, controls and dark mode already set up.
 
 Like Windows, right-click an app in the start menu or on the taskbar to pin
 or unpin it, drag taskbar apps to reorder them, and hover one to see its
@@ -96,10 +112,15 @@ that; video players keep them on) and wake at the first input.
 
 ## Installing
 
-On Ubuntu 24.04 or newer (or Debian 12 or newer), from a checkout:
+**Candle OS:** boot the ISO, try it live, and install it from the start menu.
+[distro/README.md](distro/README.md) says how to get an ISO, and how to try
+it in a virtual machine.
+
+**The desktop on its own,** on Ubuntu 24.04 or newer (or Debian 12 or newer),
+from a checkout:
 
 ```sh
-git clone https://github.com/fhornsby/Lindos.git && cd Lindos
+git clone https://github.com/fhornsby/Candle.git && cd Candle
 ./install.sh
 ```
 
@@ -176,7 +197,8 @@ For a display-manager session install (`install.sh` does this, with
 | `resources/org.freedesktop.impl.portal.desktop.candle.service` | `/usr/share/dbus-1/services/` (with `@PREFIX@` replaced) |
 | `resources/pam.d/candle-lock` | `/etc/pam.d/` (lock screen; falls back to `login`) |
 
-Avalonia apps: translucent windows work on both backends. Avalonia's
+Avalonia apps (which the compositor is tested against, below): translucent
+windows work on both backends. Avalonia's
 Wayland backend has no blur protocol, so to blur behind its windows an app
 calls `RequestBlur` on `io.github.fhornsby.Candle.Compositor` (session bus,
 `/io/github/fhornsby/Candle/Compositor`, interface `io.github.fhornsby.Candle.Compositor1`); it returns
@@ -207,7 +229,7 @@ The keyboard layout is the system one (`/etc/default/keyboard` on Debian,
 Logging is controlled with `CANDLE_LOG` (e.g. `CANDLE_LOG=candle_compositor=debug`).
 
 Default key bindings: `Super` (tap) start menu, `Super+Return` terminal
-(the first installed of Alacritty, foot and xterm), `Super+Q` close, `Super+Up` maximize, `Super+F`
+(the system's default: Candle Terminal on Candle OS), `Super+Q` close, `Super+Up` maximize, `Super+F`
 fullscreen, `Super+Down` minimize, `Super+L` lock, `Super+Alt+S` screen reader, `Alt+Tab` cycle windows, `Print`
 screenshot (saved to `~/Pictures/Screenshots` and copied), `Alt+Print`
 screenshot of the focused window, `Super+Shift+E` quit, `Ctrl+Alt+F1…F12`

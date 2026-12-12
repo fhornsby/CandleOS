@@ -4,10 +4,10 @@ Source: https://github.com/fhornsby/Dossier
 
 Files: *
 Copyright: 2026 Freddie Hornsby
-License: LGPL-2.1-or-later
+License: GPL-3.0-or-later
 
-License: LGPL-2.1-or-later
- GNU Lesser General Public License, version 2.1 or later.
+License: GPL-3.0-or-later
+ GNU General Public License, version 3 or later.
  .
  On Debian systems, the complete text can be found in
- "/usr/share/common-licenses/LGPL-2.1".
+ "/usr/share/common-licenses/GPL-3".
