@@ -1,0 +1,19 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: WPE WebKit
+Source: https://wpewebkit.org/
+
+Files: *
+Copyright: The WebKit project contributors
+License: LGPL-2.1+ and BSD-2-clause
+ WebKit is mostly under the GNU Lesser General Public License, version 2.1
+ or later, and the BSD two-clause licence. Each file says which, and the
+ release tarball has the full texts.
+ .
+ On Debian systems, the complete text of the LGPL 2.1 can be found in
+ "/usr/share/common-licenses/LGPL-2.1".
+
+Files: debian/*
+Copyright: 2026 Freddie Hornsby
+License: GPL-3.0-or-later
+ On Debian systems, the complete text can be found in
+ "/usr/share/common-licenses/GPL-3".
