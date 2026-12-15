@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+
+# The browser x-www-browser and gnome-www-browser open, and www-browser for
+# what a terminal program opens: above Firefox ESR's 70, so Candle's comes
+# first where both are installed. Desktop apps follow the MIME defaults
+# instead (see candle-mimeapps.list in candle-base).
+if [ "$1" = configure ]; then
+    update-alternatives --install /usr/bin/x-www-browser \
+        x-www-browser /usr/bin/candle-browser 80
+    update-alternatives --install /usr/bin/gnome-www-browser \
+        gnome-www-browser /usr/bin/candle-browser 80
+fi
+
+#DEBHELPER#
+
+exit 0

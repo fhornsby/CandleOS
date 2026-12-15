@@ -1,0 +1,90 @@
+Source: candle-wpewebkit
+Section: libs
+Priority: optional
+Maintainer: Candle developers <fhornsby@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+ cmake,
+ ninja-build,
+ pkgconf,
+ python3,
+ perl,
+ ruby,
+ bison,
+ flex,
+ gperf,
+ unifdef,
+ lld,
+ libseccomp-dev,
+ bubblewrap,
+ xdg-dbus-proxy,
+ libwayland-dev,
+ libegl-dev,
+ libepoxy-dev,
+ libxkbcommon-dev,
+ libglib2.0-dev,
+ libharfbuzz-dev,
+ libfontconfig-dev,
+ libfreetype-dev,
+ libexpat1-dev,
+ libicu-dev,
+ libjpeg-dev,
+ libgcrypt20-dev,
+ libsoup-3.0-dev,
+ libtasn1-6-dev,
+ libxml2-dev,
+ libpng-dev,
+ libsqlite3-dev,
+ libwebp-dev,
+ zlib1g-dev,
+ libatk1.0-dev,
+ libatk-bridge2.0-dev,
+ flite1-dev,
+ libjxl-dev,
+ libhyphen-dev,
+ libwoff-dev,
+ libxslt1-dev,
+ libavif-dev,
+ libsystemd-dev,
+ liblcms2-dev,
+ libenchant-2-dev,
+ libdrm-dev,
+ libgbm-dev,
+ libgstreamer1.0-dev,
+ libgstreamer-plugins-base1.0-dev,
+ libgstreamer-plugins-bad1.0-dev
+Standards-Version: 4.7.2
+Homepage: https://wpewebkit.org/
+Rules-Requires-Root: no
+
+Package: candle-wpewebkit
+Architecture: amd64
+Depends: ${shlibs:Depends},
+ ${misc:Depends},
+ bubblewrap,
+ xdg-dbus-proxy,
+ gstreamer1.0-plugins-base,
+ gstreamer1.0-plugins-good,
+ gstreamer1.0-gl
+Recommends: gstreamer1.0-plugins-bad,
+ gstreamer1.0-libav
+Description: WPE WebKit web engine, with its WPEPlatform API, for Candle
+ WPE WebKit, the WebKit port for embedded and custom platforms, with the
+ WPEPlatform API that lets an app show pages itself: what Candle Browser
+ is built on. Neither Debian nor Ubuntu builds WebKit with WPEPlatform,
+ so Candle builds the newest stable release itself, each time a new one
+ comes out.
+
+Package: candle-wpewebkit-dev
+Section: libdevel
+Architecture: amd64
+Depends: ${misc:Depends},
+ candle-wpewebkit (= ${binary:Version}),
+ libglib2.0-dev,
+ libsoup-3.0-dev,
+ libxkbcommon-dev,
+ libdrm-dev,
+ libegl-dev
+Description: WPE WebKit web engine, with WPEPlatform, for Candle (development files)
+ The headers and pkg-config files for building against Candle's WPE
+ WebKit, wpe-webkit-2.0 and wpe-platform-2.0: what Candle Browser's
+ packaging builds with.

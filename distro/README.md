@@ -38,6 +38,7 @@ because Debian's installer settings download `grub-pc` for them.
 | Path | What it is |
 | --- | --- |
 | `debian/` | The Candle desktop as four packages: `candle-compositor`, `candle-shell`, `candle-portal`, `candle-session` |
+| `distro/webkit/` | WPE WebKit, as `candle-wpewebkit` and `candle-wpewebkit-dev`: Debian and Ubuntu don't package it |
 | `distro/meta/` | The distro's own packages: `candle-base` (services and the greetd login screen), `candle-desktop` (everything installed), `candle-live` (live session only) |
 | `distro/live/` | live-build configuration for the ISO |
 | `.github/workflows/iso.yml` | Builds the packages in Debian 13, then the ISO |
@@ -53,11 +54,12 @@ greetd.
 
 ## The apps
 
-Dossier, Candle Settings, Candle Terminal, Candle Calendar and Athena are built from their
-own (private) repositories, at whatever commit each one's default branch
-is on, with the packaging in `distro/apps/`. The workflow reads those
-repositories with the `CANDLE_APPS_TOKEN` secret: a fine-grained token with
-read-only **Contents** access to the five of them. When the token expires,
+Dossier, Candle Settings, Candle Terminal, Candle Calendar, Candle Browser
+and Athena are built from their own (private) repositories, at whatever
+commit each one's default branch is on, with the packaging in
+`distro/apps/`. The workflow reads those repositories with the
+`CANDLE_APPS_TOKEN` secret: a fine-grained token with read-only
+**Contents** access to the six of them. When the token expires,
 make a new one and replace the secret.
 
 Candle Terminal is the desktop's terminal: `candle-desktop` depends on it
@@ -65,6 +67,21 @@ Candle Terminal is the desktop's terminal: `candle-desktop` depends on it
 `/etc/xdg/candle-xdg-terminals.list` makes it the one xdg-terminal-exec opens
 in the Candle session. Its build needs cargo too, for the terminal widget's
 native half on alacritty_terminal.
+
+Candle Browser is the desktop's web browser: `candle-desktop` recommends it
+(or Firefox, if it didn't build), it's `x-www-browser`, and
+`/etc/xdg/candle-mimeapps.list` makes it the one web pages and links open in
+in the Candle session. It's the first browser pinned to the dock.
+
+It runs on WPE WebKit, which neither Debian nor Ubuntu packages, so the
+workflow builds that too (`distro/webkit/`), always the newest stable
+release, so its security fixes get in: `latest-stable.sh` picks it from
+WebKit's release tags and `fetch.sh` downloads it from wpewebkit.org. That
+build takes a few hours, so its packages are cached by version and kept
+until a newer release comes out, the packaging changes, or nobody has run
+the workflow for a week. `candle-wpewebkit` goes in the ISO;
+`candle-wpewebkit-dev` (headers and pkg-config files) is only for building
+the browser, and stays out.
 
 An app that fails to build is left out of that ISO; the rest still go in.
 They are built with the official LDC release, because Debian 13's LDC

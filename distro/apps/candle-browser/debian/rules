@@ -1,0 +1,42 @@
+#!/usr/bin/make -f
+# CandleBrowser as a Debian package. The workflow copies this debian/ folder
+# into a checkout of CandleBrowser and builds it online: dub fetches Mayfair
+# at the commit the app pins, and LDC comes from its official release
+# (Debian 13's is too old for Mayfair). WPE WebKit is Candle's own build,
+# candle-wpewebkit-dev, which the workflow installs from its WebKit job.
+# Mayfair's wgpu-native is built from source, patched to import WebKit's GPU
+# buffers, which needs cargo (from trixie-backports) and libclang.
+
+# dpkg-buildflags sets DFLAGS for GDC (-frelease), and dub would hand it
+# to LDC, which rejects it.
+unexport DFLAGS
+export MAYFAIR_RUST_FROM_SOURCE = 1
+
+PKG = candle-browser
+BIN = candle-browser
+SRC = .
+DEST = debian/$(PKG)/usr/lib/$(PKG)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+override_dh_auto_test:
+override_dh_auto_clean:
+
+override_dh_auto_build:
+	cd $(SRC) && dub build --build=release --compiler=ldc2
+
+# The binary goes in a folder of its own with any libraries Mayfair puts
+# beside it, and /usr/bin links to it.
+override_dh_auto_install:
+	install -Dm755 $(SRC)/$(BIN) $(DEST)/$(BIN)
+	for lib in $(SRC)/*.so; do \
+		if [ -e "$$lib" ]; then install -m644 "$$lib" $(DEST)/; fi; \
+	done
+
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(CURDIR)/$(DEST)
+
+# dwz does not understand all of LDC's debug info.
+override_dh_dwz:

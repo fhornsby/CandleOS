@@ -1,0 +1,47 @@
+#!/usr/bin/make -f
+# WPE WebKit, with its WPEPlatform API, as Candle Browser uses it. The workflow
+# unpacks the newest stable release (see ../latest-stable.sh and ../fetch.sh),
+# copies this debian/ folder into it, and builds it here.
+
+# A release build without debug info: WebKit's takes tens of gigabytes and far
+# more memory with it, and nothing here uses the symbols.
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export DEB_CFLAGS_MAINT_APPEND = -g0
+export DEB_CXXFLAGS_MAINT_APPEND = -g0
+
+%:
+	dh $@ --buildsystem=cmake+ninja
+
+# As mayfair-web's own build of WebKit: the WPEPlatform API, which hands each
+# frame to the app as a buffer it shows itself, and not the legacy libwpe one.
+# Mayfair is the platform, so WebKit's own DRM and Wayland ones aren't built.
+override_dh_auto_configure:
+	dh_auto_configure -- \
+		-DCMAKE_BUILD_TYPE=Release \
+		-DPORT=WPE \
+		-DENABLE_WPE_LEGACY_API=OFF \
+		-DENABLE_WPE_PLATFORM=ON \
+		-DENABLE_WPE_PLATFORM_DRM=OFF \
+		-DENABLE_WPE_PLATFORM_WAYLAND=OFF \
+		-DUSE_GBM=ON \
+		-DUSE_LIBDRM=ON \
+		-DENABLE_DOCUMENTATION=OFF \
+		-DENABLE_INTROSPECTION=OFF \
+		-DENABLE_BUBBLEWRAP_SANDBOX=ON \
+		-DUSE_SYSPROF_CAPTURE=OFF \
+		-DUSE_LIBBACKTRACE=OFF \
+		-DUSE_LD_LLD=ON
+
+override_dh_auto_test:
+
+# Everything WebKit installs goes in one package or the other: what's built
+# against -- headers, pkg-config files, and the libraries' .so links -- in -dev,
+# and the rest -- the libraries, and the web and network processes they start --
+# in the runtime, which takes it all and gives those back.
+override_dh_install:
+	dh_install
+	rm -rf debian/candle-wpewebkit/usr/include debian/candle-wpewebkit/usr/lib/*/pkgconfig
+	rm -f debian/candle-wpewebkit/usr/lib/*/*.so
+
+# dwz doesn't understand all of the debug info that's left.
+override_dh_dwz:

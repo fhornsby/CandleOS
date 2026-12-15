@@ -1,0 +1,54 @@
+Source: candle-browser
+Section: web
+Priority: optional
+Maintainer: Candle developers <fhornsby@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+ candle-wpewebkit-dev (>= 2.50),
+ libsdl3-dev,
+ libdrm-dev,
+ libclang-dev,
+ clang,
+ cmake,
+ meson,
+ ninja-build,
+ pkgconf,
+ git,
+ curl,
+ ca-certificates,
+ unzip,
+ xz-utils,
+ patch
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/CandleBrowser
+Rules-Requires-Root: no
+
+Package: candle-browser
+Architecture: amd64
+Depends: ${shlibs:Depends},
+ ${misc:Depends},
+ candle-wpewebkit (>= 2.50),
+ libsdl3-0,
+ libwayland-client0,
+ libwayland-cursor0,
+ libwayland-egl1,
+ libxkbcommon0,
+ libdecor-0-0,
+ libvulkan1,
+ mesa-vulkan-drivers,
+ libegl1,
+ libgles2,
+ libgl1-mesa-dri,
+ fonts-noto-core,
+ fonts-noto-color-emoji,
+ adwaita-icon-theme,
+ xdg-utils
+Provides: www-browser
+Description: Candle web browser
+ Candle Browser, the web browser of the Candle desktop: tabs, one field
+ for addresses and searches, bookmarks and history in a sidebar and a
+ History window, private windows, and downloads, in the Candle look.
+ .
+ Pages are shown by WPE WebKit, from Candle's own build of the newest
+ stable release (candle-wpewebkit), drawn straight from WebKit's GPU
+ buffers. Built with Mayfair; LDC comes from the official release, not
+ Debian.

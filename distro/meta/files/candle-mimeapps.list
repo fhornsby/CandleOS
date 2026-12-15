@@ -1,0 +1,8 @@
+# The default apps in the Candle session (XDG_CURRENT_DESKTOP=Candle): Candle
+# Browser for web pages and links, and Firefox when it isn't installed. A
+# user's own ~/.config/mimeapps.list wins over these.
+[Default Applications]
+text/html=dev.candle.browser.desktop;firefox-esr.desktop;
+application/xhtml+xml=dev.candle.browser.desktop;firefox-esr.desktop;
+x-scheme-handler/http=dev.candle.browser.desktop;firefox-esr.desktop;
+x-scheme-handler/https=dev.candle.browser.desktop;firefox-esr.desktop;

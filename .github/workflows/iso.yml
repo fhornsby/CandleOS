@@ -76,8 +76,110 @@ jobs:
           path: out/*.deb
           retention-days: 7
 
+  webkit:
+    name: WPE WebKit
+    # Neither Debian nor Ubuntu packages WPE WebKit, so Candle builds the
+    # newest stable release itself, for its security fixes. That takes a few
+    # hours the first time; the packages are then cached until a newer
+    # release comes out or the packaging changes. (GitHub drops a cache
+    # nobody has used for a week, so a quiet week means one more long build.)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Find the newest stable release
+        id: version
+        run: |
+          version=$(sh distro/webkit/latest-stable.sh)
+          echo "WPE WebKit $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Reuse an earlier build
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: webkit-out
+          key: webkit-${{ steps.version.outputs.version }}-${{ hashFiles('distro/webkit/**') }}
+
+      - name: Free disk space and add swap
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          # Linking WebKit wants more memory than the runner's 16 GB at times.
+          sudo fallocate -l 16G /mnt/webkit.swap
+          sudo chmod 600 /mnt/webkit.swap
+          sudo mkswap /mnt/webkit.swap
+          sudo swapon /mnt/webkit.swap
+          free -h
+          df -h / /mnt
+
+      - name: Fetch WPE WebKit ${{ steps.version.outputs.version }}
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # /mnt has more room than / on GitHub's runners.
+          sudo mkdir -p /mnt/webkit
+          sudo chown "$(id -u):$(id -g)" /mnt/webkit
+          sh distro/webkit/fetch.sh "$VERSION" /mnt/webkit
+          cp -a distro/webkit/debian "/mnt/webkit/wpewebkit-$VERSION/debian"
+
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -o pipefail
+          sudo docker run --rm \
+            -e VERSION \
+            -e DEBIAN_FRONTEND=noninteractive \
+            -e DEBEMAIL=fhornsby@users.noreply.github.com \
+            -e 'DEBFULLNAME=Candle developers' \
+            -e 'DEB_BUILD_OPTIONS=nocheck noddebs parallel=4' \
+            -v /mnt/webkit:/build -w "/build/wpewebkit-$VERSION" \
+            debian:trixie \
+            sh -ec 'apt-get update
+                    apt-get install -y --no-install-recommends \
+                      build-essential devscripts debhelper equivs
+                    dch --newversion "$VERSION-candle1" --distribution candle1 \
+                      --force-distribution "WPE WebKit $VERSION."
+                    mk-build-deps --install --remove \
+                      --tool "apt-get -y --no-install-recommends" debian/control
+                    dpkg-buildpackage -b -us -uc' 2>&1 | tee webkit-build.log | tail -n 400
+          mkdir -p webkit-out
+          cp /mnt/webkit/*.deb webkit-out/
+          ls -l webkit-out
+
+      - name: Keep the build log
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: webkit-build-log
+          path: webkit-build.log
+          retention-days: 7
+
+      # The runtime goes in the ISO with every other debs-* artifact; the
+      # headers only go to the apps built against it.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: debs-candle-wpewebkit
+          path: webkit-out/candle-wpewebkit_*.deb
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: webkit-dev
+          path: webkit-out/candle-wpewebkit-dev_*.deb
+          retention-days: 7
+
   apps:
     name: App ${{ matrix.pkg }}
+    needs: webkit
+    # The apps that don't use WebKit build whether or not it did.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     container: debian:trixie
     strategy:
@@ -90,6 +192,7 @@ jobs:
           - { pkg: candle-terminal, repo: CandleTerminal, id: dev.candle.terminal }
           - { pkg: candle-calendar, repo: CandleCalendar, id: dev.candle.calendar }
           - { pkg: athena, repo: Athena, id: dev.candle.athena }
+          - { pkg: candle-browser, repo: CandleBrowser, id: dev.candle.browser, webkit: true }
     env:
       DEBIAN_FRONTEND: noninteractive
       DEBEMAIL: fhornsby@users.noreply.github.com
@@ -149,6 +252,26 @@ jobs:
             "Built from ${{ matrix.repo }} at $(git rev-parse HEAD)."
           head -3 debian/changelog
 
+      - name: Get Candle's WPE WebKit
+        if: matrix.webkit
+        uses: actions/download-artifact@v8
+        with:
+          name: debs-candle-wpewebkit
+          path: webkit
+
+      - name: Get its headers
+        if: matrix.webkit
+        uses: actions/download-artifact@v8
+        with:
+          name: webkit-dev
+          path: webkit
+
+      - name: Install Candle's WPE WebKit
+        if: matrix.webkit
+        run: |
+          ls -l webkit
+          apt-get install -y --no-install-recommends ./webkit/*.deb
+
       - name: Install build dependencies
         working-directory: app
         run: |
@@ -182,7 +305,7 @@ jobs:
 
   iso:
     name: Live ISO
-    needs: [debs, apps]
+    needs: [debs, webkit, apps]
     # Build the ISO as long as the desktop itself built, with whichever
     # apps built too.
     if: ${{ !cancelled() && needs.debs.result == 'success' }}
