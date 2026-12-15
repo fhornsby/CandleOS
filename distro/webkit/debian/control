@@ -64,9 +64,9 @@ Depends: ${shlibs:Depends},
  xdg-dbus-proxy,
  gstreamer1.0-plugins-base,
  gstreamer1.0-plugins-good,
+ gstreamer1.0-plugins-bad,
+ gstreamer1.0-libav,
  gstreamer1.0-gl
-Recommends: gstreamer1.0-plugins-bad,
- gstreamer1.0-libav
 Description: WPE WebKit web engine, with its WPEPlatform API, for Candle
  WPE WebKit, the WebKit port for embedded and custom platforms, with the
  WPEPlatform API that lets an app show pages itself: what Candle Browser
