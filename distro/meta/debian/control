@@ -26,7 +26,9 @@ Depends: ${misc:Depends},
  libglib2.0-bin,
  gsettings-desktop-schemas,
  dconf-gsettings-backend,
- at-spi2-core
+ at-spi2-core,
+ gnome-keyring,
+ libpam-gnome-keyring
 Recommends: power-profiles-daemon,
  orca,
  speech-dispatcher,
@@ -35,8 +37,9 @@ Recommends: power-profiles-daemon,
  wireless-regdb
 Description: Candle base system
  The Candle desktop with the services it drives (networking, Bluetooth,
- sound, power, accounts and the screen reader) and its login screen:
- greetd running the Candle greeter on VT 7.
+ sound, power, accounts, the keyring and the screen reader) and its login
+ screen: greetd running the Candle greeter on VT 7. The keyring, where apps
+ keep passwords, is unlocked with the login password.
 
 Package: candle-desktop
 Architecture: all

@@ -41,12 +41,18 @@ Depends: ${shlibs:Depends},
  fonts-noto-core,
  fonts-noto-color-emoji,
  adwaita-icon-theme,
- xdg-utils
+ xdg-utils,
+ libsecret-1-0
+Recommends: gnome-keyring,
+ hunspell-en-gb | hunspell-dictionary
 Provides: www-browser
 Description: Candle web browser
  Candle Browser, the web browser of the Candle desktop: tabs, one field
  for addresses and searches, bookmarks and history in a sidebar and a
  History window, private windows, and downloads, in the Candle look.
+ Ads and trackers are blocked, passwords are kept in the desktop's
+ keyring (shared with GNOME Web), PDFs open in the tab, and what's typed
+ into pages is spell checked.
  .
  Pages are shown by WPE WebKit, from Candle's own build of the newest
  stable release (candle-wpewebkit), drawn straight from WebKit's GPU
