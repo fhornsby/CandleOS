@@ -37,12 +37,13 @@ Depends: ${shlibs:Depends},
  fonts-noto-color-emoji,
  adwaita-icon-theme,
  libpng16-16t64
-Recommends: imagemagick,
+Recommends: libmagickwand-7.q16-10,
  xdg-desktop-portal
 Suggests: cups-client
 Description: Candle bitmap editor
  Candle Paint, the picture editor of the Candle desktop: brushes,
  shapes, text, selections and layers, saved as PNG or in its own layered
- .cpaint format, and with ImageMagick as JPEG, BMP, GIF, TIFF and WebP.
+ .cpaint format, and with ImageMagick's library as JPEG, BMP, GIF, TIFF
+ and WebP.
  .
  Built with Mayfair; LDC comes from the official release, not Debian.

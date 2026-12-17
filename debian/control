@@ -63,7 +63,7 @@ Depends: ${misc:Depends},
  pulseaudio-utils,
  xdg-utils,
  xdg-user-dirs
-Recommends: alacritty
+Recommends: candle-terminal | alacritty
 Description: Candle desktop session
  The session script, the login screen launcher and the session entry
  that display managers list, plus the default wallpaper.

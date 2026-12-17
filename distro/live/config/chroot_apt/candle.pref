@@ -1,0 +1,6 @@
+# Kept out of the image while live-build makes it (live-build removes this file
+# afterwards). KDE System Settings comes only as a recommendation, of kio6, which
+# Calamares needs; Candle Settings is the settings app.
+Package: systemsettings
+Pin: version *
+Pin-Priority: -1
