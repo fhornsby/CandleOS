@@ -50,8 +50,9 @@ Recommends: firefox-esr
 Description: Candle desktop (metapackage)
  Everything a Candle installation has: the base system plus a terminal,
  fonts and graphics drivers. The Candle apps (Dossier, Candle Settings,
- Candle Terminal, Candle Calendar, Athena) are installed alongside it on
- the ISO; alacritty stands in for Candle Terminal if that one is missing.
+ Candle Terminal, Candle Calendar, Candle Browser, Candle Paint, Athena)
+ are installed alongside it on the ISO; alacritty stands in for Candle
+ Terminal if that one is missing, and Firefox for Candle Browser.
 
 Package: candle-live
 Architecture: all

@@ -1,0 +1,10 @@
+# The apps that open what's opened in the Candle session (XDG_CURRENT_DESKTOP=Candle): each
+# the first of its list that's installed. A user's own ~/.config/mimeapps.list comes first.
+[Default Applications]
+x-scheme-handler/http=dev.candle.browser.desktop;firefox-esr.desktop;
+x-scheme-handler/https=dev.candle.browser.desktop;firefox-esr.desktop;
+text/html=dev.candle.browser.desktop;firefox-esr.desktop;
+application/xhtml+xml=dev.candle.browser.desktop;firefox-esr.desktop;
+inode/directory=dev.candle.Dossier.desktop;
+text/calendar=dev.candle.calendar.desktop;
+application/x-candle-paint=dev.candle.Paint.desktop;

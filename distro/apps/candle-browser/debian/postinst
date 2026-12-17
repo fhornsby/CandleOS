@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+
+# The browser x-www-browser runs, ahead of Firefox ESR (70)
+if [ "$1" = configure ]; then
+    update-alternatives --install /usr/bin/x-www-browser \
+        x-www-browser /usr/bin/candle-browser 80
+fi
+
+#DEBHELPER#
+
+exit 0

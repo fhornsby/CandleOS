@@ -21,8 +21,13 @@ each in its own repository, and Candle OS installs them:
 [Dossier](https://github.com/fhornsby/Dossier) (files),
 [Candle Settings](https://github.com/fhornsby/CandleSettings),
 [Candle Terminal](https://github.com/fhornsby/CandleTerminal),
-[Candle Calendar](https://github.com/fhornsby/CandleCalendar) and
+[Candle Calendar](https://github.com/fhornsby/CandleCalendar),
+[Candle Paint](https://github.com/fhornsby/CandlePaint) and
 [Athena](https://github.com/fhornsby/Athena) (an AI assistant).
+[Candle Browser](https://github.com/fhornsby/CandleBrowser) is packaged too
+(`distro/apps/candle-browser`) but not yet in the ISO: it needs WPE WebKit
+2.50 or newer, with its WPEPlatform API, and Debian 13 has 2.48 without it.
+Until then Firefox ESR is the ISO's browser.
 Apps from any other toolkit run too, natively on Wayland or on X11 through
 Xwayland.
 

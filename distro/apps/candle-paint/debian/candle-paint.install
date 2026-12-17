@@ -1,0 +1,3 @@
+data/dev.candle.Paint.desktop usr/share/applications/
+data/dev.candle.Paint.svg usr/share/icons/hicolor/scalable/apps/
+data/dev.candle.Paint.xml usr/share/mime/packages/

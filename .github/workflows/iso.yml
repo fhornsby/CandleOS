@@ -90,6 +90,7 @@ jobs:
           - { pkg: candle-terminal, repo: CandleTerminal, id: dev.candle.terminal }
           - { pkg: candle-calendar, repo: CandleCalendar, id: dev.candle.calendar }
           - { pkg: athena, repo: Athena, id: dev.candle.athena }
+          - { pkg: candle-paint, repo: CandlePaint, id: dev.candle.Paint }
     env:
       DEBIAN_FRONTEND: noninteractive
       DEBEMAIL: fhornsby@users.noreply.github.com
@@ -143,7 +144,9 @@ jobs:
         working-directory: app
         run: |
           cp -a "../candle/distro/apps/${{ matrix.pkg }}/debian" debian
-          cp "../candle/distro/icons/${{ matrix.id }}.svg" debian/
+          # An app with no icon of its own here installs the one in its repository (data/)
+          icon="../candle/distro/icons/${{ matrix.id }}.svg"
+          if [ -f "$icon" ]; then cp "$icon" debian/; fi
           version="0.1.0+git$(date -u +%Y%m%d).$(git rev-parse --short HEAD)"
           dch --newversion "$version" --distribution candle1 --force-distribution \
             "Built from ${{ matrix.repo }} at $(git rev-parse HEAD)."

@@ -189,7 +189,15 @@ fn hash_dir(dir: &Path, hasher: &mut DefaultHasher, depth: u32) {
 pub fn default_pins(apps: &[App]) -> Vec<String> {
     const KINDS: &[&[&str]] = &[
         &["dev.candle.Dossier", "org.gnome.Nautilus", "org.kde.dolphin", "thunar", "nemo", "pcmanfm"],
-        &["firefox", "org.mozilla.firefox", "firefox-esr", "chromium", "google-chrome", "brave-browser"],
+        &[
+            "dev.candle.browser",
+            "firefox",
+            "org.mozilla.firefox",
+            "firefox-esr",
+            "chromium",
+            "google-chrome",
+            "brave-browser",
+        ],
         &["libreoffice-writer", "org.gnome.TextEditor", "org.kde.kate", "gedit"],
         &["libreoffice-calc"],
         &["dev.candle.settings", "org.gnome.Settings", "systemsettings"],
