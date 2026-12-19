@@ -4,6 +4,7 @@ set -e
 
 lb config noauto \
     --distribution trixie \
+    --debootstrap-options "--include=ca-certificates" \
     --archive-areas "main contrib non-free non-free-firmware" \
     --debian-installer none \
     --security true \
