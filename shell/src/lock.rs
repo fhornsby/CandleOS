@@ -45,6 +45,11 @@ const USERNAME_ID: &str = "lock-username";
 /// /etc/passwd comes first.
 const LAST_USER: &str = "/var/lib/candle-greeter/last-user";
 
+/// There when the computer has joined an organisation's sign-in server
+/// (`candle-directory join`): its people aren't in /etc/passwd, so the
+/// greeter offers "Other user" for them to type their username.
+const DIRECTORY: &str = "/etc/candle/directory";
+
 #[to_session_message]
 #[derive(Debug, Clone)]
 enum Message {
@@ -83,9 +88,12 @@ enum Mode {
     /// Logging someone in through greetd.
     Greeter {
         users: Vec<User>,
+        /// One past the end of `users` for "Other user": typing the username.
         selected: usize,
-        /// Typed when there is nobody to list.
+        /// Typed when there is nobody to list, or for "Other user".
         username: String,
+        /// Offer "Other user": the computer has joined a sign-in server.
+        directory: bool,
         session: Vec<String>,
     },
 }
@@ -117,11 +125,18 @@ pub fn run_greeter(args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         Vec::new()
     };
     let session = if session.is_empty() { vec!["candle-session".to_owned()] } else { session };
-    let users = login_users();
+    let mut users = login_users();
+    let directory = Path::new(DIRECTORY).exists();
     let last = std::fs::read_to_string(LAST_USER).unwrap_or_default();
-    let selected = users.iter().position(|u| u.login == last.trim()).unwrap_or(0);
-    info!(users = users.len(), ?session, "Greeter");
-    launch(Mode::Greeter { users, selected, username: String::new(), session })
+    let last = last.trim();
+    // Someone from the sign-in server who logged in here last time: offer
+    // them again, as Windows does, although they aren't in /etc/passwd.
+    if directory && !last.is_empty() && !users.iter().any(|u| u.login == last) {
+        users.extend(lookup_user(last));
+    }
+    let selected = users.iter().position(|u| u.login == last).unwrap_or(0);
+    info!(users = users.len(), directory, ?session, "Greeter");
+    launch(Mode::Greeter { users, selected, username: String::new(), directory, session })
 }
 
 fn launch(mode: Mode) -> anyhow::Result<()> {
@@ -187,12 +202,16 @@ impl Lock {
                 Task::none()
             }
             Message::SelectUser(index) => {
-                if let Mode::Greeter { selected, .. } = &mut self.mode {
-                    *selected = index;
+                if let Mode::Greeter { users, selected, username, directory, .. } = &mut self.mode {
+                    // Anyone listed, or "Other user" if it's offered.
+                    if index < users.len() || (*directory && index == users.len()) {
+                        *selected = index;
+                        username.clear();
+                    }
                 }
                 self.password.clear();
                 self.error = None;
-                iced::widget::operation::focus(PASSWORD_ID)
+                iced::widget::operation::focus(self.focus_target())
             }
             Message::Submit if self.checking || self.password.is_empty() => Task::none(),
             Message::Submit => {
@@ -291,7 +310,9 @@ impl Lock {
 
     fn focus_target(&self) -> &'static str {
         match &self.mode {
-            Mode::Greeter { users, username, .. } if users.is_empty() && username.trim().is_empty() => {
+            Mode::Greeter { users, selected, username, .. }
+                if users.get(*selected).is_none() && username.trim().is_empty() =>
+            {
                 USERNAME_ID
             }
             _ => PASSWORD_ID,
@@ -379,9 +400,12 @@ impl Lock {
         status.set_live(Live::Assertive);
         nodes.push((NodeId(STATUS), status));
 
-        if let Mode::Greeter { users, selected, .. } = &self.mode {
+        if let Mode::Greeter { users, selected, directory, .. } = &self.mode {
             for (index, user) in users.iter().enumerate().filter(|(i, _)| i != selected) {
                 nodes.push((NodeId(USERS + index as u64), button(format!("Log in as {}", user.name))));
+            }
+            if *directory && *selected != users.len() {
+                nodes.push((NodeId(USERS + users.len() as u64), button("Log in as another user")));
             }
             nodes.push((NodeId(RESTART), button("Restart")));
             nodes.push((NodeId(SHUT_DOWN), button("Shut Down")));
@@ -480,8 +504,8 @@ impl Lock {
                 ..Default::default()
             });
         let mut layers = stack![background, shade, content];
-        if let Mode::Greeter { users, selected, .. } = &self.mode {
-            layers = layers.push(self.greeter_corners(users, *selected));
+        if let Mode::Greeter { users, selected, directory, .. } = &self.mode {
+            layers = layers.push(self.greeter_corners(users, *selected, *directory));
         }
         container(layers)
             .width(Length::Fill)
@@ -493,22 +517,34 @@ impl Lock {
             .into()
     }
 
-    /// The other people who can log in (bottom left, like Windows) and
+    /// The other people who can log in (bottom left, like Windows), with
+    /// "Other user" on a computer that has joined a sign-in server, and
     /// Restart and Shut Down (bottom right).
-    fn greeter_corners<'a>(&'a self, users: &'a [User], selected: usize) -> Element<'a, Message> {
+    fn greeter_corners<'a>(
+        &'a self,
+        users: &'a [User],
+        selected: usize,
+        directory: bool,
+    ) -> Element<'a, Message> {
         let mut others = column![].spacing(4);
-        if users.len() > 1 {
-            for (index, user) in users.iter().enumerate().filter(|(i, _)| *i != selected) {
-                let entry = row![avatar(&user.name, 32.0), text(&user.name).size(13).color(Color::WHITE)]
+        let entry = |picture: &str, name: &'a str, index: usize| {
+            button(
+                row![avatar(picture, 32.0), text(name).size(13).color(Color::WHITE)]
                     .spacing(10)
-                    .align_y(Alignment::Center);
-                others = others.push(
-                    button(entry)
-                        .padding([6, 10])
-                        .style(corner_button)
-                        .on_press_maybe((!self.checking).then_some(Message::SelectUser(index))),
-                );
+                    .align_y(Alignment::Center),
+            )
+            .padding([6, 10])
+            .style(corner_button)
+            .on_press_maybe((!self.checking).then_some(Message::SelectUser(index)))
+        };
+        // With nobody else and no "Other user", there is nobody to switch to.
+        if users.len() > 1 || directory {
+            for (index, user) in users.iter().enumerate().filter(|(i, _)| *i != selected) {
+                others = others.push(entry(&user.name, &user.name, index));
             }
+        }
+        if directory && selected != users.len() {
+            others = others.push(entry("?", "Other user", users.len()));
         }
         let power = |glyph, label, power| {
             button(
@@ -603,6 +639,31 @@ fn parse_users(passwd: &str) -> Vec<User> {
         .collect()
 }
 
+/// Someone /etc/passwd doesn't have, from the sign-in server (through NSS,
+/// which remembers them while the computer is offline).
+fn lookup_user(login: &str) -> Option<User> {
+    let c_login = std::ffi::CString::new(login).ok()?;
+    let mut entry: libc::passwd = unsafe { std::mem::zeroed() };
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+    let mut found: *mut libc::passwd = std::ptr::null_mut();
+    // SAFETY: every pointer is valid for the call, and `entry`'s strings
+    // point into `buffer`, which outlives their use here.
+    let status = unsafe {
+        libc::getpwnam_r(c_login.as_ptr(), &mut entry, buffer.as_mut_ptr(), buffer.len(), &mut found)
+    };
+    if status != 0 || found.is_null() || entry.pw_uid < 1000 {
+        return None;
+    }
+    let gecos = if entry.pw_gecos.is_null() {
+        String::new()
+    } else {
+        // SAFETY: a NUL-terminated string in `buffer`.
+        unsafe { std::ffi::CStr::from_ptr(entry.pw_gecos) }.to_string_lossy().into_owned()
+    };
+    let full = gecos.split(',').next().unwrap_or("").trim();
+    Some(User { login: login.to_owned(), name: if full.is_empty() { login } else { full }.to_owned() })
+}
+
 fn remember(login: &str) {
     if let Err(err) = std::fs::write(LAST_USER, login) {
         tracing::debug!("Cannot remember the last user: {err}");
@@ -647,5 +708,13 @@ mod tests {
         let users = parse_users(passwd);
         let names: Vec<_> = users.iter().map(|u| (u.login.as_str(), u.name.as_str())).collect();
         assert_eq!(names, [("freddie", "Frederick Hornsby"), ("guest", "guest")]);
+    }
+
+    #[test]
+    fn looks_up_people_not_system_accounts() {
+        // Everywhere has root, and nobody has this.
+        assert!(lookup_user("root").is_none());
+        assert!(lookup_user("no-such-person-at-all").is_none());
+        assert!(lookup_user("bad\0name").is_none());
     }
 }

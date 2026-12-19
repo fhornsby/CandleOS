@@ -9,6 +9,11 @@ console-setup
 candle-desktop
 candle-live
 
+# Signing in with an organisation's Kanidm server, once candle-directory has
+# joined the computer to it (Kanidm's own packages: config/archives/kanidm.list).
+# Until then it changes nothing: logins only use local accounts.
+kanidm-unixd
+
 # Kernel and firmware
 linux-image-amd64
 firmware-linux-free

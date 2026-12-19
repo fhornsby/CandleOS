@@ -1,0 +1,6 @@
+# Kanidm's own packages, for kanidm-unixd: signing in with an organisation's
+# Kanidm server (see resources/candle-directory). Kept in the installed
+# system too, so it gets Kanidm's updates. Its signing key is kanidm.key
+# (EA20 E95D 68A6 5191 FE8C  E795 76CC 8140 60B2 3E66), from
+# https://kanidm.github.io/kanidm_ppa/kanidm_ppa.asc.
+deb https://kanidm.github.io/kanidm_ppa trixie stable

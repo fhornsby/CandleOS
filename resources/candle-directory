@@ -1,0 +1,195 @@
+#!/bin/bash
+# Joins this computer to an organisation's sign-in server (Kanidm), so its
+# staff can log in here with their own accounts, or takes it out again.
+#
+#   candle-directory join id.acme.example.com [--group candle_staff]
+#   candle-directory leave
+#   candle-directory status
+#
+# Ember Cloud's sign-in servers give the address and the group on their
+# page. Needs Kanidm's client (kanidm-unixd, from Kanidm's own packages,
+# which the Candle ISO has). Its packages set up PAM themselves; this
+# writes its settings, puts it in front of /etc/passwd and /etc/group (as
+# Kanidm asks), and tells the login screen to offer "Other user".
+set -Eeuo pipefail
+
+# Read by the login screen (candle-shell greeter): this computer has people
+# from an organisation, who aren't in /etc/passwd until they've logged in.
+MARKER=/etc/candle/directory
+CONFIG=/etc/kanidm/config
+UNIXD=/etc/kanidm/unixd
+NSSWITCH=/etc/nsswitch.conf
+# Who can log in, unless --group says otherwise. Ember Cloud puts everyone
+# its staff page adds in this group.
+DEFAULT_GROUP=candle_staff
+
+usage() {
+    echo "usage: candle-directory join ADDRESS [--group GROUP] | leave | status" >&2
+    exit 2
+}
+
+fail() {
+    echo "candle-directory: $*" >&2
+    exit 1
+}
+
+need_root() {
+    [ "$(id -u)" -eq 0 ] || fail "run this as root (sudo candle-directory $*)"
+}
+
+need_kanidm() {
+    command -v kanidm_unixd >/dev/null && command -v kanidm-unix >/dev/null ||
+        fail "Kanidm's client isn't installed (apt install kanidm-unixd, from Kanidm's packages)"
+}
+
+# The sign-in server's name, from what Ember Cloud shows ("https://id.acme.example.com")
+# or just the name.
+host_of() {
+    local address=$1
+    address=${address#https://}
+    address=${address%%/*}
+    address=${address,,}
+    [[ "$address" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
+        fail "\"$1\" isn't an address like id.acme.example.com"
+    echo "$address"
+}
+
+# Kanidm comes first in passwd and group, before files, and systemd (if
+# there) stays last: Kanidm's own advice, as it caches the local accounts too.
+nss_add() {
+    sed -i -E \
+        -e '/^(passwd|group):/ { / kanidm( |$)/! s/^(passwd|group):[[:space:]]*/\1:         kanidm / }' \
+        "$NSSWITCH"
+}
+
+nss_remove() {
+    sed -i -E -e '/^(passwd|group):/ s/ kanidm( |$)/\1/' "$NSSWITCH"
+}
+
+online() {
+    local report
+    report=$(kanidm-unix status 2>/dev/null) || return 1
+    grep -qiE '^kanidm: *online' <<<"$report"
+}
+
+restart_unixd() {
+    systemctl enable kanidm-unixd.service kanidm-unixd-tasks.service >/dev/null 2>&1 || true
+    systemctl restart kanidm-unixd.service
+}
+
+join() {
+    local host group=$DEFAULT_GROUP backup
+    [ $# -ge 1 ] || usage
+    host=$(host_of "$1")
+    shift
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --group)
+                [ $# -ge 2 ] || usage
+                group=$2
+                shift 2
+                ;;
+            *) usage ;;
+        esac
+    done
+    [[ "$group" =~ ^[a-z][a-z0-9_.-]*$ ]] || fail "\"$group\" isn't a group name"
+    need_root join "$host"
+    need_kanidm
+
+    # Put everything back if it doesn't work, rather than leave a computer
+    # that half belongs to somebody.
+    backup=$(mktemp -d)
+    cp -a "$CONFIG" "$UNIXD" "$NSSWITCH" "$backup/" 2>/dev/null || true
+    [ -f "$MARKER" ] && cp -a "$MARKER" "$backup/directory"
+    undo() {
+        echo "Putting the settings back as they were" >&2
+        cp -a "$backup/config" "$CONFIG" 2>/dev/null || true
+        cp -a "$backup/unixd" "$UNIXD" 2>/dev/null || true
+        cp -a "$backup/nsswitch.conf" "$NSSWITCH"
+        if [ -f "$backup/directory" ]; then cp -a "$backup/directory" "$MARKER"; else rm -f "$MARKER"; fi
+        systemctl restart kanidm-unixd.service >/dev/null 2>&1 || true
+    }
+    trap 'undo' ERR
+
+    echo "Joining $host"
+    install -d -m 755 /etc/kanidm /etc/candle
+    cat > "$CONFIG" <<EOT
+# Written by candle-directory: this computer's sign-in server.
+uri = "https://$host"
+EOT
+    # Usernames are people's short names ("alice", not alice@id.acme...),
+    # as that's what they type at the login screen; Ember Cloud keeps them
+    # clear of the computer's own accounts. Homes are kept by Kanidm's id for
+    # each person, which never changes, with their name pointing to it.
+    cat > "$UNIXD" <<EOT
+# Written by candle-directory join; candle-directory leave puts back the default.
+version = '2'
+
+default_shell = "/bin/bash"
+home_attr = "uuid"
+home_alias = "name"
+use_etc_skel = true
+uid_attr_map = "name"
+gid_attr_map = "name"
+
+[kanidm]
+# Only these people can log in here, though everyone on the server can be looked up.
+pam_allowed_login_groups = ["$group"]
+EOT
+    chmod 644 "$CONFIG" "$UNIXD"
+    nss_add
+    # In case it was turned off; Kanidm's packages turn it on.
+    pam-auth-update --enable kanidm >/dev/null 2>&1 || true
+    restart_unixd
+    # Forget anyone it remembers from a server it was joined to before.
+    kanidm-unix cache-clear --really >/dev/null 2>&1 || true
+
+    local waited=0
+    until online; do
+        if [ $waited -ge 30 ]; then
+            echo "candle-directory: can't reach https://$host. Check the address and that this computer is online." >&2
+            kanidm-unix status >&2 || true
+            false
+        fi
+        sleep 2
+        waited=$((waited + 2))
+    done
+
+    echo "$host" > "$MARKER"
+    chmod 644 "$MARKER"
+    trap - ERR
+    rm -rf "$backup"
+    echo "Joined $host. People in its $group group can now log in here with their UNIX password."
+}
+
+leave() {
+    need_root leave
+    need_kanidm
+    echo "Leaving $(cat "$MARKER" 2>/dev/null || echo 'the sign-in server')"
+    nss_remove
+    printf '%s\n' "version = '2'" > "$UNIXD"
+    : > "$CONFIG"
+    rm -f "$MARKER"
+    systemctl restart kanidm-unixd.service
+    # Nobody from there can log in from what this computer remembers, even offline.
+    kanidm-unix cache-clear --really >/dev/null 2>&1 || true
+    echo "Done. Their home folders are still in /home; delete them if they aren't wanted."
+}
+
+status() {
+    if [ -f "$MARKER" ]; then
+        echo "Joined: $(cat "$MARKER")"
+    else
+        echo "Not joined to a sign-in server"
+    fi
+    if command -v kanidm-unix >/dev/null; then
+        kanidm-unix status || true
+    fi
+}
+
+case ${1:-} in
+    join) shift; join "$@" ;;
+    leave) leave ;;
+    status) status ;;
+    *) usage ;;
+esac

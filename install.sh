@@ -293,6 +293,7 @@ put 755 target/release/candle-compositor "$PREFIX/bin/candle-compositor" -s
 put 755 shell/target/release/candle-shell "$PREFIX/bin/candle-shell" -s
 put 755 resources/candle-session "$PREFIX/bin/candle-session"
 put 755 resources/candle-greeter "$PREFIX/bin/candle-greeter"
+put 755 resources/candle-directory "$PREFIX/sbin/candle-directory"
 put 644 resources/wallpapers/candle-default.jpg /usr/share/backgrounds/candle/candle-default.jpg
 put 755 target/release/candle-portal "$PREFIX/libexec/candle-portal" -s
 put 644 resources/candle-portals.conf /usr/share/xdg-desktop-portal/candle-portals.conf
