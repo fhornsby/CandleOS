@@ -38,6 +38,27 @@ whether it can reach the server. `candle-directory leave` undoes the
 join and wipes everything Kanidm remembered, so nobody from that server
 can log in any more, even offline. Their home folders stay in `/home`.
 
+## Administrators
+
+Members of the server's `candle_admins` group (`--admin-group` chooses
+another) are administrators on the computer. `candle-directory join` has
+Kanidm add them to the computer's own `sudo` group, with
+`[[kanidm.map_group]]` in `/etc/kanidm/unixd`. That's the group Debian's
+`sudo` rules, polkit's "an administrator needs to allow this" prompts and
+Candle Settings all go by, so nothing else needs changing. They answer
+those prompts with their own password. They have to be able to log in as
+well, so they must be in `candle_staff` too: Ember Cloud's staff page
+sees to that when it makes someone an administrator.
+
+The computer asks the server again whenever someone signs in or answers
+a password prompt, and otherwise every five minutes. So taking someone's
+administrator rights away reaches computers that are online within five
+minutes. One that's offline keeps what it last knew until it's online.
+
+The server has the group only if Ember Cloud set it up after
+administrators were added, but joining is harmless without it: nobody
+from the server is an administrator then.
+
 ## At the login screen
 
 `candle-directory join` writes `/etc/candle/directory`. When that file
@@ -51,10 +72,6 @@ Kanidm ID, which never changes, and `/home/alice` points to it.
 
 ## Not yet
 
-- A button in Candle Settings, so joining doesn't need a terminal.
-- Making people from the server administrators. Kanidm can add a group's
-  members to a local group such as `sudo` (`[[kanidm.map_group]]` in
-  `/etc/kanidm/unixd`), but `candle-directory` doesn't set this up yet.
 - Sign-ins that ask more than one question, such as a password and then a
   code. Kanidm only asks for the UNIX password, but Himmelblau (logging
   in with Microsoft Entra accounts) asks more, and the login screen

@@ -2,7 +2,7 @@
 # Joins this computer to an organisation's sign-in server (Kanidm), so its
 # staff can log in here with their own accounts, or takes it out again.
 #
-#   candle-directory join id.acme.example.com [--group candle_staff]
+#   candle-directory join id.acme.example.com [--group candle_staff] [--admin-group candle_admins]
 #   candle-directory leave
 #   candle-directory status
 #
@@ -11,6 +11,10 @@
 # which the Candle ISO has). Its packages set up PAM themselves; this
 # writes its settings, puts it in front of /etc/passwd and /etc/group (as
 # Kanidm asks), and tells the login screen to offer "Other user".
+#
+# People in the admin group are administrators here too: Kanidm adds them
+# to this computer's sudo group, which is what sudo, the "an administrator
+# needs to allow this" prompts and Candle Settings all go by.
 set -Eeuo pipefail
 
 # Read by the login screen (candle-shell greeter): this computer has people
@@ -22,9 +26,14 @@ NSSWITCH=/etc/nsswitch.conf
 # Who can log in, unless --group says otherwise. Ember Cloud puts everyone
 # its staff page adds in this group.
 DEFAULT_GROUP=candle_staff
+# Who's an administrator, unless --admin-group says otherwise: those its
+# staff page makes admins. Harmless if the server hasn't got the group.
+DEFAULT_ADMIN_GROUP=candle_admins
+# The computer's own group of administrators, as on any Debian computer.
+LOCAL_ADMIN_GROUP=sudo
 
 usage() {
-    echo "usage: candle-directory join ADDRESS [--group GROUP] | leave | status" >&2
+    echo "usage: candle-directory join ADDRESS [--group GROUP] [--admin-group GROUP] | leave | status" >&2
     exit 2
 }
 
@@ -78,7 +87,7 @@ restart_unixd() {
 }
 
 join() {
-    local host group=$DEFAULT_GROUP backup
+    local host group=$DEFAULT_GROUP admin_group=$DEFAULT_ADMIN_GROUP backup
     [ $# -ge 1 ] || usage
     host=$(host_of "$1")
     shift
@@ -89,10 +98,17 @@ join() {
                 group=$2
                 shift 2
                 ;;
+            --admin-group)
+                [ $# -ge 2 ] || usage
+                admin_group=$2
+                shift 2
+                ;;
             *) usage ;;
         esac
     done
     [[ "$group" =~ ^[a-z][a-z0-9_.-]*$ ]] || fail "\"$group\" isn't a group name"
+    [[ "$admin_group" =~ ^[a-z][a-z0-9_.-]*$ ]] || fail "\"$admin_group\" isn't a group name"
+    [ "$admin_group" != "$group" ] || fail "the admin group can't be the same as the group who can log in, or everyone would be an administrator"
     need_root join "$host"
     need_kanidm
 
@@ -104,8 +120,9 @@ join() {
     undo() {
         # Not on stderr: the last thing there is what went wrong, which Candle Settings shows.
         echo "Putting the settings back as they were"
-        cp -a "$backup/config" "$CONFIG" 2>/dev/null || true
-        cp -a "$backup/unixd" "$UNIXD" 2>/dev/null || true
+        # Kanidm's package makes these, but if they weren't there, they go again.
+        if [ -f "$backup/config" ]; then cp -a "$backup/config" "$CONFIG"; else rm -f "$CONFIG"; fi
+        if [ -f "$backup/unixd" ]; then cp -a "$backup/unixd" "$UNIXD"; else rm -f "$UNIXD"; fi
         cp -a "$backup/nsswitch.conf" "$NSSWITCH"
         if [ -f "$backup/directory" ]; then cp -a "$backup/directory" "$MARKER"; else rm -f "$MARKER"; fi
         systemctl restart kanidm-unixd.service >/dev/null 2>&1 || true
@@ -136,6 +153,12 @@ gid_attr_map = "name"
 [kanidm]
 # Only these people can log in here, though everyone on the server can be looked up.
 pam_allowed_login_groups = ["$group"]
+
+# These people are administrators here, as members of the computer's own
+# group. They still have to be able to log in.
+[[kanidm.map_group]]
+local = "$LOCAL_ADMIN_GROUP"
+with = "$admin_group"
 EOT
     chmod 644 "$CONFIG" "$UNIXD"
     nss_add
@@ -160,7 +183,7 @@ EOT
     chmod 644 "$MARKER"
     trap - ERR
     rm -rf "$backup"
-    echo "Joined $host. People in its $group group can now log in here with their UNIX password."
+    echo "Joined $host. People in its $group group can now log in here with their UNIX password, and those also in $admin_group are administrators."
 }
 
 leave() {
