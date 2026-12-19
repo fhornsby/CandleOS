@@ -294,6 +294,11 @@ put 755 shell/target/release/candle-shell "$PREFIX/bin/candle-shell" -s
 put 755 resources/candle-session "$PREFIX/bin/candle-session"
 put 755 resources/candle-greeter "$PREFIX/bin/candle-greeter"
 put 755 resources/candle-directory "$PREFIX/sbin/candle-directory"
+# Polkit's message for it, when Candle Settings runs it through pkexec.
+policy=$(mktemp)
+sed "s|/usr/sbin/candle-directory|$PREFIX/sbin/candle-directory|" resources/polkit/dev.candle.directory.policy > "$policy"
+put 644 "$policy" /usr/share/polkit-1/actions/dev.candle.directory.policy
+rm -f "$policy"
 put 644 resources/wallpapers/candle-default.jpg /usr/share/backgrounds/candle/candle-default.jpg
 put 755 target/release/candle-portal "$PREFIX/libexec/candle-portal" -s
 put 644 resources/candle-portals.conf /usr/share/xdg-desktop-portal/candle-portals.conf

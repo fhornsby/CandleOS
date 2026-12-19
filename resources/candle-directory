@@ -102,7 +102,8 @@ join() {
     cp -a "$CONFIG" "$UNIXD" "$NSSWITCH" "$backup/" 2>/dev/null || true
     [ -f "$MARKER" ] && cp -a "$MARKER" "$backup/directory"
     undo() {
-        echo "Putting the settings back as they were" >&2
+        # Not on stderr: the last thing there is what went wrong, which Candle Settings shows.
+        echo "Putting the settings back as they were"
         cp -a "$backup/config" "$CONFIG" 2>/dev/null || true
         cp -a "$backup/unixd" "$UNIXD" 2>/dev/null || true
         cp -a "$backup/nsswitch.conf" "$NSSWITCH"
@@ -147,8 +148,8 @@ EOT
     local waited=0
     until online; do
         if [ $waited -ge 30 ]; then
-            echo "candle-directory: can't reach https://$host. Check the address and that this computer is online." >&2
             kanidm-unix status >&2 || true
+            echo "candle-directory: can't reach https://$host. Check the address and that this computer is online." >&2
             false
         fi
         sleep 2
