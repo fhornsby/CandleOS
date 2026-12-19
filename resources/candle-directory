@@ -6,6 +6,14 @@
 #   candle-directory leave
 #   candle-directory status
 #
+# Joining asks for the computer's join code, from Ember Cloud's computers
+# page, or reads it from the first line of standard input when that isn't a
+# terminal (as Candle Settings gives it), so that it's never on the command
+# line for others to see. It's a Kanidm API token for a service account in
+# idm_unix_authentication_read: the computer looks people up with it, as
+# Ember Cloud's servers don't let anyone do that anonymously. Left empty,
+# the computer looks people up anonymously, for servers that allow it.
+#
 # Ember Cloud's sign-in servers give the address and the group on their
 # page. Needs Kanidm's client (kanidm-unixd, from Kanidm's own packages,
 # which the Candle ISO has). Its packages set up PAM themselves; this
@@ -16,6 +24,8 @@
 # to this computer's sudo group, which is what sudo, the "an administrator
 # needs to allow this" prompts and Candle Settings all go by.
 set -Eeuo pipefail
+# Whatever started it: what it writes is root's, and only root's to change.
+umask 022
 
 # Read by the login screen (candle-shell greeter): this computer has people
 # from an organisation, who aren't in /etc/passwd until they've logged in.
@@ -23,6 +33,11 @@ MARKER=/etc/candle/directory
 CONFIG=/etc/kanidm/config
 UNIXD=/etc/kanidm/unixd
 NSSWITCH=/etc/nsswitch.conf
+# The join code, for root only. Kanidm's client runs as a user of its own that
+# systemd makes up, so it's handed over as a systemd credential, as Kanidm's
+# own service file suggests.
+TOKEN=/etc/kanidm/unixd-token
+DROPIN=/etc/systemd/system/kanidm-unixd.service.d/candle-directory.conf
 # Who can log in, unless --group says otherwise. Ember Cloud puts everyone
 # its staff page adds in this group.
 DEFAULT_GROUP=candle_staff
@@ -81,13 +96,80 @@ online() {
     grep -qiE '^kanidm: *online' <<<"$report"
 }
 
+# The join code: from a person at a terminal, without showing it, or the
+# first line of what Candle Settings sends. Empty for none.
+read_code() {
+    local code=
+    if [ -t 0 ]; then
+        read -rsp "Join code (from Ember Cloud's computers page; leave it empty if your server doesn't use them): " code || true
+        echo >&2
+    else
+        IFS= read -r code || true
+    fi
+    code=${code//[[:space:]]/}
+    [[ "$code" =~ ^[A-Za-z0-9_.-]{0,4096}$ ]] || fail "that isn't a join code. Copy it again from Ember Cloud's computers page."
+    printf %s "$code"
+}
+
+# get PATH [CODE]: the server's HTTP status for it, with the join code if
+# there is one. The code goes to curl on its standard input, not the command
+# line. 000 if it couldn't be reached.
+get() {
+    local config="url = \"https://$host$1\""$'\n'
+    if [ -n "${2:-}" ]; then config+="header = \"authorization: Bearer $2\""$'\n'; fi
+    curl -sS -m 20 -o /dev/null -w '%{http_code}' -K - <<<"$config" 2>/dev/null || true
+}
+
+# Whether the server lets this computer look people up, before anything is
+# changed: with the join code, or anonymously if there isn't one.
+check_server() {
+    local code=$1 status answer
+    [ "$(curl -sS -m 20 "https://$host/status" 2>/dev/null)" = true ] ||
+        fail "can't reach https://$host. Check the address and that this computer is online."
+    if [ -n "$code" ]; then
+        status=$(get "/v1/group/$group" "$code")
+        case $status in
+            200) ;;
+            401 | 403) fail "$host didn't accept the join code. It may have been mistyped, or the computer removed from Ember Cloud's computers page." ;;
+            404) fail "$host hasn't got a group called $group." ;;
+            *) fail "$host had a problem checking the join code ($status). Try again in a minute." ;;
+        esac
+    else
+        answer=$(curl -sS -m 20 -H 'content-type: application/json' -d '{"step":{"init":"anonymous"}}' "https://$host/v1/auth" 2>/dev/null || true)
+        if [[ "$answer" == *denied* ]]; then
+            fail "$host needs a join code. Add this computer on Ember Cloud's computers page to get one."
+        fi
+    fi
+}
+
+# Hands the join code to Kanidm's client, or makes sure there isn't one.
+write_code() {
+    if [ -n "$1" ]; then
+        (umask 077 && printf '%s\n' "$1" > "$TOKEN")
+        chmod 600 "$TOKEN"
+        install -d -m 755 "$(dirname "$DROPIN")"
+        cat > "$DROPIN" <<'EOT'
+# Written by candle-directory join: the computer's join code, which it looks
+# people up on its sign-in server with. candle-directory leave takes it away.
+[Service]
+LoadCredential=unixd_token:/etc/kanidm/unixd-token
+Environment=KANIDM_SERVICE_ACCOUNT_TOKEN_PATH=%d/unixd_token
+EOT
+        chmod 644 "$DROPIN"
+    else
+        rm -f "$TOKEN" "$DROPIN"
+        rmdir "$(dirname "$DROPIN")" 2>/dev/null || true
+    fi
+    systemctl daemon-reload
+}
+
 restart_unixd() {
     systemctl enable kanidm-unixd.service kanidm-unixd-tasks.service >/dev/null 2>&1 || true
     systemctl restart kanidm-unixd.service
 }
 
 join() {
-    local host group=$DEFAULT_GROUP admin_group=$DEFAULT_ADMIN_GROUP backup
+    local host group=$DEFAULT_GROUP admin_group=$DEFAULT_ADMIN_GROUP backup code
     [ $# -ge 1 ] || usage
     host=$(host_of "$1")
     shift
@@ -111,11 +193,14 @@ join() {
     [ "$admin_group" != "$group" ] || fail "the admin group can't be the same as the group who can log in, or everyone would be an administrator"
     need_root join "$host"
     need_kanidm
+    command -v curl >/dev/null || fail "curl isn't installed (apt install curl)"
+    code=$(read_code)
+    check_server "$code"
 
     # Put everything back if it doesn't work, rather than leave a computer
     # that half belongs to somebody.
     backup=$(mktemp -d)
-    cp -a "$CONFIG" "$UNIXD" "$NSSWITCH" "$backup/" 2>/dev/null || true
+    cp -a "$CONFIG" "$UNIXD" "$NSSWITCH" "$TOKEN" "$DROPIN" "$backup/" 2>/dev/null || true
     [ -f "$MARKER" ] && cp -a "$MARKER" "$backup/directory"
     undo() {
         # Not on stderr: the last thing there is what went wrong, which Candle Settings shows.
@@ -123,6 +208,9 @@ join() {
         # Kanidm's package makes these, but if they weren't there, they go again.
         if [ -f "$backup/config" ]; then cp -a "$backup/config" "$CONFIG"; else rm -f "$CONFIG"; fi
         if [ -f "$backup/unixd" ]; then cp -a "$backup/unixd" "$UNIXD"; else rm -f "$UNIXD"; fi
+        if [ -f "$backup/unixd-token" ]; then cp -a "$backup/unixd-token" "$TOKEN"; else rm -f "$TOKEN"; fi
+        if [ -f "$backup/$(basename "$DROPIN")" ]; then cp -a "$backup/$(basename "$DROPIN")" "$DROPIN"; else rm -f "$DROPIN"; fi
+        systemctl daemon-reload >/dev/null 2>&1 || true
         cp -a "$backup/nsswitch.conf" "$NSSWITCH"
         if [ -f "$backup/directory" ]; then cp -a "$backup/directory" "$MARKER"; else rm -f "$MARKER"; fi
         systemctl restart kanidm-unixd.service >/dev/null 2>&1 || true
@@ -152,6 +240,8 @@ gid_attr_map = "name"
 
 [kanidm]
 # Only these people can log in here, though everyone on the server can be looked up.
+# This computer looks them up with its join code, if it has one: see
+# /etc/systemd/system/kanidm-unixd.service.d/candle-directory.conf.
 pam_allowed_login_groups = ["$group"]
 
 # These people are administrators here, as members of the computer's own
@@ -161,6 +251,7 @@ local = "$LOCAL_ADMIN_GROUP"
 with = "$admin_group"
 EOT
     chmod 644 "$CONFIG" "$UNIXD"
+    write_code "$code"
     nss_add
     # In case it was turned off; Kanidm's packages turn it on.
     pam-auth-update --enable kanidm >/dev/null 2>&1 || true
@@ -194,6 +285,7 @@ leave() {
     printf '%s\n' "version = '2'" > "$UNIXD"
     : > "$CONFIG"
     rm -f "$MARKER"
+    write_code ""
     systemctl restart kanidm-unixd.service
     # Nobody from there can log in from what this computer remembers, even offline.
     kanidm-unix cache-clear --really >/dev/null 2>&1 || true
@@ -202,7 +294,7 @@ leave() {
 
 status() {
     if [ -f "$MARKER" ]; then
-        echo "Joined: $(cat "$MARKER")"
+        echo "Joined: $(cat "$MARKER")$([ -f "$TOKEN" ] && echo ', with a join code' || echo ', without a join code')"
     else
         echo "Not joined to a sign-in server"
     fi

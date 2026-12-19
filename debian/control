@@ -62,7 +62,8 @@ Depends: ${misc:Depends},
  adwaita-icon-theme,
  pulseaudio-utils,
  xdg-utils,
- xdg-user-dirs
+ xdg-user-dirs,
+ curl
 Recommends: candle-terminal | alacritty
 Description: Candle desktop session
  The session script, the login screen launcher and the session entry

@@ -11,14 +11,18 @@ they can still log in while the computer is offline.
 The Candle ISO has `kanidm-unixd`, from Kanidm's own Debian packages
 (`distro/live/config/archives/kanidm.list`). On another Debian system,
 add those packages first (see <https://kanidm.github.io/kanidm_ppa/>) and
-install `kanidm-unixd`. Then, with the address from the sign-in server's
-page:
+install `kanidm-unixd`. Then add the computer on Ember Cloud's computers
+page, which gives it a join code, and either choose **Join…** under Users
+in Candle Settings or run:
 
 ```sh
 sudo candle-directory join id.acme.example.com
 ```
 
-This writes `/etc/kanidm/config` and `/etc/kanidm/unixd`, puts Kanidm
+which asks for the join code without showing it (or reads it from the
+first line of standard input, which is how Candle Settings sends it, so
+it's never on a command line). It first checks the server accepts the
+code. Then it writes `/etc/kanidm/config` and `/etc/kanidm/unixd`, puts Kanidm
 first for `passwd` and `group` in `/etc/nsswitch.conf`, restarts
 `kanidm-unixd` and checks it can reach the server. If any step fails, it
 puts every file back. Kanidm's packages set up PAM themselves, so both
@@ -37,6 +41,36 @@ UNIX password themselves there, and can make it different.
 whether it can reach the server. `candle-directory leave` undoes the
 join and wipes everything Kanidm remembered, so nobody from that server
 can log in any more, even offline. Their home folders stay in `/home`.
+
+## Join codes
+
+Kanidm normally lets anyone look its people up anonymously: their
+usernames, names, groups (so who the administrators are) and when they
+last changed their password. Computers use that to find people, but on a
+server on the internet it tells anyone who to try. Ember Cloud's servers
+turn anonymous lookups off, so each computer needs a key of its own: the
+join code, a read-only Kanidm API token for the `candle_computers`
+service account, which is in Kanidm's `idm_unix_authentication_read`
+group. This is how Kanidm's own documentation sets up `kanidm-unixd`
+without anonymous access.
+
+`candle-directory join` keeps the code in `/etc/kanidm/unixd-token`,
+which only root can read, and hands it to `kanidm-unixd` as a systemd
+credential, as Kanidm's service file suggests, since the service runs as
+a user systemd makes up: see
+`/etc/systemd/system/kanidm-unixd.service.d/candle-directory.conf`.
+`candle-directory leave` deletes both.
+
+Removing a computer on Ember Cloud's computers page deletes its key, so
+it can't look anyone up or hear about changes any more, and nobody new
+can log in to it. People who have logged in to it before can still log
+in to that computer with the password it remembers, as they can when
+it's offline, and stopping their access on the staff page doesn't reach
+it either. The key can't be used for anything else.
+
+Servers that still allow anonymous lookups (Ember Cloud servers made
+before join codes, or other Kanidm servers) don't need a code: leave it
+empty, and the computer looks people up anonymously as before.
 
 ## Administrators
 
