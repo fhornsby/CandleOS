@@ -26,9 +26,12 @@ logging in and unlocking the screen go through it.
 
 Only members of the `candle_staff` group can log in (`--group` chooses
 another group). Ember Cloud's staff page adds everyone it creates to that
-group. People log in with their **UNIX password**, which they set on the
-setup page that Ember Cloud gives them a link to. This password is
-separate from the password or passkey they use on the web.
+group. Each person gets a setup link from the staff page, which takes
+them through choosing one password and, if the server insists, setting
+up an authenticator app. Ember Cloud makes that password both their
+Kanidm password and their **UNIX password**, which is the one computers
+check. Someone who sets up on Kanidm's own page instead has to set the
+UNIX password themselves there, and can make it different.
 
 `candle-directory status` shows whether the computer has joined and
 whether it can reach the server. `candle-directory leave` undoes the
