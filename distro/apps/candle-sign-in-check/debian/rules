@@ -1,0 +1,46 @@
+#!/usr/bin/make -f
+# Sign-in Check as a Debian package. Unlike the other apps it lives in the
+# CandleOS repository itself (tools/sign-in-check): the workflow copies this
+# debian/ folder into that folder and builds it online. dub fetches Mayfair at
+# the commit the app pins, and LDC comes from its official release (Debian
+# 13's is too old for Mayfair).
+
+# dpkg-buildflags sets DFLAGS for GDC (-frelease), and dub would hand it
+# to LDC, which rejects it.
+unexport DFLAGS
+
+PKG = candle-sign-in-check
+BIN = candle-sign-in-check
+SRC = .
+DEST = debian/$(PKG)/usr/lib/$(PKG)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+override_dh_auto_clean:
+
+override_dh_auto_build:
+	cd $(SRC) && dub build --build=release --compiler=ldc2
+
+# Only the sign-in itself: the window needs a display.
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cd $(SRC) && ldc2 -unittest -main -run source/signin.d
+endif
+
+# The binary goes in a folder of its own with any libraries Mayfair puts
+# beside it, and /usr/bin links to it.
+override_dh_auto_install:
+	install -Dm755 $(SRC)/$(BIN) $(DEST)/$(BIN)
+	for lib in $(SRC)/*.so; do \
+		if [ -e "$$lib" ]; then install -m644 "$$lib" $(DEST)/; fi; \
+	done
+	install -Dm644 resources/dev.candle.SignInCheck.desktop \
+		debian/$(PKG)/usr/share/applications/dev.candle.SignInCheck.desktop
+
+override_dh_shlibdeps:
+	dh_shlibdeps -l$(CURDIR)/$(DEST)
+
+# dwz does not understand all of LDC's debug info.
+override_dh_dwz:

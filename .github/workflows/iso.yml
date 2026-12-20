@@ -91,6 +91,8 @@ jobs:
           - { pkg: candle-calendar, repo: CandleCalendar, id: dev.candle.calendar }
           - { pkg: athena, repo: Athena, id: dev.candle.athena }
           - { pkg: candle-paint, repo: CandlePaint, id: dev.candle.Paint }
+          # In this repository rather than one of its own: path is where.
+          - { pkg: candle-sign-in-check, repo: CandleOS, id: dev.candle.SignInCheck, path: tools/sign-in-check }
     env:
       DEBIAN_FRONTEND: noninteractive
       DEBEMAIL: fhornsby@users.noreply.github.com
@@ -118,6 +120,7 @@ jobs:
           path: candle
 
       - name: Check the token can read ${{ matrix.repo }}
+        if: ${{ !matrix.path }}
         env:
           TOKEN: ${{ secrets.CANDLE_APPS_TOKEN }}
         run: |
@@ -134,22 +137,30 @@ jobs:
           fi
 
       - name: Check out ${{ matrix.repo }}
+        if: ${{ !matrix.path }}
         uses: actions/checkout@v6
         with:
           repository: fhornsby/${{ matrix.repo }}
           token: ${{ secrets.CANDLE_APPS_TOKEN }}
           path: app
 
+      - name: Take ${{ matrix.path }} from this repository
+        if: ${{ matrix.path }}
+        run: cp -a "candle/${{ matrix.path }}" app
+
       - name: Add the packaging
         working-directory: app
+        env:
+          # The repository the app's source is in, for its version
+          SOURCE: ${{ matrix.path && '../candle' || '.' }}
         run: |
           cp -a "../candle/distro/apps/${{ matrix.pkg }}/debian" debian
           # An app with no icon of its own here installs the one in its repository (data/)
           icon="../candle/distro/icons/${{ matrix.id }}.svg"
           if [ -f "$icon" ]; then cp "$icon" debian/; fi
-          version="0.1.0+git$(date -u +%Y%m%d).$(git rev-parse --short HEAD)"
+          version="0.1.0+git$(date -u +%Y%m%d).$(git -C "$SOURCE" rev-parse --short HEAD)"
           dch --newversion "$version" --distribution candle1 --force-distribution \
-            "Built from ${{ matrix.repo }} at $(git rev-parse HEAD)."
+            "Built from ${{ matrix.repo }} at $(git -C "$SOURCE" rev-parse HEAD)."
           head -3 debian/changelog
 
       - name: Install build dependencies

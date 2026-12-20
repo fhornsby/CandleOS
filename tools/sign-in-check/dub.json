@@ -1,0 +1,36 @@
+{
+	"name": "candle-sign-in-check",
+	"description": "Checks that signing in to apps with your organisation's account works, as a Candle app does it.",
+	"authors": [
+		"Candle developers"
+	],
+	"license": "GPL-3.0-or-later",
+	"targetType": "executable",
+	"stringImportPaths": [
+		"resources"
+	],
+	"configurations": [
+		{
+			"name": "application",
+			"targetName": "candle-sign-in-check",
+			"mainSourceFile": "source/app.d",
+			"excludedSourceFiles": [
+				"source/cli.d"
+			],
+			"dependencies": {
+				"mayfairui:mayfair": {
+					"repository": "git+https://github.com/fhornsby/MayfairUI.git",
+					"version": "8ee94425831d056d9c15141038d8bff83beb9b42"
+				}
+			}
+		},
+		{
+			"name": "cli",
+			"targetName": "candle-sign-in-check-cli",
+			"mainSourceFile": "source/cli.d",
+			"excludedSourceFiles": [
+				"source/app.d"
+			]
+		}
+	]
+}

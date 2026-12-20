@@ -1,0 +1,46 @@
+Source: candle-sign-in-check
+Section: x11
+Priority: optional
+Maintainer: Candle developers <fhornsby@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+ libsdl3-dev,
+ cmake,
+ meson,
+ ninja-build,
+ pkgconf,
+ git,
+ curl,
+ ca-certificates,
+ unzip,
+ xz-utils,
+ patch
+Standards-Version: 4.7.2
+Homepage: https://github.com/fhornsby/CandleOS
+Rules-Requires-Root: no
+
+Package: candle-sign-in-check
+Architecture: amd64
+Depends: ${shlibs:Depends},
+ ${misc:Depends},
+ libcurl4t64,
+ ca-certificates,
+ xdg-utils,
+ libsdl3-0,
+ libwayland-client0,
+ libwayland-cursor0,
+ libwayland-egl1,
+ libxkbcommon0,
+ libdecor-0-0,
+ libvulkan1,
+ mesa-vulkan-drivers,
+ libegl1,
+ libgles2,
+ libgl1-mesa-dri,
+ fonts-noto-core,
+ adwaita-icon-theme
+Description: Check that signing in to apps works
+ Signs you in with your organisation's account the way an app on a Candle
+ computer does, through the browser and back, and shows what the app is told
+ about you and what was checked on the way.
+ .
+ Built with Mayfair; LDC comes from the official release, not Debian.

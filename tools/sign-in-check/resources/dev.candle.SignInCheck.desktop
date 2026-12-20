@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sign-in Check
+GenericName=Sign-in Check
+Comment=Check that signing in to apps with your organisation's account works
+Exec=candle-sign-in-check
+Icon=dev.candle.SignInCheck
+Categories=System;Utility;
+Keywords=sign in;login;organisation;ember;kanidm;openid;
+Terminal=false
+StartupWMClass=dev.candle.SignInCheck

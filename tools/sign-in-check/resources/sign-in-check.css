@@ -1,0 +1,36 @@
+/* Sign-in Check's own look, over Mayfair's Candle stylesheet. */
+.page {
+    padding: 20 24;
+}
+
+.heading {
+    font-size: 20;
+    font-weight: bold;
+}
+
+.field-label {
+    font-weight: 600;
+    padding: 6 0 0 0;
+}
+
+.hint {
+    font-size: 12;
+    opacity: 0.75;
+}
+
+.problem {
+    color: #c42b1c;
+}
+
+.result {
+    padding: 12 0 0 0;
+}
+
+.who {
+    font-size: 17;
+    font-weight: 600;
+}
+
+.button {
+    padding: 5 14;
+}

@@ -1,0 +1,7 @@
+{
+	"fileVersion": 1,
+	"versions": {
+		"mayfairui": {"version":"8ee94425831d056d9c15141038d8bff83beb9b42","repository":"git+https://github.com/fhornsby/MayfairUI.git"},
+		"sdl-d": "3.2.27"
+	}
+}

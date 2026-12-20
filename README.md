@@ -28,6 +28,8 @@ each in its own repository, and Candle OS installs them:
 (`distro/apps/candle-browser`) but not yet in the ISO: it needs WPE WebKit
 2.50 or newer, with its WPEPlatform API, and Debian 13 has 2.48 without it.
 Until then Firefox ESR is the ISO's browser.
+[Sign-in Check](tools/sign-in-check), in this repository, checks that signing
+in to apps with an organisation's Ember Cloud account works.
 Apps from any other toolkit run too, natively on Wayland or on X11 through
 Xwayland.
 
