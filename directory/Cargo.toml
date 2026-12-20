@@ -1,0 +1,21 @@
+[package]
+name = "candle-directory"
+description = "Joins a Candle computer to an organisation's Kanidm sign-in server, or takes it out again"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The terminal, for typing the join code.
+rustix = { version = "1", features = ["fs", "termios", "process", "stdio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Pure Rust HTTPS: rustls with ring, trusting the computer's own certificate
+# authorities (/etc/ssl/certs), as curl did. Not ureq's own rustls feature or
+# rustls-platform-verifier, which bring in aws-lc, in C.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "json"] }

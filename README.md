@@ -13,6 +13,9 @@ This repository holds the desktop itself and the distribution:
   layer-shell clients ([`shell/`](shell)).
 * **Portal:** `candle-portal`, Candle's xdg-desktop-portal backend
   ([`portal/`](portal)).
+* **Directory:** `candle-directory`, which joins a computer to an
+  organisation's sign-in server with a short code from Ember Cloud
+  ([`directory/`](directory), [docs/sign-in.md](docs/sign-in.md)).
 * **Candle OS:** the Debian packaging and the live ISO, built by GitHub
   Actions ([`distro/`](distro), [`debian/`](debian)).
 
@@ -199,6 +202,8 @@ For a display-manager session install (`install.sh` does this, with
 | `resources/candle-greeter` | `/usr/bin/` (greetd's `default_session` command; see `install.sh`) |
 | `resources/candle.desktop` | `/usr/share/wayland-sessions/` |
 | `target/release/candle-portal` | `/usr/libexec/` |
+| `target/release/candle-directory` | `/usr/sbin/` |
+| `resources/polkit/dev.candle.directory.policy` | `/usr/share/polkit-1/actions/` |
 | `resources/candle-portals.conf` | `/usr/share/xdg-desktop-portal/` |
 | `resources/candle.portal` | `/usr/share/xdg-desktop-portal/portals/` |
 | `resources/org.freedesktop.impl.portal.desktop.candle.service` | `/usr/share/dbus-1/services/` (with `@PREFIX@` replaced) |

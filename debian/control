@@ -57,6 +57,7 @@ Depends: ${misc:Depends},
  candle-compositor (>= ${source:Version}),
  candle-shell (>= ${source:Version}),
  candle-portal (>= ${source:Version}),
+ candle-directory (>= ${source:Version}),
  dbus-user-session,
  fonts-inter,
  adwaita-icon-theme,
@@ -67,6 +68,15 @@ Depends: ${misc:Depends},
 Recommends: candle-terminal | alacritty
 Description: Candle desktop session
  The session script, the login screen launcher and the session entry
- that display managers list, plus the default wallpaper, and
- candle-directory, which joins the computer to an organisation's
- Kanidm sign-in server (with Kanidm's own kanidm-unixd package).
+ that display managers list, plus the default wallpaper.
+
+Package: candle-directory
+Architecture: linux-any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Recommends: kanidm-unixd
+Description: Joins a Candle computer to an organisation's sign-in server
+ candle-directory joins the computer to an organisation's Kanidm sign-in
+ server, with the short join code from Ember Cloud's Computers page, so
+ its staff can log in with their own accounts, or takes it out again.
+ Candle Settings runs it through pkexec. Kanidm's own kanidm-unixd
+ package does the signing in.

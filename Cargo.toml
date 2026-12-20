@@ -5,6 +5,7 @@ resolver = "2"
 exclude = ["shell"]
 members = [
     "compositor",
+    "directory",
     "portal",
     "tools/candle-protocol-check",
 ]
