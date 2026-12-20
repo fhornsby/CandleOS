@@ -211,7 +211,7 @@ mod tests {
         let (mine, system) = (root.join("home"), root.join("system"));
         std::fs::create_dir_all(&mine).unwrap();
         std::fs::create_dir_all(&system).unwrap();
-        // /bin/sh and /bin/true are on every system the tests run on.
+        // /bin/sh and /bin/ls are on every system the tests run on: FreeBSD has no /bin/true.
         std::fs::write(
             system.join("a.desktop"),
             "[Desktop Entry]\nExec=/bin/sh\nX-Candle-Portal=FileChooser;\n",
@@ -219,7 +219,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             mine.join("b.desktop"),
-            "[Desktop Entry]\nExec=/bin/true\nX-Candle-Portal=FileChooser;\n",
+            "[Desktop Entry]\nExec=/bin/ls\nX-Candle-Portal=FileChooser;\n",
         )
         .unwrap();
         // Not installed: passed over.
@@ -229,7 +229,7 @@ mod tests {
         )
         .unwrap();
         let dirs = [mine.clone(), system.clone()];
-        assert_eq!(declared("FileChooser", &dirs), Some(PathBuf::from("/bin/true")));
+        assert_eq!(declared("FileChooser", &dirs), Some(PathBuf::from("/bin/ls")));
         assert_eq!(declared("Access", &dirs), None);
         // The same ID in the person's folder hides the system's.
         std::fs::write(mine.join("a.desktop"), "[Desktop Entry]\nExec=/bin/sh\n").unwrap();
