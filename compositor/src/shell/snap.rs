@@ -318,7 +318,11 @@ fn place_in_zone(
     size: Size<i32, Logical>,
 ) -> Point<i32, Logical> {
     let bottom = matches!(zone, Zone::BottomLeft | Zone::BottomRight);
-    let x = if size.w > frame.size.w && !zone.is_left() { frame.loc.x + frame.size.w - size.w } else { frame.loc.x };
+    let x = if size.w > frame.size.w && !zone.is_left() {
+        frame.loc.x + frame.size.w - size.w
+    } else {
+        frame.loc.x
+    };
     let y = if size.h > frame.size.h && bottom { frame.loc.y + frame.size.h - size.h } else { frame.loc.y };
     super::clamp_into(area, Rectangle::new(Point::from((x, y)), size))
 }
@@ -330,12 +334,17 @@ pub fn keep_in_zone(candle: &mut Candle, window: &Window) {
     let zone = {
         let state = window_state(window);
         match state.snapped {
-            Some(zone) if state.pending_location.is_none()
-                && matches!(state.resize, super::grabs::ResizeState::NotResizing) => zone,
+            Some(zone)
+                if state.pending_location.is_none()
+                    && matches!(state.resize, super::grabs::ResizeState::NotResizing) =>
+            {
+                zone
+            }
             _ => return,
         }
     };
-    let (Some(output), Some(frame)) = (output_for_window(candle, window), decorations::frame_geometry(candle, window))
+    let (Some(output), Some(frame)) =
+        (output_for_window(candle, window), decorations::frame_geometry(candle, window))
     else {
         return;
     };

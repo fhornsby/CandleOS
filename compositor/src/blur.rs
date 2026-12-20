@@ -175,7 +175,15 @@ where
         opaque_regions: &[Rectangle<i32, Physical>],
         _cache: Option<&smithay::utils::user_data::UserDataMap>,
     ) -> Result<(), R::Error> {
-        frame.render_texture_from_to(&self.texture, src, dst, damage, opaque_regions, Transform::Normal, self.alpha)
+        frame.render_texture_from_to(
+            &self.texture,
+            src,
+            dst,
+            damage,
+            opaque_regions,
+            Transform::Normal,
+            self.alpha,
+        )
     }
 }
 

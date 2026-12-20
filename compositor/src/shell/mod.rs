@@ -583,7 +583,10 @@ fn initial_frame_location(candle: &Candle, window: &Window, inset: i32) -> Point
 }
 
 /// Move `rect` so that as much of it as possible lies inside `area`.
-pub(crate) fn clamp_into(area: Rectangle<i32, Logical>, rect: Rectangle<i32, Logical>) -> Point<i32, Logical> {
+pub(crate) fn clamp_into(
+    area: Rectangle<i32, Logical>,
+    rect: Rectangle<i32, Logical>,
+) -> Point<i32, Logical> {
     let max_x = (area.loc.x + area.size.w - rect.size.w).max(area.loc.x);
     let max_y = (area.loc.y + area.size.h - rect.size.h).max(area.loc.y);
     Point::from((rect.loc.x.clamp(area.loc.x, max_x), rect.loc.y.clamp(area.loc.y, max_y)))
