@@ -142,6 +142,23 @@ Usernames are people's short names (`alice`, not
 `alice@id.acme.example.com`). A home folder is named after the person's
 Kanidm ID, which never changes, and `/home/alice` points to it.
 
+## Calendars
+
+An organisation on Ember Cloud can also have a calendar service, which its
+staff sign in to with the same accounts. Ember Cloud puts all of an
+organisation's services under its address: if `/etc/candle/directory` says the
+sign-in server is `id.acme.example.com`, the calendar server is
+`mail.acme.example.com`, whenever one is set up, before or after the computer
+joined. Apps check that it's there with `https://mail.acme.example.com/.well-known/caldav`.
+
+Apps sign in to it as the sign-in server's `candle-mail` app, through the
+browser and back to the computer, with PKCE, asking for
+`urn:ietf:params:oauth:scope:calendars` (and `contacts` or `mail` for those)
+as well as `openid profile`. The calendar server only accepts tokens the
+sign-in server made for that one app, so every app that uses it signs in as
+`candle-mail`, not with a client ID of its own. A computer joined to a sign-in
+server that isn't on Ember Cloud has no calendar server to find this way.
+
 ## Not yet
 
 - Sign-ins that ask more than one question, such as a password and then a
