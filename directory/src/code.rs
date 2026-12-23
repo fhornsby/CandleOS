@@ -1,4 +1,4 @@
-//! Join codes, such as K7Q-F3M-XP9-D2H, and reading them (and keys) from a
+//! Join codes, such as K7QF-3MXP-9D2H, and reading them (and keys) from a
 //! person at a terminal or from Candle Settings.
 //!
 //! Twelve characters from 31 that can't be taken for one another: no I, L or
@@ -15,7 +15,7 @@ use crate::Failure;
 
 pub const ALPHABET: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 pub const LENGTH: usize = 12;
-const GROUP: usize = 3;
+const GROUP: usize = 4;
 
 /// Dashes of every kind a word processor or a phone might make.
 fn is_separator(c: char) -> bool {
@@ -38,7 +38,7 @@ pub fn normalise(typed: &str) -> Option<String> {
     (code.len() == LENGTH).then_some(code)
 }
 
-/// As it's shown while it's typed: "K7Q – F3_ – ___ – ___".
+/// As it's shown while it's typed: "K7QF – 3___ – ____".
 pub fn shown(partial: &str) -> String {
     let mut padded: Vec<char> = partial.chars().take(LENGTH).collect();
     padded.resize(LENGTH, '_');
@@ -50,7 +50,7 @@ pub fn at_terminal() -> bool {
     termios::isatty(rustix::stdio::stdin())
 }
 
-/// The join code: typed into four groups at a terminal, or the first line
+/// The join code: typed into three groups at a terminal, or the first line
 /// of standard input (as Candle Settings sends it, so that it's never on a
 /// command line).
 pub fn read_code() -> Result<String, Failure> {
@@ -68,7 +68,7 @@ pub fn read_code() -> Result<String, Failure> {
     };
     normalise(&typed).ok_or_else(|| {
         Failure::new(
-            "that isn't a join code. It's 12 letters and numbers, such as K7Q-F3M-XP9-D2H, with no I, L or O, and no 0 or 1.",
+            "that isn't a join code. It's 12 letters and numbers, such as K7QF-3MXP-9D2H, with no I, L or O, and no 0 or 1.",
         )
     })
 }
@@ -222,17 +222,17 @@ mod tests {
     #[test]
     fn codes_can_be_typed_any_way_but_must_be_whole() {
         for (typed, code) in [
-            ("K7Q-F3M-XP9-D2H", Some("K7QF3MXP9D2H")),
+            ("K7QF-3MXP-9D2H", Some("K7QF3MXP9D2H")),
             ("k7qf3mxp9d2h", Some("K7QF3MXP9D2H")),
-            (" k7q f3m\txp9 d2h \n", Some("K7QF3MXP9D2H")),
-            ("K7Q–F3M—XP9‐D2H", Some("K7QF3MXP9D2H")),
-            ("K7Q-F3M-XP9-D2", None),
-            ("K7Q-F3M-XP9-D2HH", None),
-            ("K7Q-F3M-XP9-D2O", None),
-            ("K7Q-F3M-XP9-D20", None),
-            ("K7Q-F3M-XP9-D2I", None),
-            ("K7Q-F3M-XP9-D2l", None),
-            ("K7Q-F3M-XP9-D2é", None),
+            (" k7qf 3mxp\t9d2h \n", Some("K7QF3MXP9D2H")),
+            ("K7QF–3MXP—9D2‐H", Some("K7QF3MXP9D2H")),
+            ("K7QF-3MXP-9D2", None),
+            ("K7QF-3MXP-9D2HH", None),
+            ("K7QF-3MXP-9D2O", None),
+            ("K7QF-3MXP-9D20", None),
+            ("K7QF-3MXP-9D2I", None),
+            ("K7QF-3MXP-9D2l", None),
+            ("K7QF-3MXP-9D2é", None),
             ("", None),
         ] {
             assert_eq!(normalise(typed).as_deref(), code, "{typed:?}");
@@ -240,10 +240,10 @@ mod tests {
     }
 
     #[test]
-    fn a_code_is_shown_in_four_groups_as_its_typed() {
-        assert_eq!(shown(""), "___ – ___ – ___ – ___");
-        assert_eq!(shown("K7QF"), "K7Q – F__ – ___ – ___");
-        assert_eq!(shown("K7QF3MXP9D2H"), "K7Q – F3M – XP9 – D2H");
+    fn a_code_is_shown_in_three_groups_as_its_typed() {
+        assert_eq!(shown(""), "____ – ____ – ____");
+        assert_eq!(shown("K7QF3"), "K7QF – 3___ – ____");
+        assert_eq!(shown("K7QF3MXP9D2H"), "K7QF – 3MXP – 9D2H");
     }
 
     #[test]

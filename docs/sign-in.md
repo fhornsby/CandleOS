@@ -12,14 +12,14 @@ The Candle ISO has `kanidm-unixd`, from Kanidm's own Debian packages
 (`distro/live/config/archives/kanidm.list`). On another Debian system,
 add those packages first (see <https://kanidm.github.io/kanidm_ppa/>) and
 install `kanidm-unixd`. Then add the computer on Ember Cloud's Computers
-page, which gives it a join code such as `K7Q-F3M-XP9-D2H`, and either
+page, which gives it a join code such as `K7QF-3MXP-9D2H`, and either
 choose **Join…** under Users in Candle Settings or run:
 
 ```sh
 sudo candle-directory join
 ```
 
-At a terminal it asks for the code in its four groups, putting the dashes
+At a terminal it asks for the code in its three groups, putting the dashes
 in itself; small letters are fine. Otherwise it reads the code from the
 first line of standard input, which is how Candle Settings sends it, so
 it's never on a command line. Ember Cloud swaps the code for the
