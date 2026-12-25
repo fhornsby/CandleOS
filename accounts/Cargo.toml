@@ -1,0 +1,30 @@
+[package]
+name = "candle-accounts"
+description = "Keeps each person's work account on a Candle computer, and gives Candle's apps tokens for it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# The socket: who's asking (SO_PEERCRED), and waiting on it and the browser.
+rustix = { version = "1", features = ["net", "fs", "event", "process"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Pure Rust HTTPS, as candle-directory has it: rustls with ring, trusting the
+# computer's own certificate authorities.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "json"] }
+# The account files, encrypted with a key systemd keeps (with the TPM where
+# there is one). RustCrypto's, in pure Rust.
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+
+# Who's asking, on FreeBSD (getpeereid); Linux has SO_PEERCRED, through rustix.
+[target.'cfg(not(any(target_os = "linux", target_os = "android")))'.dependencies]
+libc = "0.2"

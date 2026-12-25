@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+# Purged: the accounts it kept, and the key they were encrypted with.
+if [ "$1" = "purge" ]; then
+	rm -f /etc/credstore.encrypted/candle-accounts.key
+	rm -rf /var/lib/private/candle-accounts /var/lib/candle-accounts
+fi
+
+#DEBHELPER#

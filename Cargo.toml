@@ -4,6 +4,7 @@ resolver = "2"
 # pre-release that conflicts with the one Smithay pins.
 exclude = ["shell"]
 members = [
+    "accounts",
     "compositor",
     "directory",
     "portal",

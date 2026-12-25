@@ -1,0 +1,38 @@
+[Unit]
+Description=Candle work accounts
+Documentation=https://github.com/fhornsby/CandleOS/blob/main/docs/sign-in.md
+Requires=candle-accounts.socket candle-accounts-key.service
+After=candle-accounts-key.service
+
+[Service]
+ExecStart=/usr/libexec/candle-accounts
+# A user of its own, made each time it starts, with a folder only it can open. Not called
+# candle-accounts: that's the group Candle's apps run as, which isn't this service's.
+DynamicUser=yes
+User=candle-accountsd
+StateDirectory=candle-accounts
+StateDirectoryMode=0700
+UMask=0077
+# Its key, opened by systemd (with the TPM, where there is one), in memory only it can read
+LoadCredentialEncrypted=candle-accounts.key
+# Nothing else: no privileges, no devices, no home folders, read-only everywhere but its own folder
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources

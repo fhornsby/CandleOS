@@ -34,6 +34,8 @@ linking GTK, Qt or GLib/GObject, or big-tech stacks such as Skia.
 | D-Bus | zbus (pure Rust) | GDBus/GIO, Qt D-Bus |
 | Images | the `image` crate | gdk-pixbuf |
 | Authentication | PAM via a few lines of FFI (`shell/src/pam.rs`) | polkit/GDM helpers |
+| HTTPS | ureq with rustls and ring, the computer's certificate authorities | curl, OpenSSL, aws-lc |
+| Secrets kept for people | `candle-accounts`: RustCrypto's XChaCha20-Poly1305, its key sealed by `systemd-creds` | libsecret, GNOME Keyring, KWallet |
 
 ## Avoided
 
@@ -56,6 +58,9 @@ Each says what it is, where it comes in, and whether it could go.
   FreeBSD the same libraries, with libudev-devd for udev, seatd for the
   seat, ConsoleKit2 (over D-Bus) where Linux has logind, and
   unix-selfauth-helper for the lock screen's password check.
+* tpm2-tss (`libtss2-*`), recommended by `candle-accounts`: systemd loads it
+  to seal that service's key with the TPM. Candle doesn't link it; without it,
+  systemd seals the key with its own secret instead.
 * `pactl` (libpulse, no GLib) for volume, until a native PipeWire client is
   worth its weight.
 * **libpipewire** (C, no GLib), linked by the compositor through the

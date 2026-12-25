@@ -142,22 +142,73 @@ Usernames are people's short names (`alice`, not
 `alice@id.acme.example.com`). A home folder is named after the person's
 Kanidm ID, which never changes, and `/home/alice` points to it.
 
-## Calendars
+## Work accounts: calendars, contacts and mail
 
 An organisation on Ember Cloud can also have a calendar service, which its
 staff sign in to with the same accounts. Ember Cloud puts all of an
 organisation's services under its address: if `/etc/candle/directory` says the
 sign-in server is `id.acme.example.com`, the calendar server is
 `mail.acme.example.com`, whenever one is set up, before or after the computer
-joined. Apps check that it's there with `https://mail.acme.example.com/.well-known/caldav`.
+joined. It's also where contacts are, and in time mail.
 
-Apps sign in to it as the sign-in server's `candle-mail` app, through the
-browser and back to the computer, with PKCE, asking for
-`urn:ietf:params:oauth:scope:calendars` (and `contacts` or `mail` for those)
-as well as `openid profile`. The calendar server only accepts tokens the
-sign-in server made for that one app, so every app that uses it signs in as
-`candle-mail`, not with a client ID of its own. A computer joined to a sign-in
-server that isn't on Ember Cloud has no calendar server to find this way.
+Each person signs in to it once, on each computer, in their browser, and
+`candle-accounts` (`accounts/`) keeps the account for them. Candle's apps
+(Candle Calendar now; contacts and mail apps later) ask it for a token
+whenever they need one, so no app signs in for itself or keeps anything
+secret.
+
+`candle-accounts` signs in as the sign-in server's `candle-mail` app, through
+the browser and back to `127.0.0.1` on a port of its own, with PKCE, asking
+for `openid profile email` and `urn:ietf:params:oauth:scope:calendars` and
+`contacts`. The calendar server only accepts tokens the sign-in server made
+for that one app. Before the browser opens, it checks the calendar server is
+there (`https://mail.acme.example.com/.well-known/caldav`), so nobody signs in
+for nothing. A computer joined to a sign-in server that isn't on Ember Cloud
+has no calendar server to find this way; one that hasn't joined can be given a
+sign-in server by the app, and signs in there.
+
+### How it keeps them safe
+
+- **It's only on this computer.** It listens on `/run/candle-accounts/socket`,
+  which systemd makes (`candle-accounts.socket`), and nothing else: the only
+  network listener is the brief one on `127.0.0.1` while a browser sign-in
+  comes back.
+- **Only Candle's apps can ask.** The socket belongs to the `candle-accounts`
+  group (0660), and Candle's apps are installed set-group-ID
+  `candle-accounts`. A program someone runs can't connect, and the kernel
+  won't let it look inside a set-group-ID app either (`/proc/PID/mem`,
+  `environ`, `ptrace`), so it can't take the tokens from Candle's apps.
+  `candle-accounts` checks who's asking with the kernel's word for it
+  (`SO_PEERCRED`): the group, and whose account to answer for. Each person
+  only ever gets their own account. Apps should still only send the tokens to
+  the server `candle-accounts` names with them.
+- **Refresh tokens are kept by the service, encrypted.** Each person's account
+  is a file in its own folder (`/var/lib/private/candle-accounts/UID`), which
+  only it can open, not in their home folder. Each is encrypted with
+  XChaCha20-Poly1305, with the person's user ID bound in. The key is made the
+  first time it starts (`candle-accounts-key.service`), sealed by
+  `systemd-creds` in `/etc/credstore.encrypted/candle-accounts.key`: with the
+  computer's TPM where it has one (with the `libtss2` libraries the package
+  recommends), so a copy of the disk is no use elsewhere, otherwise with
+  systemd's own secret, which only root can read. If the key can't be opened
+  any more, a new one's made, and people sign in again.
+- **Access tokens are short-lived and only in memory.** They last a quarter of
+  an hour; refresh tokens change each time they're used.
+- **It has nothing else.** It runs as a user of its own that systemd makes
+  each time (`DynamicUser=`), with no privileges, devices or home folders, and
+  read-only everywhere but its folder. `systemd-analyze security` rates it
+  1.2.
+- **Signing out gives the token back.** The sign-in server's told
+  (RFC 7009), so even the last access token stops working, and the file goes.
+
+What it doesn't stop: a program running as someone could still run one of
+Candle's apps with odd settings, or change the calendar copies in their home
+folder, which the app would then send. Sandboxing apps would; that's for
+later. For a lost computer, removing the person, or their sessions, on the
+sign-in server stops their tokens working.
+
+An app asks with a line of JSON and gets one back; see the comment at the top
+of `accounts/src/main.rs`.
 
 ## Not yet
 

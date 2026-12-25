@@ -1,0 +1,2 @@
+# Candle's apps that use work accounts run as this group, and only they can reach candle-accounts.
+g candle-accounts -

@@ -1,0 +1,10 @@
+[Unit]
+Description=Candle work accounts' key
+Documentation=https://github.com/fhornsby/CandleOS/blob/main/docs/sign-in.md
+Before=candle-accounts.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UMask=0077
+ExecStart=/usr/libexec/candle-accounts --make-key

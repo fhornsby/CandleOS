@@ -1,0 +1,15 @@
+[Unit]
+Description=Candle work accounts
+Documentation=https://github.com/fhornsby/CandleOS/blob/main/docs/sign-in.md
+
+[Socket]
+# Only Candle's apps, which are set-group-ID candle-accounts, can connect.
+ListenStream=/run/candle-accounts/socket
+SocketUser=root
+SocketGroup=candle-accounts
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
