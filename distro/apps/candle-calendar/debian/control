@@ -38,10 +38,12 @@ Depends: ${shlibs:Depends},
  adwaita-icon-theme,
  libcurl4t64,
  ca-certificates,
- xdg-utils
+ xdg-utils,
+ candle-accounts
 Description: Candle calendar
  A calendar for the Candle desktop, keeping iCalendar files of its own,
  with day, week, month and year views, and the calendars of the
- organisation the computer belongs to, over CalDAV.
+ organisation the computer belongs to, over CalDAV, with the work account
+ candle-accounts keeps (Calendar is set-group-ID candle-accounts for it).
  .
  Built with Mayfair; LDC comes from the official release, not Debian.

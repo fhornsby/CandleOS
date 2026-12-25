@@ -182,6 +182,13 @@ sign-in server by the app, and signs in there.
   (`SO_PEERCRED`): the group, and whose account to answer for. Each person
   only ever gets their own account. Apps should still only send the tokens to
   the server `candle-accounts` names with them.
+- **Apps hold the group only to connect.** An app puts the group aside as it
+  starts and takes it up again only for the moment it connects (the group it
+  connected with is what's checked), and drops it for good in anything it
+  starts, such as the browser. Its package sets it set-group-ID with
+  `dpkg-statoverride`, so an administrator's own choice is kept; a set-group-ID
+  app mustn't load libraries from beside itself (`$ORIGIN`), as the system
+  won't. Candle Calendar is the first.
 - **Refresh tokens are kept by the service, encrypted.** Each person's account
   is a file in its own folder (`/var/lib/private/candle-accounts/UID`), which
   only it can open, not in their home folder. Each is encrypted with

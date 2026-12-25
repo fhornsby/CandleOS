@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+# Calendar asks candle-accounts for the person's work account, and only programs running as the
+# candle-accounts group can: so it's set-group-ID candle-accounts. That also stops the person's
+# other programs looking inside it for the tokens it holds. An administrator's own choice, made with
+# dpkg-statoverride, is kept.
+APP=/usr/lib/candle-calendar/candle-calendar
+if [ "$1" = "configure" ] && ! dpkg-statoverride --list "$APP" >/dev/null 2>&1; then
+	dpkg-statoverride --update --add root candle-accounts 2755 "$APP"
+fi
+
+#DEBHELPER#
