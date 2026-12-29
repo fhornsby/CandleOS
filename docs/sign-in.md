@@ -182,13 +182,19 @@ sign-in server by the app, and signs in there.
   (`SO_PEERCRED`): the group, and whose account to answer for. Each person
   only ever gets their own account. Apps should still only send the tokens to
   the server `candle-accounts` names with them.
-- **Apps hold the group only to connect.** An app puts the group aside as it
-  starts and takes it up again only for the moment it connects (the group it
-  connected with is what's checked), and drops it for good in anything it
-  starts, such as the browser. Its package sets it set-group-ID with
-  `dpkg-statoverride`, so an administrator's own choice is kept; a set-group-ID
-  app mustn't load libraries from beside itself (`$ORIGIN`), as the system
-  won't. Candle Calendar is the first.
+- **Apps don't keep the group.** As an app starts, it splits off a small
+  helper that keeps it, whose only job is to connect to `candle-accounts`
+  and pass the app the connection (the group that connected is what's
+  checked). The app itself puts the group down for good, so everything it
+  starts, such as the browser, is the person's own. It has to: libdbus
+  won't use the session bus in a program that could take a group up again,
+  and without it an app can't hear the desktop go light or dark, or use the
+  desktop's file dialogues. Having started set-group-ID, the app is still
+  one the person's other programs can't look inside. Its package sets it
+  set-group-ID with `dpkg-statoverride`, so an administrator's own choice is
+  kept; a set-group-ID app mustn't load libraries from beside itself
+  (`$ORIGIN`), as the system won't. Candle Calendar is the first, and its
+  `calendar.accounts` is the one to copy.
 - **Refresh tokens are kept by the service, encrypted.** Each person's account
   is a file in its own folder (`/var/lib/private/candle-accounts/UID`), which
   only it can open, not in their home folder. Each is encrypted with
