@@ -206,7 +206,11 @@ sign-in server by the app, and signs in there.
   systemd's own secret, which only root can read. If the key can't be opened
   any more, a new one's made, and people sign in again.
 - **Access tokens are short-lived and only in memory.** They last a quarter of
-  an hour; refresh tokens change each time they're used.
+  an hour; refresh tokens change each time they're used. A refresh token
+  lasts 30 days from when it was last used, which Ember Cloud sets on the
+  `candle-mail` app (Kanidm's own 16 hours would mean signing in again each
+  morning). The browser sign-in is needed once per person on each computer,
+  and every Candle app shares it.
 - **It has nothing else.** It runs as a user of its own that systemd makes
   each time (`DynamicUser=`), with no privileges, devices or home folders, and
   read-only everywhere but its folder. `systemd-analyze security` rates it
